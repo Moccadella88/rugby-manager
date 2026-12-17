@@ -20,7 +20,7 @@ import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
 } from './plays.ts';
 import { MAX_CHAIN, RuleError, passDifficulty, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
-import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
+import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, LineoutSetup, MatchEvent, MatchState, MaulState, Order, PodOption, RuckDefense } from './types.ts';
 
 interface DuelSpec {
@@ -1014,9 +1014,34 @@ export class MatchEngine {
     this.anim(300, lift);
     const roll = this.d6(), pas = hooker.off ? 0 : hooker.pas;
     this.anim(600, [], { to: { x: ls.x, y: jy - 0.4 * sd }, h: ga.lifters.length ? 1.1 : 0.7 });
-    if (roll + pas + 1 < THROW_NEED[target]) {
+    const tr = throwResult(roll, pas, target);
+    if (tr === 'crooked') {
       this.log(`Einwurf nicht gerade (W6 ${roll} + Passen ${pas} + 1 gegen ${THROW_NEED[target]}): Scrum für ${this.s.teamNames[opp]} (Law 18).`, thr === 'h' ? 'bad' : 'ok');
+      this.explain(`Schiefer Einwurf (Law 18): Der Haker Nr. ${hooker.n} ${hooker.name} muss den Ball gerade über die Mitte der Gasse werfen. Wie gut das klappt, hängt von seinem Passen ab. Bei einem schiefen Wurf bekommt der Gegner das Scrum.`);
       return this.scrum(ls.x, e + sd * 15, opp, 'Einwurf nicht gerade.');
+    }
+    if (tr === 'miss') {
+      // Gerade, aber zu kurz oder zu lang: Der Fänger kommt nicht ran, der Ball fällt in die Gasse und wird erkämpft
+      this.log(`Der Einwurf von Nr. ${hooker.n} ist gerade, aber ${roll <= 2 ? 'zu kurz' : 'zu lang'} (W6 ${roll} + Passen ${pas} + 1 gegen ${THROW_NEED[target]}): Nr. ${catcher.n} erreicht den Ball nicht!`, thr === 'h' ? 'bad' : 'ok');
+      const spot = { x: ls.x, y: jy + sd * (roll <= 2 ? -2 : 3) };
+      this.anim(350, [], { to: spot, h: 0 });
+      const scramble = this.d6(), own = scramble >= 4;
+      const team: TeamId = own ? thr : opp;
+      const fw = this.team(team).filter(p => !p.off && p.n <= 8);
+      const p = fw.length ? nearest(fw, spot) : nearest(this.team(team).filter(q => !q.off), spot);
+      this.anim(350, [[p, inField(spot)]], { to: { x: spot.x + 0.6, y: spot.y }, h: 0 });
+      this.log(`Gerangel um den freien Ball (W6 ${scramble}): ${team === 'h' ? 'Rot' : 'Weiß'} Nr. ${p.n} ${p.name} sichert ihn${own ? '' : ', Ballverlust für das einwerfende Team'}.`, team === 'h' ? 'ok' : 'bad');
+      if (team === 'h') {
+        this.hold(p.id);
+        this.s.carrier = p.id;
+        this.homeGains();
+        this.setLanes();
+        this.log(`Kein Maul möglich, der Ball ist frei gespielt. Deine Entscheidung!`);
+        return;
+      }
+      this.hold(p.id);
+      this.s.carrier = p.id;
+      return this.turnover(p.x, p.y, thr === 'g' ? 'Gast sichert den verunglückten Einwurf.' : 'Gast schnappt sich den verunglückten Einwurf!', thr === 'h');
     }
     let win = true;
     if (gd && guess === target) {

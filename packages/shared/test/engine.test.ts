@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1208,4 +1208,16 @@ test('Cross-Kick: Jäger steht flach, Ball hoch in den Raum vor ihn; Grubber vom
   assert.ok(logs(a.events).some(t => /nimmt den Ball vom Boden auf/.test(t)));
   const b = applyCommand(g, { type: 'turn', orders: [k] });
   assert.ok(logs(b.events).some(t => /grubbert den Ball vom Boden/.test(t)));
+});
+
+test('Einwurf hängt vom Haker ab: kommt an, verfehlt den Fänger oder schief', () => {
+  assert.equal(throwResult(6, 0, 'back'), 'good');
+  assert.equal(throwResult(3, 0, 'back'), 'miss');
+  assert.equal(throwResult(1, 0, 'back'), 'crooked');
+  assert.equal(throwResult(1, 3, 'back'), 'good');
+  const weak = { ...findPlayer(tenAt(1, 50, 35), 'h2'), pas: 0 }, good = { ...weak, pas: 3 };
+  const o = (p: typeof weak, t: 'front' | 'back') => throwOdds([p], 'h', t);
+  assert.ok(o(weak, 'back').good < o(good, 'back').good);
+  assert.ok(o(weak, 'back').good < o(weak, 'front').good);
+  assert.ok(Math.abs(o(weak, 'back').good + o(weak, 'back').miss + o(weak, 'back').crooked - 1) < 1e-9);
 });

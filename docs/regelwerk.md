@@ -156,7 +156,7 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 **Lineout (Law 18)**
 
 - Das einwerfende Team stellt 4 Spieler (eine Gruppe aus Fänger und zwei Liftern, dazu ein Schlussmann) oder 7 (zwei Gruppen und Schlussmann). Der Gegner stellt gleich viele. Stürmer außerhalb der Gasse stehen in der Hintermannschaft.
-- Ziel: vorne, Mitte (nur bei 7) oder hinten (langer Wurf ohne Lifter). Einwurf gerade bei W6 + Passen des Hookers + 1 ≥ 2 (vorne), 3 (Mitte), 4 (hinten); sonst Scrum für den Gegner.
+- Ziel: vorne, Mitte (nur bei 7) oder hinten (langer Wurf ohne Lifter). Der Einwurf hängt vom Passen des Hookers ab: W6 + Passen + 1 gegen 3 (vorne), 4 (Mitte), 5 (hinten). Erreicht er den Wert, kommt der Wurf an. Bis 1,5 darunter ist er gerade, aber zu kurz oder zu lang: Der Fänger kommt nicht ran, um den freien Ball wird gerangelt (W6 4 bis 6: das einwerfende Team sichert ihn, sonst der Gegner, kein Maul möglich). Noch weiter darunter ist er schief: Scrum für den Gegner (Law 18). Die Leiste zeigt alle drei Chancen je Zielstelle.
 - Der Gegner wählt, wo er hebt (die KI rät, Heim wählt beim Einwurf des Gegners). Hebt er an der Zielstelle: W6 + Fangen + Größenbonus + 1 (gehoben) + 1 (Timing) gegen W6 + dasselbe beim Gegner − 2, weil er das Timing nicht kennt; Gleichstand für den Werfer. Sonst fängt der Fänger ungestört.
 
 **Maul (Law 16)**

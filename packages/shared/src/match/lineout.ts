@@ -13,7 +13,16 @@ export const LINEOUT_COUNTS = [4, 7] as const;
 export const TARGET_LABEL: Record<LineoutTarget, string> = { front: 'vorne', middle: 'Mitte', back: 'hinten' };
 
 /** Mindestwert für einen geraden Einwurf: W6 + Passen des Hookers + 1 (einstudiert) */
-export const THROW_NEED: Record<LineoutTarget, number> = { front: 2, middle: 3, back: 4 };
+export const THROW_NEED: Record<LineoutTarget, number> = { front: 3, middle: 4, back: 5 };
+/** Liegt der Wurf knapp unter dem Mindestwert (bis so viel), ist er gerade, erreicht den Fänger aber nicht (zu kurz oder zu lang) */
+export const THROW_MISS = 1.5;
+
+/** Einwurf des Hakers: W6 + Passen + 1 gegen Mindestwert je Zielstelle */
+export type ThrowResult = 'good' | 'miss' | 'crooked';
+export const throwResult = (roll: number, pas: number, target: LineoutTarget): ThrowResult => {
+  const t = roll + pas + 1, need = THROW_NEED[target];
+  return t >= need ? 'good' : t >= need - THROW_MISS ? 'miss' : 'crooked';
+};
 /** Malus des Gegners im Luftkampf: er kennt das Timing der Sequenz nicht */
 export const LINEOUT_DEF_MALUS = 2;
 
@@ -95,8 +104,17 @@ export function throwChance(players: PlayerState[], team: TeamId, target: Lineou
   const h = players.find(p => p.id === team + '2');
   const pas = h && !h.off ? h.pas : 0;
   let k = 0;
-  for (let r = 1; r <= 6; r++) if (r + pas + 1 >= THROW_NEED[target]) k++;
+  for (let r = 1; r <= 6; r++) if (throwResult(r, pas, target) === 'good') k++;
   return k / 6;
+}
+
+/** Wahrscheinlichkeiten des Einwurfs: kommt an, erreicht den Fänger nicht, schief */
+export function throwOdds(players: PlayerState[], team: TeamId, target: LineoutTarget): Record<ThrowResult, number> {
+  const h = players.find(p => p.id === team + '2');
+  const pas = h && !h.off ? h.pas : 0;
+  const o: Record<ThrowResult, number> = { good: 0, miss: 0, crooked: 0 };
+  for (let r = 1; r <= 6; r++) o[throwResult(r, pas, target)] += 1 / 6;
+  return o;
 }
 
 /** Chance des Gegners, den Ball zu erobern, wenn er an der richtigen Stelle hebt */
