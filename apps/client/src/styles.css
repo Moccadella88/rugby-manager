@@ -70,7 +70,7 @@ aside{display:grid;gap:14px;align-content:start}
 .num{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 22px 'Barlow Condensed',sans-serif;flex:none}
 .num.h{background:var(--home);color:#fff}.num.g{background:#f3f5f8;color:#1d3b7a}
 .ph strong{display:block;font-size:17px}.ph small{color:var(--mu);font-size:13px}
-.st{display:grid;grid-template-columns:100px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:13px;margin:5px 0}
+.st{display:grid;grid-template-columns:100px minmax(0,1fr) minmax(40px,auto);align-items:center;gap:8px;font-size:13px;margin:5px 0}
 .st i{height:7px;background:#26302a;border-radius:4px;overflow:hidden}
 .st em{display:block;height:100%;background:var(--acc)}
 .st b{text-align:right}
@@ -134,7 +134,9 @@ aside{display:grid;gap:14px;align-content:start}
 .seg button.on{border-color:#ffd23f;background:#2e2a14;color:#ffd23f}
 .seg button:disabled{opacity:.6;cursor:default}
 .acts .go-inline{margin-left:auto}
-.lu-li{display:flex;gap:6px;align-items:stretch}
+.lu-li{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap}
+.lu-detail{flex-basis:100%;padding:8px 12px 10px;margin:-2px 0 4px;border-left:3px solid var(--acc);background:rgba(255,255,255,.04);border-radius:0 0 8px 8px}
+.lu-detail .lu-form{margin:0 0 6px}
 .lu-li .lu-row{flex:1}
 .lu-swap{padding:0 14px;font-weight:700;border-color:var(--acc);color:var(--acc);background:#2a2a14}
 .lu-row.swap-target{border-style:dashed}

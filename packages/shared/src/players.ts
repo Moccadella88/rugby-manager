@@ -56,10 +56,18 @@ export type RatingKey = (typeof RATING_KEYS)[number];
 export type Ratings = Record<RatingKey, number>;
 
 const clampR = (r: number) => Math.max(1, Math.min(100, Math.round(r)));
-/** Bewertung 1–100 → Würfelbonus 0–3 (eine Nachkommastelle): 1 → 0, 34 → 1, 67 → 2, 100 → 3 */
-export const skillOf = (r: number): number => Math.round(((clampR(r) - 1) / 33) * 10) / 10;
-/** Tempo 1–100 → Meter pro Phase: 5 m + Bewertung / 20, also 5,1 bis 10 m */
-export const speedOf = (r: number): number => Math.round((5 + clampR(r) / 20) * 10) / 10;
+/**
+ * Bewertung 1–100 → Würfelbonus (eine Nachkommastelle). Profis liegen zwischen etwa 30 und 100:
+ * 30 → 0, 49 → 1, 68 → 2, 87 → 3, 100 → 3,7. Darunter gibt es keinen Bonus.
+ */
+export const skillOf = (r: number): number => Math.round(Math.max(0, Math.min(3.7, (clampR(r) - SKILL_BASE) / SKILL_STEP)) * 10) / 10;
+const SKILL_BASE = 30, SKILL_STEP = 19;
+/** Tempo: 100 entspricht 35 km/h Höchstgeschwindigkeit, die Bewertung ist also km/h × 100 / 35 */
+export const KMH_MAX = 35;
+export const kmhOf = (r: number): number => Math.round((clampR(r) * KMH_MAX) / 100 * 10) / 10;
+/** km/h → Meter pro Phase in der Engine: 24 km/h ≈ 5 m, 34 km/h = 10 m */
+const KMH_BASE = 24, KMH_PER_M = 2;
+export const speedOf = (r: number): number => Math.round(Math.max(3, 5 + (kmhOf(r) - KMH_BASE) / KMH_PER_M) * 10) / 10;
 
 /** Engine-Werte aus den Bewertungen */
 export function fromRatings(rt: Ratings): Pick<PlayerStats, 'spd' | 'str' | 'tck' | 'pas' | 'kck' | 'sst' | 'bsi' | 'fng' | 'tec' | 'rt'> {
@@ -82,7 +90,12 @@ export function jitter(name: string, key: string, span = 7): number {
  */
 export function ratingsFrom(name: string, v: { spd: number; str: number; tck: number; pas: number; kck: number; sst: number; bsi: number; fng: number; tec: number }): Ratings {
   const rt = {} as Ratings;
-  for (const k of RATING_KEYS) rt[k] = clampR((k === 'spd' ? (v.spd - 5) * 19 : 7 + v[k] * 29) + jitter(name, k, 6));
+  for (const k of RATING_KEYS) {
+    // Tempo: Engine-Tempo → realistische Höchstgeschwindigkeit (Props um 25 km/h, Wings bis 35 km/h), kleine Streuung
+    rt[k] = k === 'spd'
+      ? clampR(((KMH_BASE + (v.spd - 5) * KMH_PER_M) * 100) / KMH_MAX + jitter(name, k, 2))
+      : clampR(SKILL_BASE + v[k] * SKILL_STEP + jitter(name, k, 5));
+  }
   return rt;
 }
 
@@ -90,7 +103,7 @@ export function ratingsFrom(name: string, v: { spd: number; str: number; tck: nu
 export function ratingOf(p: PlayerStats, k: RatingKey): number {
   const r = p.rt?.[k];
   if (r !== undefined) return r;
-  return k === 'spd' ? clampR((p.spd - 5) * 20) : clampR(1 + (p[k] ?? 0) * 33);
+  return k === 'spd' ? clampR(((KMH_BASE + (p.spd - 5) * KMH_PER_M) * 100) / KMH_MAX) : clampR(SKILL_BASE + (p[k] ?? 0) * SKILL_STEP);
 }
 
 /** Positionen nach Rückennummer 1–15 (englische Bezeichnungen wie im internationalen Rugby). */

@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, podRuckFormation, RATING_KEYS, skillOf, speedOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
@@ -580,6 +580,7 @@ test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 3 m heranko
 
 function lineoutState(seed: number, thr: 'h' | 'g', x = 50): MatchState {
   const e = new MatchEngine(structuredClone(started(seed)));
+  e.s.flags.adv = null; e.s.flags.gadv = null;
   e.act(() => e.lineout(x, 0, thr));
   e.finish();
   return e.s;
@@ -765,7 +766,7 @@ test('Werte auf der Skala 1–100: feine Abstufung, Engine-Werte daraus abgeleit
   // Gleiche Grundwerte, trotzdem unterschiedliche Bewertungen
   const props = SAMPLE_SQUADS.h.players.filter(p => p.natural === 1 || p.natural === 3).map(p => p.rt!.str);
   assert.ok(new Set(props).size > 1);
-  assert.equal(skillOf(1), 0); assert.equal(skillOf(100), 3); assert.equal(speedOf(100), 10);
+  assert.equal(skillOf(1), 0); assert.equal(skillOf(87), 3); assert.equal(kmhOf(100), 35); assert.equal(speedOf(100), 10.5); assert.ok(speedOf(74) > 5.5 && speedOf(74) < 6.2);
   // Würfelproben laufen mit Kommaboni, Texte mit deutschem Komma
   const ev = simulate(4, 30).events;
   assert.ok(ev.some(e => e.type === 'duel' && !Number.isInteger(e.a.bonus ?? 0)));

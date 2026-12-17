@@ -1,11 +1,11 @@
-import { RATING_KEYS, STAT_LABELS, passRange, ratingOf, type PlayerState, type PlayerStats, type RatingKey, type TeamId } from '@rugby/shared';
+import { RATING_KEYS, STAT_LABELS, passRange, ratingOf, kmhOf, type PlayerState, type PlayerStats, type RatingKey, type TeamId } from '@rugby/shared';
 import type { JSX } from 'react';
 
 
-/** Balken für einen Wert 1–100 (Tempo zusätzlich in m pro Phase) */
+/** Balken für einen Wert 1–100 (Tempo zusätzlich als Höchstgeschwindigkeit, 100 = 35 km/h) */
 const ratingBar = (p: PlayerStats, k: RatingKey, bar: (label: string, v: number, max: number, txt?: string) => JSX.Element) => {
   const r = ratingOf(p, k);
-  return bar(STAT_LABELS[k], r, 100, k === 'spd' ? `${r} · ${String(p.spd).replace('.', ',')} m` : String(r));
+  return bar(STAT_LABELS[k], r, 100, k === 'spd' ? `${r} · ${String(kmhOf(r)).replace('.', ',')} km/h` : String(r));
 };
 
 export function PlayerCard({ p, carrier, teamNames, receiver }: { p: PlayerState | null; carrier: string | null; teamNames?: Record<TeamId, string>; receiver: boolean }) {

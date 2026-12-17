@@ -1,14 +1,14 @@
 import { useState, type JSX } from 'react';
 import {
-  BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, kmhOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
 
-/** Balken für einen Wert 1–100 (Tempo zusätzlich in m pro Phase) */
+/** Balken für einen Wert 1–100 (Tempo zusätzlich als Höchstgeschwindigkeit, 100 = 35 km/h) */
 const ratingBar = (p: PlayerStats, k: RatingKey, bar: (label: string, v: number, max: number, txt?: string) => JSX.Element) => {
   const r = ratingOf(p, k);
-  return bar(STAT_LABELS[k], r, 100, k === 'spd' ? `${r} · ${String(p.spd).replace('.', ',')} m` : String(r));
+  return bar(STAT_LABELS[k], r, 100, k === 'spd' ? `${r} · ${String(kmhOf(r)).replace('.', ',')} km/h` : String(r));
 };
 
 const GROUPS = [
@@ -119,6 +119,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                       </button>
                       {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Tauschen</button>}
                       {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
+                      {on && sel.length === 1 && <PlayerDetails p={p} />}
                     </li>
                   );
                 })}
@@ -129,9 +130,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
         <aside>
           {chosen.length === 2
             ? <Compare a={chosen[0]} b={chosen[1]} slotA={slotOf(chosen[0].id)} slotB={slotOf(chosen[1].id)} onSwap={swap} onClear={() => setSel([])} />
-            : chosen.length === 1
-              ? <Single p={chosen[0]} slot={slotOf(chosen[0].id)} />
-              : <div className="panel"><h2>Vergleich</h2><p className="muted">Klicke zwei Spieler an. Ihre Werte und ihre aktuelle Form erscheinen dann hier nebeneinander.</p></div>}
+            : <div className="panel"><h2>Vergleich</h2><p className="muted">{chosen.length === 1 ? `Die Werte von ${chosen[0].name} stehen direkt unter dem Namen. Wähle einen zweiten Spieler für den Vergleich.` : 'Klicke einen Spieler an, um seine Werte direkt unter dem Namen aufzuklappen. Mit einem zweiten Spieler erscheint hier der Vergleich.'}</p></div>}
           <div className="panel how">
             <h2>Form</h2>
             <p className="muted">Alle Werte stehen auf einer Skala von 1 bis 100. Die Form (1 bis 100) zeigt, wie gut ein Spieler gerade drauf ist, 50 ist normal. Sie wird hier angezeigt und hilft bei der Auswahl, ins Würfeln geht sie noch nicht ein.</p>
@@ -142,21 +141,17 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
   );
 }
 
-function Single({ p, slot }: { p: SquadPlayer; slot: number }) {
+/** Aufgeklappte Werte direkt unter dem angeklickten Spieler */
+function PlayerDetails({ p }: { p: SquadPlayer }) {
   const bar = (label: string, v: number, max: number, txt?: string) => (
     <div className="st" key={label}><span>{label}</span><i><em style={{ width: `${(v / max) * 100}%` }} /></i><b>{txt ?? v}</b></div>
   );
   return (
-    <div className="panel">
-      <div className="ph">
-        <span className={`num h${slot >= STARTERS ? ' bench' : ''}`}>{slot + 1}</span>
-        <div><strong>{p.name}</strong><small>{slotLabel(slot)} · Stammposition {naturalPos(p)}</small></div>
-      </div>
-      <p className="lu-form">Aktuelle Form: <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg</p>
+    <div className="lu-detail">
+      <p className="lu-form">Stammposition {naturalPos(p)} · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg</p>
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
       {bar('Kickweite', kickRange(p), 50, `${kickRange(p)} m`)}
-      <p className="muted">Wähle einen zweiten Spieler für den Vergleich.</p>
     </div>
   );
 }

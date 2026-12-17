@@ -318,7 +318,8 @@ Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltex
 ## Werte-Skala 1–100
 
 - Alle Spielerwerte (Tempo, Kraft, Side-Step, Tackletechnik, Passen, Kicken, Kicktechnik, Ballsicherheit, Fangen) und die Form stehen auf einer Skala von 1 bis 100. Größe und Gewicht bleiben in cm und kg.
-- Für die Würfelproben wird jede Bewertung in einen Bonus mit einer Nachkommastelle umgerechnet: Bonus = (Bewertung − 1) / 33, also 1 → 0, 34 → 1, 67 → 2, 100 → 3. Tempo: 5 m + Bewertung / 20 pro Phase (5,1 bis 10 m).
+- Profis liegen realistisch zwischen etwa 30 und 100. Für die Würfelproben wird jede Bewertung in einen Bonus mit einer Nachkommastelle umgerechnet: Bonus = (Bewertung − 30) / 19, also 30 → 0, 49 → 1, 68 → 2, 87 → 3, 100 → 3,7.
+- **Tempo** ist die Höchstgeschwindigkeit: 100 entspricht 35 km/h, die Bewertung ist km/h × 100 / 35. Props liegen um 73 (etwa 25,5 km/h), Wings bei 95 bis 100 (33 bis 35 km/h). Die Engine rechnet daraus die Laufstrecke pro Phase: 24 km/h ≈ 5 m, jede 2 km/h mehr ergeben 1 m mehr.
 - Dadurch zählt jeder Punkt: Ein Tackler mit 70 hat gegenüber einem mit 64 einen um 0,2 höheren Bonus. Proben vergleichen W6 + Bonus mit einer Nachkommastelle.
 - Jackal-Spezialist (+1 am Ruck) ab Tackletechnik 80.
 - Die Beispielkader entstehen aus groben Grundwerten je Position mit einer festen Streuung je Spieler (±6), sodass gleiche Positionen unterschiedliche Werte haben.
