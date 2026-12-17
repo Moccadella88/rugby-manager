@@ -1792,7 +1792,7 @@ export class MatchEngine {
       this.s.flags.restart = { kind: 'dropout', kicker: k.id };
       return;
     }
-    const dir = team === 'h' ? 1 : -1;
+    const dir = -1;
     const T = { x: x + dir * (28 + this.rnd() * 14), y: 35 + (this.rnd() - 0.5) * 36 };
     const wd = windDrift(this.s.wind, k, T);
     this.log(`22-m-Drop-out ${this.s.teamNames[team]}: Nr. 10 ${k.name} kickt.`);
