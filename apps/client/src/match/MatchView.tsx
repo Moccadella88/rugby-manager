@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, availableActions, canOffload, canPass, catchPoint, findPlayer, isReceiver, kickRange, normalizeOrders, passRange, runRange,
-  windText, type Command, type MatchState, type Order, type PlayerState, type Vec,
+  RuleError, activePods, availableActions, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
+  loopPartners, normalizeOrders, passRange, podSystem, podTargets, runRange, setPlayActions, validateSetPlay, windText,
+  type Command, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
@@ -9,7 +10,10 @@ import { PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 
-type Mode = 'idle' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload';
+type Mode = 'idle' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo';
+
+/** Entwurf eines Spielzugs, während der Manager Partner und Option wählt */
+interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' }
 
 const HINT: Record<Mode, string> = {
   idle: 'Klicke einen roten Spieler an (Shift oder Rahmen ziehen für mehrere).',
@@ -17,10 +21,19 @@ const HINT: Record<Mode, string> = {
   step: 'Klicke aufs Feld: Ziel des Side-Step-Laufs im gelben Kreis. Esc bricht ab.',
   pass: 'Klicke einen grün markierten Mitspieler an. Esc bricht ab.',
   kick: 'Klicke aufs Feld: Kickziel im gelben Kreis. Achte auf den Wind! Esc bricht ab.',
-  mark: 'Freitritt: Klicke aufs Feld, Kick ohne Gegnerdruck. Achte auf den Wind! Esc bricht ab.',
-  touch: 'Straftritt: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Heim ein. Esc bricht ab.',
+  mark: 'Free Kick: Klicke aufs Feld, Kick ohne Gegnerdruck. Achte auf den Wind! Esc bricht ab.',
+  touch: 'Penalty: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Heim ein. Esc bricht ab.',
   offload: 'Klicke einen grün markierten Mitspieler (bis 6 m) für den Offload an. Esc bricht ab.',
+  loop: 'Loop: Klicke den grün markierten Partner an. Der Ballträger passt, läuft um ihn herum und bekommt den Ball zurück.',
+  cross: 'Crosslauf: Klicke den grün markierten Mitspieler an, der hinter dem Ballträger kreuzt.',
+  crossOpt: 'Crosslauf: Wähle, ob der Ball wirklich gegeben oder nur angetäuscht wird.',
+  crossTo: 'Dummy mit Pass: Klicke den grün markierten Mitspieler außen an.',
+  podOpt: 'Pod-Spielzug: Wähle die Option. Der Gegner sieht drei mögliche Ballträger.',
+  podTo: 'Pod-Spielzug: Klicke den grün markierten Empfänger an.',
 };
+
+/** Modi, in denen ein grün markierter Mitspieler angeklickt wird */
+const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo';
 
 const aiming = (m: Mode) => m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
 const kicking = (m: Mode) => m === 'kick' || m === 'mark' || m === 'touch';
@@ -36,6 +49,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const [sel, setSel] = useState<string[]>([]);
   const [hover, setHover] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('idle');
+  const [draft, setDraft] = useState<Draft>({});
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [score, setScore] = useState({ h: 0, g: 0 });
@@ -47,8 +61,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const logKey = useRef(0);
 
   // Aktuelle Werte für die Callbacks des Renderers (der nur einmal erzeugt wird)
-  const ui = useRef({ state, busy, sel, mode, orders });
-  ui.current = { state, busy, sel, mode, orders };
+  const ui = useRef({ state, busy, sel, mode, orders, draft });
+  ui.current = { state, busy, sel, mode, orders, draft };
 
   const say = useCallback((text: string) => setToast({ text, key: Math.random() }), []);
 
@@ -100,6 +114,16 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     client.send(cmd);
   }, [client]);
 
+  /** Spielzug prüfen (gleiche Regeln wie der Server) und sofort ausführen. */
+  const sendPlay = useCallback((sp: SetPlay) => {
+    const s = ui.current.state;
+    if (!s) return;
+    try { validateSetPlay(s, sp); }
+    catch (err) { if (err instanceof RuleError) { say(err.message); return; } throw err; }
+    if (ui.current.orders.length) say('Spielzug läuft: Die geplanten Einzelbefehle entfallen.');
+    send({ type: 'play', setPlay: sp });
+  }, [say, send]);
+
   const execute = useCallback(() => {
     const { state: s, busy: b, orders: o } = ui.current;
     if (!s || b) return;
@@ -124,10 +148,21 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   }, [commit, setOrder]);
 
   const tapPlayer = useCallback((id: string, shift: boolean) => {
-    const { state: s, busy: b, mode: m, sel: sl } = ui.current;
+    const { state: s, busy: b, mode: m, sel: sl, draft: dr } = ui.current;
     if (!s || b) return;
     const p = findPlayer(s, id);
     if (aiming(m)) return target({ x: p.x, y: p.y });
+    if (m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo') {
+      const ok = (list: PlayerState[]) => list.some(q => q.id === id);
+      if (m === 'loop') return ok(loopPartners(s)) ? sendPlay({ play: 'loop', partner: id }) : say('Wähle einen grün markierten Partner neben oder hinter dem Ballträger.');
+      if (m === 'cross') {
+        if (!ok(crossPartners(s))) return say('Wähle einen grün markierten Mitspieler bis 10 m neben oder hinter dem Ballträger.');
+        setDraft({ partner: id });
+        return setMode('crossOpt');
+      }
+      if (m === 'crossTo') return ok(dummyPassTargets(s, dr.partner!)) ? sendPlay({ play: 'cross', partner: dr.partner!, option: 'dummyPass', to: id }) : say('Wähle einen grün markierten Mitspieler außen.');
+      return ok(podTargets(s, dr.pod!, dr.option!)) ? sendPlay({ play: 'pod', pod: dr.pod!, option: dr.option!, to: id }) : say('Wähle einen grün markierten Empfänger.');
+    }
     if (m === 'pass' || m === 'offload') {
       const c = findPlayer(s, s.carrier);
       if (m === 'offload') {
@@ -145,7 +180,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     if (p.team === 'g') { setSel([]); return say('Die Gastmannschaft steuert der Computer.'); }
     if (p.off) return;
     setSel(shift ? (sl.includes(id) ? sl.filter(i => i !== id) : [...sl, id]) : [id]);
-  }, [say, setOrder, target]);
+  }, [say, sendPlay, setOrder, target]);
 
   /* ---------- Renderer anlegen ---------- */
 
@@ -158,7 +193,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         const { busy: b, mode: m } = ui.current;
         if (b) return true;
         if (aiming(m)) { target(w); return true; }
-        if (m === 'pass' || m === 'offload') { say('Klicke einen grün markierten Mitspieler an oder brich mit Esc ab.'); return true; }
+        if (picking(m)) { say('Klicke einen grün markierten Mitspieler an oder brich mit Esc ab.'); return true; }
+        if (m === 'crossOpt' || m === 'podOpt') { say('Wähle zuerst eine Option in der Aktionsleiste oder brich mit Esc ab.'); return true; }
         return false;
       },
       onDragSelect: (rect, shift, click) => {
@@ -192,7 +228,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   useEffect(() => {
     const r = rendRef.current;
     if (!r) return;
-    const o: Overlay = { selected: busy ? [] : sel, hover, carrier: state?.carrier ?? null, arrows: [], ranges: [], targets: [], contactDef: null };
+    const o: Overlay = { selected: busy ? [] : sel, hover, carrier: state?.carrier ?? null, arrows: [], ranges: [], targets: [], contactDef: null, groups: [] };
     if (state && !busy) {
       const P = (id: string) => findPlayer(state, id);
       for (const q of orders) {
@@ -212,14 +248,24 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         const c = P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
         o.targets = state.players.filter(p => ok(c, p)).map(p => p.id);
       }
+      if (mode === 'loop') o.targets = loopPartners(state).map(p => p.id);
+      if (mode === 'cross') o.targets = crossPartners(state).map(p => p.id);
+      if (mode === 'crossTo' && draft.partner) o.targets = dummyPassTargets(state, draft.partner).map(p => p.id);
+      if (mode === 'podTo' && draft.pod !== undefined && draft.option) o.targets = podTargets(state, draft.pod, draft.option).map(p => p.id);
+      if (mode === 'crossOpt' && draft.partner) o.targets = [draft.partner];
+      o.groups = activePods(state);
       o.contactDef = state.flags.contact?.def ?? null;
     }
     r.setOverlay(o);
-  }, [state, busy, sel, hover, mode, orders]);
+  }, [state, busy, sel, hover, mode, orders, draft]);
 
   /* ---------- Aktionsleiste ---------- */
 
-  const menu = useMemo(() => (state && !busy && mode === 'idle' && sel.length ? availableActions(state, orders, sel) : null), [state, busy, mode, sel, orders]);
+  const menu = useMemo(() => {
+    if (!state || busy || mode !== 'idle' || !sel.length) return null;
+    const m = availableActions(state, orders, sel);
+    return m ? { ...m, plays: setPlayActions(state, sel) } : null;
+  }, [state, busy, mode, sel, orders]);
 
   const onAction = (id: string) => {
     if (!state) return;
@@ -229,17 +275,50 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       case 'goal': case 'drop': case 'pscrum': case 'markset': return send({ type: id });
       case 'c_power': case 'c_step': case 'c_ground': return setOrder({ player: c, type: 'contact', how: id.slice(2) as 'power' | 'step' | 'ground' });
       case 'c_offload': return setMode('offload');
+      case 'play_loop': return setMode('loop');
+      case 'play_cross': return setMode('cross');
       case 'pass':
         if (!state.players.some(p => canPass(findPlayer(state, c), p))) return say(`Kein Mitspieler anspielbar: nur seitlich oder nach hinten, höchstens ${passRange(findPlayer(state, c))} m.`);
         return setMode('pass');
-      default: return setMode(id as Mode);
+      default:
+        if (id.startsWith('pod_')) { setDraft({ pod: Number(id.slice(4)) }); return setMode('podOpt'); }
+        return setMode(id as Mode);
     }
+  };
+
+  /** Optionen eines Spielzugs (Crosslauf, Pod) in der Aktionsleiste */
+  const playOptions = () => {
+    if (!state) return null;
+    const cancel = <button className="ghost" onClick={() => setMode('idle')}>Abbrechen</button>;
+    if (mode === 'crossOpt' && draft.partner) {
+      const b = findPlayer(state, draft.partner), a = findPlayer(state, state.carrier);
+      return <>
+        <b>Crosslauf Nr. {a.n} ⇄ Nr. {b.n}</b>
+        <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'give' })}>Ball an Nr. {b.n} geben</button>
+        <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'dummy' })}>Dummy: selbst laufen</button>
+        {dummyPassTargets(state, b.id).length > 0 && <button onClick={() => setMode('crossTo')}>Dummy: Pass nach außen</button>}
+        {cancel}
+      </>;
+    }
+    if (mode === 'podOpt' && draft.pod !== undefined) {
+      const ids = activePods(state)[draft.pod];
+      if (!ids) return null;
+      const lead = findPlayer(state, ids[0]);
+      return <>
+        <b>Pod {ids.map(i => i.slice(1)).join('-')}</b>
+        <button onClick={() => sendPlay({ play: 'pod', pod: draft.pod!, option: 'crash' })}>Crash: Nr. {lead.n} rennt rein</button>
+        <button onClick={() => { setDraft({ pod: draft.pod, option: 'pop' }); setMode('podTo'); }}>Pop-Pass im Pod</button>
+        {podTargets(state, draft.pod, 'back').length > 0 && <button onClick={() => { setDraft({ pod: draft.pod, option: 'back' }); setMode('podTo'); }}>Hinter den Pod passen</button>}
+        {cancel}
+      </>;
+    }
+    return null;
   };
 
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.phase}`, state.flags.adv ? 'Vorteil Heim' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.phase}`, state.flags.adv ? 'Vorteil Heim' : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   return (
@@ -268,11 +347,13 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           </div>
           <div className="acts" aria-live="polite">
             {busy ? <span className="mt">Aktion läuft …</span>
+              : mode === 'crossOpt' || mode === 'podOpt' ? playOptions()
               : mode !== 'idle' ? <><span className="mt">{HINT[mode]}</span><button onClick={() => setMode('idle')}>Abbrechen</button></>
               : !menu ? <span className="mt">Kein Spieler ausgewählt. Klicke einen roten Spieler an.</span>
               : <>
                   <b>{menu.title}</b>
                   {menu.actions.map(a => <button key={a.id} onClick={() => onAction(a.id)}>{a.label}</button>)}
+                  {menu.plays.map(a => <button key={a.id} className="play" onClick={() => onAction(a.id)}>{a.label}</button>)}
                   {menu.note && <span className="mt">{menu.note}</span>}
                 </>}
           </div>
@@ -290,6 +371,19 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         </section>
         <aside>
           <PlayerCard p={shown} carrier={state?.carrier ?? null} teamNames={state?.teamNames} receiver={!!shown && isReceiver(orders, shown.id)} />
+          {state && (() => {
+            const ps = podSystem(state);
+            return (
+              <div className="panel">
+                <h2>Spielzüge</h2>
+                <p className="muted">Loop und Crosslauf mit Dummy: Ballträger auswählen, dann in der Aktionsleiste den Spielzug wählen. Gelingt die Täuschung, binden Lockläufer Verteidiger und der Ballträger geht in die Lücke (+1 im nächsten Kontakt).</p>
+                <p className="muted pods-info">
+                  Pod-System: <b>{ps.active ? 'aktiv' : 'gesperrt'}</b>{ps.active && !ps.unlocked ? ' (Demo)' : ''} · Teamskill {ps.skill.toFixed(1)}, Freischaltung ab {ps.min.toFixed(1)}.
+                  Nach einem gewonnenen Ruck stehen die Stürmer in zwei Pods (gelb umrandet); der Scrum-half startet den Pod-Spielzug.
+                </p>
+              </div>
+            );
+          })()}
           <HowTo />
           <div className="panel"><h2>Spielbericht</h2>
             <ul className="log">{log.map(l => <li key={l.key} className={l.tone ?? ''}><span>P{l.phase}</span>{l.text}</li>)}</ul>

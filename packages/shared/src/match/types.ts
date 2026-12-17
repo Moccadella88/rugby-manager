@@ -13,6 +13,10 @@ export interface MatchFlags {
   adv: { x: number; y: number; n: number } | null;
   /** Kontaktsituation: Ballträger gegen Verteidiger */
   contact: { carrier: string; def: string } | null;
+  /** Pods der neuen Phase nach einem Ruck (Spieler-IDs, Pod-Führer zuerst); null = keine Pods aufgestellt */
+  pods?: string[][] | null;
+  /** Nach gelungener Täuschung im Spielzug: Bonus des Ballträgers im folgenden Kontakt */
+  edge?: number;
 }
 
 export interface MatchState {
@@ -43,6 +47,21 @@ export type Order =
   | { player: string; type: 'kick'; x: number; y: number; free?: boolean; pen?: boolean }
   | { player: string; type: 'contact'; how: ContactHow; to?: string };
 
+/* ---------- Spielzüge (Set-Plays) ---------- */
+
+/** Crosslauf: Ball an den Crossläufer geben, nur antäuschen und selbst laufen, oder antäuschen und nach außen passen. */
+export type CrossOption = 'give' | 'dummy' | 'dummyPass';
+/** Pod-Spielzug: Pod-Führer rennt selbst rein, legt kurz auf einen Pod-Partner ab oder passt hinter den Pod. */
+export type PodOption = 'crash' | 'pop' | 'back';
+
+export type SetPlay =
+  /** 10-12-10: A passt auf B, läuft um ihn herum und bekommt den Ball zurück */
+  | { play: 'loop'; partner: string }
+  /** Crosslauf mit Dummy-Option; to = Empfänger außen bei dummyPass */
+  | { play: 'cross'; partner: string; option: CrossOption; to?: string }
+  /** Spielzug über einen Pod nach dem Ruck; to = Empfänger bei pop/back */
+  | { play: 'pod'; pod: number; option: PodOption; to?: string };
+
 export type Command =
   | { type: 'kickoff' }
   | { type: 'turn'; orders: Order[] }
@@ -52,7 +71,9 @@ export type Command =
   /** Gedränge statt Straftritt */
   | { type: 'pscrum' }
   /** Mark ausrufen: Freitritt-Aufstellung */
-  | { type: 'markset' };
+  | { type: 'markset' }
+  /** Spielzug ausführen (ersetzt die Einzelbefehle dieses Zugs) */
+  | { type: 'play'; setPlay: SetPlay };
 
 /* ---------- Ereignisse für die Darstellung ---------- */
 

@@ -112,9 +112,9 @@ aside{display:grid;gap:14px;align-content:start}
 .cmp-head small{color:var(--mu);font-size:12px}
 .cmp-heads .vs{align-self:center}
 .cmp{display:grid;gap:5px;margin-bottom:10px}
-.cmp-row{display:grid;grid-template-columns:44px minmax(0,1fr) 96px minmax(0,1fr) 44px;align-items:center;gap:6px;font-size:13px}
+.cmp-row{display:grid;grid-template-columns:58px minmax(0,1fr) 92px minmax(0,1fr) 58px;align-items:center;gap:6px;font-size:13px}
 .cmp-row span{text-align:center;color:var(--mu)}
-.cmp-row b{font-weight:600}
+.cmp-row b{font-weight:600;white-space:nowrap}
 .cmp-row b:first-child{text-align:right}
 .cmp-row b.best{color:var(--acc)}
 .cmp-row i{height:7px;background:#26302a;border-radius:4px;overflow:hidden;display:flex}
@@ -122,3 +122,9 @@ aside{display:grid;gap:14px;align-content:start}
 .cmp-row em{display:block;height:100%;background:var(--acc)}
 .cmp-row i.r em{background:#6fc3df}
 .cmp-after{margin-bottom:10px}
+
+/* Spielzüge */
+.acts button.play{border-color:#6b5d1a;background:#232012}
+.acts button.play:hover:not(:disabled){background:#2e2a14}
+.pods-info{margin-top:8px}
+.pods-info b{color:var(--acc)}

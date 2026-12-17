@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
-  swapInLineup, validateLineup, type Command, type MatchState, type Order,
+  swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
+  teamSkill, validateSetPlay, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
@@ -13,13 +14,26 @@ function randomCommand(s: MatchState, r: Rng): Command {
   const c = findPlayer(s, s.carrier);
   if (c.team !== 'h' || s.ball.held !== c.id) return { type: 'turn', orders: [] };
   const menu = availableActions(s, [], [c.id]);
-  const ids = menu?.actions.map(a => a.id).filter(id => id !== 'clear') ?? [];
+  const ids = [...(menu?.actions.map(a => a.id).filter(id => id !== 'clear') ?? []), ...setPlayActions(s, [c.id]).map(a => a.id)];
   const pick = ids[Math.floor(r.next() * ids.length)];
   const orders: Order[] = [];
   // Unterstützer schicken
   for (const p of s.players) if (p.team === 'h' && !p.off && p !== c && r.next() < 0.2) orders.push({ player: p.id, type: 'run', x: c.x - 2, y: c.y + (r.next() - 0.5) * 6 });
   switch (pick) {
     case 'goal': case 'drop': case 'pscrum': case 'markset': return { type: pick };
+    case 'play_loop': return { type: 'play', setPlay: { play: 'loop', partner: loopPartners(s)[0].id } };
+    case 'play_cross': {
+      const b = crossPartners(s)[0], opt = (['give', 'dummy', 'dummyPass'] as const)[Math.floor(r.next() * 3)];
+      const out = dummyPassTargets(s, b.id)[0];
+      if (opt === 'dummyPass' && out) return { type: 'play', setPlay: { play: 'cross', partner: b.id, option: 'dummyPass', to: out.id } };
+      return { type: 'play', setPlay: { play: 'cross', partner: b.id, option: opt === 'dummyPass' ? 'dummy' : opt } };
+    }
+    case 'pod_0': case 'pod_1': {
+      const pod = Number(pick.slice(4)), opt = (['crash', 'pop', 'back'] as const)[Math.floor(r.next() * 3)];
+      if (opt === 'crash') return { type: 'play', setPlay: { play: 'pod', pod, option: 'crash' } };
+      const t = podTargets(s, pod, opt)[0];
+      return t ? { type: 'play', setPlay: { play: 'pod', pod, option: opt, to: t.id } } : { type: 'play', setPlay: { play: 'pod', pod, option: 'crash' } };
+    }
     case 'run': orders.push({ player: c.id, type: 'run', x: c.x + c.spd, y: c.y + (r.next() - 0.5) * 6 }); break;
     case 'step': orders.push({ player: c.id, type: 'step', x: c.x + c.spd, y: c.y }); break;
     case 'pass': {
@@ -158,12 +172,12 @@ test('Kader: 15 Starter und 8 Ersatzspieler, Standardaufstellung entspricht den 
 test('Aufstellung: Tausch über Positionen und mit der Bank landet im Match', () => {
   const sq = SAMPLE_SQUADS.h;
   let l = defaultLineup(sq);
-  l = swapInLineup(l, 'h-1', 'h-11');   // Pfeiler Becker ↔ Außen Roth
-  l = swapInLineup(l, 'h-10', 'h-22');  // Verbindungshalb Frank ↔ Bankspieler Weber
+  l = swapInLineup(l, 'h-1', 'h-11');   // Loosehead Prop Becker ↔ Left Wing Roth
+  l = swapInLineup(l, 'h-10', 'h-22');  // Fly-half Frank ↔ Bankspieler Weber
   const team = lineupToTeam(sq, l);
   assert.equal(team.players.length, 15);
   const p1 = team.players.find(p => p.id === 'h1')!, p11 = team.players.find(p => p.id === 'h11')!, p10 = team.players.find(p => p.id === 'h10')!;
-  assert.equal(p1.name, 'Roth'); assert.equal(p1.pos, 'Pfeiler'); assert.equal(p1.spd, 10);
+  assert.equal(p1.name, 'Roth'); assert.equal(p1.pos, 'Loosehead Prop'); assert.equal(p1.spd, 10);
   assert.equal(p11.name, 'Becker'); assert.equal(p11.spd, 6);
   assert.equal(p10.name, 'Weber');
   assert.ok(!team.players.some(p => p.name === 'Frank'));
@@ -178,4 +192,144 @@ test('Aufstellung: ungültige Aufstellungen werden abgelehnt', () => {
   assert.throws(() => validateLineup(sq, [...l.slice(0, 22), l[0]]), RuleError);
   assert.throws(() => validateLineup(sq, [...l.slice(0, 22), 'g-1']), RuleError);
   assert.throws(() => validateLineup(sq, 'quatsch'), RuleError);
+});
+
+/* ---------- Spielzüge und Pods ---------- */
+
+/** Spielstand direkt nach einem gewonnenen Ruck bei x/y (Pods aufgestellt). */
+function afterRuck(seed: number, x = 50, y = 30): MatchState {
+  const e = new MatchEngine(structuredClone(started(seed)));
+  e.act(() => e.reform(x, y));
+  e.finish();
+  return e.s;
+}
+
+/** Spielstand mit freiem Ballbesitz für Nr. 10 nach einem Ruck. */
+function tenHasBall(seed: number): MatchState {
+  const s = afterRuck(seed);
+  s.flags.pods = null;
+  s.carrier = 'h10';
+  s.ball.held = 'h10';
+  return s;
+}
+
+test('Pods: nach dem Ruck 1-3-3-1, Teamskill wird berechnet (Demo: immer aktiv)', () => {
+  const s = afterRuck(5);
+  const info = podSystem(s);
+  assert.ok(info.active);
+  assert.ok(info.skill > 0 && info.skill <= 3);
+  assert.equal(teamSkill(s.players.filter(p => p.team === 'h')), info.skill);
+  assert.deepEqual(activePods(s), POD_GROUPS.map(g => g.map(n => 'h' + n)));
+  // Pod-Partner stehen dicht beim Führer
+  for (const g of activePods(s)) for (const id of g.slice(1)) assert.ok(dist(findPlayer(s, g[0]), findPlayer(s, id)) < 4);
+  assert.ok(setPlayActions(s, ['h9']).some(a => a.id === 'pod_0'));
+  // Ein Einzelbefehl löst die Pods wieder auf
+  const t = applyCommand(s, { type: 'turn', orders: [] }).state;
+  assert.equal(t.flags.pods, null);
+});
+
+test('Loop 10-12-10: Nr. 10 bekommt den Ball zurück (oder Knock-on)', () => {
+  let back = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = tenHasBall(seed);
+    const partner = loopPartners(s).find(p => p.id === 'h12') ?? loopPartners(s)[0];
+    assert.ok(partner, 'Loop-Partner vorhanden');
+    const res = applyCommand(s, { type: 'play', setPlay: { play: 'loop', partner: partner.id } });
+    assert.ok(res.events.some(e => e.type === 'banner' && e.text === 'LOOP'));
+    const holds = res.events.filter(e => e.type === 'hold' && e.id).map(e => (e as { id: string }).id);
+    if (holds[0] === partner.id && holds[1] === 'h10') back++;
+  }
+  assert.ok(back > 20, `Rückpass in den meisten Spielen angekommen (${back}/40)`);
+});
+
+test('Crosslauf: Ball geben, Dummy und Dummy mit Pass nach außen', () => {
+  const seen = { give: 0, dummy: 0, dummyPass: 0 };
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = tenHasBall(seed), b = crossPartners(s)[0];
+    assert.ok(b);
+    for (const option of ['give', 'dummy', 'dummyPass'] as const) {
+      const to = option === 'dummyPass' ? dummyPassTargets(s, b.id).find(p => p.n >= 11)?.id : undefined;
+      if (option === 'dummyPass' && !to) continue;
+      const res = applyCommand(s, { type: 'play', setPlay: { play: 'cross', partner: b.id, option, to } });
+      const firstHold = res.events.find(e => e.type === 'hold' && e.id) as { id: string } | undefined;
+      if (option === 'give' && firstHold?.id === b.id) seen.give++;
+      if (option === 'dummy' && (!firstHold || firstHold.id === 'h10' || res.state.carrier === 'h10')) seen.dummy++;
+      if (option === 'dummyPass' && firstHold?.id === to) seen.dummyPass++;
+    }
+  }
+  assert.ok(seen.give > 10 && seen.dummy > 10 && seen.dummyPass > 10, JSON.stringify(seen));
+});
+
+test('Täuschung gelingt: ausgespielte Verteidiger können nicht tackeln', () => {
+  let bitten = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = tenHasBall(seed), b = crossPartners(s)[0];
+    const res = applyCommand(s, { type: 'play', setPlay: { play: 'cross', partner: b.id, option: 'dummy' } });
+    const duel = res.events.find(e => e.type === 'duel' && e.title === 'Spielzug: Dummy');
+    assert.ok(duel);
+    if (duel.type === 'duel' && duel.win) {
+      bitten++;
+      assert.ok(res.events.some(e => e.type === 'log' && e.text.includes('beißt auf den Crossläufer')));
+    }
+  }
+  assert.ok(bitten > 0 && bitten < 40, `Täuschung mal ja, mal nein (${bitten}/40)`);
+});
+
+test('Pod-Spielzüge: Crash, Pop-Pass und Pass hinter den Pod', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = afterRuck(seed);
+    for (const pod of [0, 1]) {
+      const r1 = applyCommand(s, { type: 'play', setPlay: { play: 'pod', pod, option: 'crash' } });
+      assert.ok(r1.events.some(e => e.type === 'duel' && e.title === 'Pod: Welche Option?') || r1.events.some(e => e.type === 'duel' && !e.win));
+      for (const option of ['pop', 'back'] as const) {
+        const t = podTargets(s, pod, option)[0];
+        assert.ok(t, `Ziel für ${option}`);
+        if (option === 'back') assert.ok(t.n >= 9);
+        else assert.ok(activePods(s)[pod].includes(t.id));
+        applyCommand(s, { type: 'play', setPlay: { play: 'pod', pod, option, to: t.id } });
+      }
+    }
+  }
+});
+
+test('Spielzüge werden geprüft', () => {
+  const s = tenHasBall(3);
+  assert.throws(() => validateSetPlay(s, { play: 'pod', pod: 0, option: 'crash' }), RuleError);
+  const ahead = s.players.find(p => p.team === 'h' && p.x > findPlayer(s, 'h10').x + 1)!;
+  assert.throws(() => validateSetPlay(s, { play: 'loop', partner: ahead.id }), RuleError);
+  assert.throws(() => validateSetPlay(s, { play: 'loop', partner: 'g10' }), RuleError);
+  const r = afterRuck(3);
+  assert.throws(() => validateSetPlay(r, { play: 'pod', pod: 0, option: 'pop', to: 'h10' }), RuleError);
+  assert.throws(() => validateSetPlay(r, { play: 'pod', pod: 5, option: 'crash' }), RuleError);
+  // Im Kontakt keine Spielzüge
+  const c = tenHasBall(3);
+  c.flags.contact = { carrier: 'h10', def: 'g6' };
+  assert.throws(() => validateSetPlay(c, { play: 'loop', partner: loopPartners(tenHasBall(3))[0].id }), RuleError);
+});
+
+/* ---------- Größe und Gewicht ---------- */
+
+test('Größe und Gewicht: Werte je Spieler, Lineout-Bonus und Scrum-Gewichtsvorteil', () => {
+  for (const p of SAMPLE_SQUADS.h.players) { assert.ok(p.ht >= 165 && p.ht <= 210); assert.ok(p.wt >= 70 && p.wt <= 135); }
+  assert.equal(jumpBonus({ ht: 201 }), 2);
+  assert.equal(jumpBonus({ ht: 195 }), 1);
+  assert.equal(jumpBonus({ ht: 185 }), 0);
+  assert.equal(weightEdge(940, 880), 2);
+  assert.equal(weightEdge(915, 905), 0);
+  assert.equal(weightEdge(900, 960), 0);
+  // Leichte Packung (Backs im Sturm) ist im Scrum deutlich leichter
+  const sq = SAMPLE_SQUADS.h;
+  let l = defaultLineup(sq);
+  for (let i = 0; i < 3; i++) l = swapInLineup(l, sq.players[i].id, sq.players[8 + i].id);
+  assert.ok(packWeight(lineupToTeam(sq, l).players) < packWeight(lineupToTeam(sq).players) - 80);
+});
+
+test('Scrum und Lineout zeigen Gewicht und Größe in der Würfelprobe', () => {
+  let scrum = false, lineout = false;
+  for (let seed = 1; seed <= 30 && !(scrum && lineout); seed++) {
+    const ev = simulate(seed, 40).events;
+    scrum ||= ev.some(e => e.type === 'duel' && e.title === 'Scrum' && /Gewicht/.test(e.a.stat ?? ''));
+    lineout ||= ev.some(e => e.type === 'duel' && e.title === 'Lineout' && /Größe/.test(e.a.stat ?? '') && /cm/.test(e.a.who));
+  }
+  assert.ok(scrum && lineout);
 });

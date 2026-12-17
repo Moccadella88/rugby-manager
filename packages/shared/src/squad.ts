@@ -1,4 +1,4 @@
-import { POSITIONS, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
+import { POSITIONS, physique, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
 import { RuleError } from './match/rules.ts';
 
 /** Anzahl Spieler in der Startformation und auf der Ersatzbank. */
@@ -31,7 +31,7 @@ export interface Squad {
 export type Lineup = string[];
 
 /** Bezeichnung einer Aufstellungsposition (Index 0–22). */
-export const slotLabel = (i: number): string => (i < STARTERS ? POSITIONS[i] : 'Ersatzbank');
+export const slotLabel = (i: number): string => (i < STARTERS ? POSITIONS[i] : 'Bench');
 /** Name der Stammposition eines Spielers. */
 export const naturalPos = (p: SquadPlayer): string => POSITIONS[p.natural - 1];
 /** Spielt der Spieler auf diesem Platz außerhalb seiner Stammposition? (Bank zählt nicht) */
@@ -50,7 +50,7 @@ type Row = [string, number, number, number, number, number, number, number, numb
 
 function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
   return rows.map(([name, natural, spd, str, tck, pas, kck, sst, bsi, fng, form], i) => ({
-    id: `${team}-${i + 1}`, team, name, natural, form, spd, str, tck, pas, kck, sst, bsi, fng,
+    id: `${team}-${i + 1}`, team, name, natural, form, spd, str, tck, pas, kck, sst, bsi, fng, ...physique(natural, name),
   }));
 }
 
@@ -149,8 +149,8 @@ export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)
   validateLineup(squad, lineup);
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
-    const { spd, str, tck, pas, kck, sst, bsi, fng, name } = byId.get(sid)!;
-    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng };
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, name } = byId.get(sid)!;
+    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ht, wt };
   });
   return { name: squad.name, players };
 }

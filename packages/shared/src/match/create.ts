@@ -28,6 +28,6 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     ball: { x: k.x + 0.9, y: k.y - 0.9, held: k.id },
     carrier: k.id,
     wind,
-    flags: { mark: null, fk: null, pen: null, adv: null, contact: null },
+    flags: { mark: null, fk: null, pen: null, adv: null, contact: null, pods: null },
   };
 }

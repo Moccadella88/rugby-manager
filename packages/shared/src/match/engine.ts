@@ -9,14 +9,15 @@ import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES,
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
-import type { PlayerState, TeamId } from '../players.ts';
+import { jumpBonus, packWeight, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
 import {
-  conversionFormation, freeKickFormation, kickoffFormation, lineoutFormation, ruckFormation, scrumFormation, type Formation,
+  conversionFormation, freeKickFormation, kickoffFormation, lineoutFormation, podRuckFormation, ruckFormation, scrumFormation, type Formation,
 } from './formations.ts';
+import { POD_GROUPS, podOf, podSystem, validateSetPlay } from './plays.ts';
 import { RuleError, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
-import type { Command, CommandResult, DuelSide, Ease, MatchEvent, MatchState, Order } from './types.ts';
+import type { Command, CommandResult, CrossOption, DuelSide, Ease, MatchEvent, MatchState, Order, PodOption } from './types.ts';
 
 interface DuelSpec {
   title: string;
@@ -50,6 +51,10 @@ export class MatchEngine {
   s: MatchState;
   ev: MatchEvent[] = [];
   rng: Rng;
+  /** Kontaktbonus aus einem gelungenen Spielzug (gilt für den laufenden Befehl) */
+  edge = 0;
+  /** Breitenposition der Lücke, die ausgespielte Verteidiger hinterlassen */
+  hole: number | null = null;
 
   constructor(s: MatchState) {
     this.s = s;
@@ -67,20 +72,21 @@ export class MatchEngine {
     const f = this.s.flags;
     const c = this.P(this.s.carrier);
     const homeBall = c.team === 'h' && this.s.ball.held === c.id;
+    this.edge = f.contact && f.edge ? f.edge : 0;
     switch (cmd.type) {
       case 'kickoff':
         if (this.s.phase !== 0) throw new RuleError('Das Spiel läuft bereits.');
         this.act(() => this.kickoff(true));
         return;
       case 'turn': {
-        if (this.s.phase === 0) throw new RuleError('Erst der Anstoß.');
+        if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
         const ord = new Map(normalizeOrders(this.s, cmd.orders).map(o => [o.player, o] as const));
         const ct = f.contact;
         this.act(() => this.resolve(ord, ct));
         return;
       }
       case 'goal':
-        if (!homeBall || f.pen !== c.id) throw new RuleError('Kein Straftritt.');
+        if (!homeBall || f.pen !== c.id) throw new RuleError('Kein Penalty.');
         this.act(() => this.goalKick(c, 'pen'));
         return;
       case 'drop':
@@ -88,9 +94,20 @@ export class MatchEngine {
         this.act(() => this.goalKick(c, 'drop'));
         return;
       case 'pscrum':
-        if (!homeBall || f.pen !== c.id) throw new RuleError('Kein Straftritt.');
-        this.act(() => this.scrum(c.x, c.y, 'h', 'Heim wählt Gedränge statt Straftritt.'));
+        if (!homeBall || f.pen !== c.id) throw new RuleError('Kein Penalty.');
+        this.act(() => this.scrum(c.x, c.y, 'h', 'Heim wählt Scrum statt Penalty.'));
         return;
+      case 'play': {
+        if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
+        const sp = validateSetPlay(this.s, cmd.setPlay);
+        const pods = f.pods ?? [];
+        this.act(() => {
+          if (sp.play === 'loop') this.loopPlay(c, this.P(sp.partner));
+          else if (sp.play === 'cross') this.crossPlay(c, this.P(sp.partner), sp.option, sp.to ? this.P(sp.to) : null);
+          else this.podPlay(pods[sp.pod].map(id => this.P(id)), sp.option, sp.to ? this.P(sp.to) : null);
+        });
+        return;
+      }
       case 'markset':
         if (!homeBall || f.mark !== c.id || c.x > MARK_LINE) throw new RuleError('Kein Mark möglich.');
         this.freeKickSetup();
@@ -101,7 +118,7 @@ export class MatchEngine {
   /** Eine Phase: Sonderlagen zurücksetzen, ausführen, Phase weiterzählen. */
   act(fn: () => void): void {
     const f = this.s.flags;
-    f.mark = null; f.fk = null; f.pen = null; f.contact = null;
+    f.mark = null; f.fk = null; f.pen = null; f.contact = null; f.pods = null; f.edge = 0;
     fn();
     this.s.phase++;
     this.endPhase();
@@ -177,11 +194,16 @@ export class MatchEngine {
 
   /** Neue Phase nach gewonnenem Ruck. */
   reform(bx: number, by: number): void {
-    const f = ruckFormation(bx, by);
+    const pods = podSystem(this.s).active;
+    const f = pods ? podRuckFormation(bx, by) : ruckFormation(bx, by);
     this.hold('h9');
     this.s.carrier = 'h9';
     this.anim(900, this.formationMoves(f));
     this.setLanes();
+    if (pods) {
+      this.s.flags.pods = POD_GROUPS.map(g => g.map(n => 'h' + n)).filter(g => g.every(id => !this.P(id).off));
+      if (this.s.flags.pods.length) this.log('Die Stürmer formieren sich in Pods (1-3-3-1). Pod-Spielzüge sind möglich.');
+    }
   }
 
   kickoff(instant: boolean): void {
@@ -193,8 +215,8 @@ export class MatchEngine {
     this.setLanes();
     this.hold(k.id);
     this.s.carrier = k.id;
-    this.banner('ANSTOSS');
-    this.log(`Anstoß durch ${this.s.teamNames.g}. ${windText(this.s.wind)}`);
+    this.banner('KICK-OFF');
+    this.log(`Kick-off durch ${this.s.teamNames.g}. ${windText(this.s.wind)}`);
     this.wait(800);
     const T = { x: HALFWAY - 22 - this.rnd() * 14, y: 35 + (this.rnd() - 0.5) * 40 };
     const wd = windDrift(this.s.wind, k, T), sc = (6 - this.d6()) * 1.5, a = this.rnd() * Math.PI * 2;
@@ -205,16 +227,16 @@ export class MatchEngine {
     if (!out && !short) moves.push([c, inField(L)]);
     this.anim(1500, moves, { to: { x: L.x, y: clamp(L.y, -1.5, H + 1.5) }, h: 2 });
     this.setLanes();
-    if (short) return this.scrum(HALFWAY, 35, 'h', 'Der Anstoß erreicht die 10-m-Linie nicht.');
-    if (out) return this.scrum(HALFWAY, 35, 'h', 'Der Anstoß geht direkt ins Aus.');
+    if (short) return this.scrum(HALFWAY, 35, 'h', 'Der Kick-off erreicht die 10-m-Linie nicht.');
+    if (out) return this.scrum(HALFWAY, 35, 'h', 'Der Kick-off geht direkt ins Aus.');
     const res = this.catchBall(c, L);
-    if (res === 'knock') return this.scrum(L.x, L.y, 'g', `Nr. ${c.n} lässt den Anstoß fallen (Knock-on).`);
+    if (res === 'knock') return this.scrum(L.x, L.y, 'g', `Nr. ${c.n} lässt den Kick-off fallen (Knock-on).`);
     this.s.carrier = c.id;
     const pr = this.team('g').filter(g => dist(g, c) <= 3).sort((x, y) => dist(x, c) - dist(y, c))[0];
     if (pr) {
       this.s.flags.contact = { carrier: c.id, def: pr.id };
-      this.log(`Nr. ${c.n} ${c.name} fängt den Anstoß, Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`);
-    } else this.log(`Nr. ${c.n} ${c.name} fängt den Anstoß. Deine Entscheidung!`);
+      this.log(`Nr. ${c.n} ${c.name} fängt den Kick-off, Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`);
+    } else this.log(`Nr. ${c.n} ${c.name} fängt den Kick-off. Deine Entscheidung!`);
   }
 
   /** Hohes Tackling (Law 9/14): natürliche 1 des Verteidigers, dann prüft der Schiedsrichter. */
@@ -238,8 +260,8 @@ export class MatchEngine {
   penaltyHome(x: number, y: number): void {
     this.s.flags.adv = null;
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
-    this.banner('STRAFTRITT');
-    this.log(`Straftritt für ${this.s.teamNames.h} bei ${Math.round(x)} m.`, 'ok');
+    this.banner('PENALTY');
+    this.log(`Penalty für ${this.s.teamNames.h} bei ${Math.round(x)} m.`, 'ok');
     const k = nearest(this.team('h'), { x, y });
     this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
     this.hold(k.id);
@@ -247,16 +269,16 @@ export class MatchEngine {
     this.anim(1000, this.formationMoves(freeKickFormation(k, this.team('h')), k));
     this.setLanes();
     this.s.flags.pen = k.id;
-    this.log('Gast geht 10 m zurück. Wähle: Seitenlinie, Tor, Antippen oder Gedränge.');
+    this.log('Gast geht 10 m zurück. Wähle: Seitenlinie, Tor, Antippen oder Scrum.');
   }
 
   penaltyAway(x: number, y: number): void {
     this.s.flags.adv = null;
-    this.banner('STRAFTRITT GAST');
+    this.banner('PENALTY GAST');
     const k = this.P('g10');
     if (x <= 45 && !k.off) {
       const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12);
-      this.log(`Straftritt für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor.`, 'bad');
+      this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor.`, 'bad');
       this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
       this.hold(k.id);
       const roll = this.d6(), tot = roll + k.kck, ok = tot >= diff;
@@ -264,13 +286,13 @@ export class MatchEngine {
       this.anim(700 + d * 15, [], { to: { x: 9, y: ok ? 35 : 41 }, h: 2 });
       if (ok) {
         this.s.score.g += 3; this.scoreEv();
-        this.log('Straftritt des Gasts sitzt: +3 für Gast.', 'bad');
+        this.log('Penalty des Gasts sitzt: +3 für Gast.', 'bad');
         this.wait(700);
         return this.turnover(45, 35, 'Heim stößt an, Gast sichert den Ball.', false);
       }
       return this.turnover(40, 35, 'Gast verfehlt. Heim spielt den 22-m-Drop-out, der Gast fängt:', false);
     }
-    this.log(`Straftritt für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick zur Seitenlinie.`, 'bad');
+    this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick to Touch.`, 'bad');
     return this.lineout(Math.max(x - 25, 15), y < 35 ? 0 : H, 'g');
   }
 
@@ -287,17 +309,17 @@ export class MatchEngine {
     const gw = goalWind(this.s.wind, k), d = dist(k, POSTS), side = Math.abs(k.y - 35);
     const diff = 2 + Math.floor(d / 10) + Math.floor(side / 12) + (kind === 'drop' ? 1 : 0) + gw.pen;
     const r = this.duel({
-      title: kind === 'pen' ? 'Straftritt aufs Tor' : 'Drop-Goal',
+      title: kind === 'pen' ? 'Penalty aufs Tor' : 'Drop-Goal',
       a: { who: `Nr. ${k.n} ${k.name}`, stat: 'Kicken', bonus: k.kck },
       b: { who: `${Math.round(d)} m bis zum Tor${gw.pen ? `, Wind +${gw.pen}` : ''}`, fixed: diff },
       tie: 'a', win: 'Zwischen den Stangen! +3', lose: 'Vorbei!',
     });
     const miss = (gw.wd.y >= 0 ? 1 : -1) * (4 + this.rnd() * 3);
     this.anim(700 + d * 15, [], { to: { x: TRY + 1.5, y: 35 + (r.win ? clamp(gw.wd.y * 0.3, -2, 2) : miss) }, h: 2 });
-    const name = kind === 'pen' ? 'Straftritt' : 'Drop-Goal';
+    const name = kind === 'pen' ? 'Penalty' : 'Drop-Goal';
     if (r.win) {
       this.s.score.h += 3; this.scoreEv();
-      this.banner(kind === 'pen' ? '+3 STRAFTRITT' : '+3 DROP-GOAL');
+      this.banner(kind === 'pen' ? '+3 PENALTY' : '+3 DROP-GOAL');
       this.log(`${name} von Nr. ${k.n} ${k.name} sitzt. +3`, 'ok');
       this.wait(900);
       return this.kickoff(false);
@@ -311,28 +333,31 @@ export class MatchEngine {
     const f = this.s.flags;
     if (feed === 'g' && f.adv) {
       const a = f.adv; f.adv = null;
-      this.log(`${why} Kein Vorteil entstanden: zurück zum Straftritt.`, 'ok');
+      this.log(`${why} Kein Vorteil entstanden: zurück zum Penalty.`, 'ok');
       return this.penaltyHome(a.x, a.y);
     }
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
-    this.banner('GEDRÄNGE');
-    this.log(`${why} Gedränge bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[feed]}.`);
+    this.banner('SCRUM');
+    this.log(`${why} Scrum bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[feed]}.`);
     const fm = scrumFormation(x, y, feed), fe = feed + '9';
     this.anim(900, this.formationMoves(fm), { to: { x: fm[fe].x + 0.9, y: fm[fe].y - 0.9 }, h: 0 });
     this.hold(fe);
     this.setLanes();
     this.wait(300);
-    const pack = (t: TeamId) => Math.floor(this.team(t).filter(p => p.n <= 8).reduce((a, p) => a + p.str, 0) / 4);
+    // Packungskraft plus Gewichtsvorteil der schwereren Packung
+    const kg = { h: packWeight(this.team('h')), g: packWeight(this.team('g')) };
+    this.log(`Gewicht der Packungen: Heim ${kg.h} kg, Gast ${kg.g} kg.`);
+    const pack = (t: TeamId) => Math.floor(this.team(t).filter(p => p.n <= 8).reduce((a, p) => a + p.str, 0) / 4) + weightEdge(kg[t], kg[t === 'h' ? 'g' : 'h']);
     let r: DuelResult = this.scrumDuel(feed, pack);
     if (r.ra === 1 && r.rb === 1) {
-      this.log('Das Gedränge bricht zusammen: Neuaufbau, gleicher Einwurf.');
+      this.log('Das Scrum bricht zusammen: Neuaufbau, gleicher Einwurf.');
       r = this.scrumDuel(feed, pack);
     }
     const dir = r.win ? 1 : -1;
     this.anim(450, this.s.players.filter(p => p.n <= 8 && !p.off).map(p => [p, { x: p.x + dir * 1.2, y: p.y }] as [PlayerState, Vec]));
     const m = r.ta - r.tb;
-    if (m >= 4) { this.log('Die Heim-Packung dominiert: Straftritt für Heim!', 'ok'); return this.penaltyHome(x, y); }
-    if (m <= -4) { this.log('Die Gast-Packung dominiert: Straftritt für Gast.', 'bad'); return this.penaltyAway(x, y); }
+    if (m >= 4) { this.log('Die Heim-Packung dominiert: Penalty für Heim!', 'ok'); return this.penaltyHome(x, y); }
+    if (m <= -4) { this.log('Die Gast-Packung dominiert: Penalty für Gast.', 'bad'); return this.penaltyAway(x, y); }
     const w9 = this.P(r.win ? 'h9' : 'g9');
     if (this.s.ball.held !== w9.id) {
       this.anim(350, [], { to: { x: w9.x + 0.9, y: w9.y - 0.9 }, h: 0.1 });
@@ -340,18 +365,18 @@ export class MatchEngine {
     }
     if (r.win) {
       this.s.carrier = 'h9';
-      this.log(feed === 'h' ? 'Heim sichert das eigene Gedränge. Deine Entscheidung!' : 'Heim erobert den Ball im Gedränge!', 'ok');
+      this.log(feed === 'h' ? 'Heim sichert das eigene Scrum. Deine Entscheidung!' : 'Heim erobert den Ball im Scrum!', 'ok');
       return;
     }
-    return this.turnover(w9.x, w9.y, feed === 'g' ? 'Gast sichert das eigene Gedränge.' : 'Gast erobert den Ball im Gedränge!', feed === 'h');
+    return this.turnover(w9.x, w9.y, feed === 'g' ? 'Gast sichert das eigene Scrum.' : 'Gast erobert den Ball im Scrum!', feed === 'h');
   }
 
   scrumDuel(feed: TeamId, pack: (t: TeamId) => number): DuelResult {
     return this.duel({
-      title: 'Gedränge',
-      a: { who: 'Heim-Packung', stat: feed === 'h' ? 'Kraft+Einwurf' : 'Packungskraft', bonus: pack('h') + (feed === 'h' ? 1 : 0) },
-      b: { who: 'Gast-Packung', stat: feed === 'g' ? 'Kraft+Einwurf' : 'Packungskraft', bonus: pack('g') + (feed === 'g' ? 1 : 0) },
-      tie: feed === 'h' ? 'a' : 'b', win: 'Heim gewinnt das Gedränge!', lose: 'Gast gewinnt das Gedränge!',
+      title: 'Scrum',
+      a: { who: 'Heim-Packung', stat: feed === 'h' ? 'Kraft+Gewicht+Einwurf' : 'Kraft+Gewicht', bonus: pack('h') + (feed === 'h' ? 1 : 0) },
+      b: { who: 'Gast-Packung', stat: feed === 'g' ? 'Kraft+Gewicht+Einwurf' : 'Kraft+Gewicht', bonus: pack('g') + (feed === 'g' ? 1 : 0) },
+      tie: feed === 'h' ? 'a' : 'b', win: 'Heim gewinnt das Scrum!', lose: 'Gast gewinnt das Scrum!',
     });
   }
 
@@ -360,7 +385,12 @@ export class MatchEngine {
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
     if (fg && !fh) { this.log(`${this.s.teamNames.g}: Hände im Ruck!`, 'ok'); return this.penaltyHome(c.x, c.y); }
     if (fh && !fg) { this.log(`${this.s.teamNames.h}: Abseits am Ruck!`, 'bad'); return this.penaltyAway(c.x, c.y); }
-    const hs = Math.min(3, this.team('h').filter(p => p !== c && dist(p, c) <= 5).length) + hb;
+    // Pod-System: Pod-Partner sind eingespielt und zählen bis 9 m als Unterstützer
+    const pod = podSystem(this.s).active ? podOf(c.id) : null;
+    const sup = this.team('h').filter(p => p !== c && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9)));
+    const podHelp = !!pod && sup.some(p => pod.includes(p.id) && dist(p, c) > 5);
+    if (podHelp) this.log('Pod-Unterstützung: Die Pod-Partner sind sofort am Ruck.', 'ok');
+    const hs = Math.min(3, sup.length) + hb;
     const gs = Math.min(3, this.team('g').filter(p => dist(p, c) <= 5).length) + extra;
     const r = this.duel({
       title: 'Ruck',
@@ -375,8 +405,8 @@ export class MatchEngine {
   freeKickSetup(): void {
     const c = this.P(this.s.carrier);
     this.s.flags.mark = null;
-    this.banner('FREITRITT');
-    this.log(`Mark! Freitritt für Nr. ${c.n} ${c.name}. Neue Aufstellung: Der Gast geht 10 m zurück und deckt den Raum tief ab.`, 'ok');
+    this.banner('FREE KICK');
+    this.log(`Mark! Free Kick für Nr. ${c.n} ${c.name}. Neue Aufstellung: Der Gast geht 10 m zurück und deckt den Raum tief ab.`, 'ok');
     this.anim(1000, this.formationMoves(freeKickFormation(c, this.team('h')), c));
     this.setLanes();
     this.s.flags.fk = c.id;
@@ -385,35 +415,37 @@ export class MatchEngine {
   lineout(x: number, edgeY: number, thr: TeamId): void {
     x = clamp(x, 15, 105);
     const e = edgeY <= 0 ? 0 : H, s = edgeY <= 0 ? 1 : -1, Y = (d: number) => e + s * d;
-    this.banner('GASSE');
-    this.log(`Gasse bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[thr]}.`);
+    this.banner('LINEOUT');
+    this.log(`Lineout bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[thr]}.`);
     const f = lineoutFormation(x, edgeY, thr), thrower = this.P(thr + '2');
     this.anim(900, this.formationMoves(f), { to: { x: f[thrower.id].x + 0.9, y: f[thrower.id].y - 0.9 }, h: 0 });
     this.hold(thrower.id);
     this.setLanes();
     this.wait(300);
     const best = (t: TeamId) => {
-      const js = [this.P(t + '4'), this.P(t + '5')].filter(p => !p.off);
-      return js.length ? js.reduce((a, b) => (b.fng > a.fng ? b : a)) : this.P(t + '8');
+      // Springer: Lock, Flanker oder Number 8 mit dem besten Wert aus Fangen und Größe
+      const js = ['4', '5', '6', '8'].map(n => this.P(t + n)).filter(p => !p.off);
+      const v = (p: PlayerState) => p.fng + jumpBonus(p);
+      return js.length ? js.reduce((a, b) => (v(b) > v(a) ? b : a)) : this.P(t + '7');
     };
     const jh = best('h'), jg = best('g'), jy = Y(8);
     this.anim(300, [[jh, { x: x - 0.6, y: jy }], [jg, { x: x + 0.6, y: jy }]]);
     this.anim(600, [], { to: { x, y: jy - 0.5 }, h: 0.9 });
     const r = this.duel({
-      title: 'Gasse',
-      a: { who: `Heim: ${thr === 'h' ? 'Einwurf Nr. 2 + ' : ''}Springer Nr. ${jh.n}`, stat: thr === 'h' ? 'Wurf+Fangen' : 'Fangen', bonus: (thr === 'h' ? this.P('h2').pas : 0) + jh.fng },
-      b: { who: `Gast: ${thr === 'g' ? 'Einwurf Nr. 2 + ' : ''}Springer Nr. ${jg.n}`, stat: thr === 'g' ? 'Wurf+Fangen' : 'Fangen', bonus: (thr === 'g' ? this.P('g2').pas : 0) + jg.fng },
-      tie: thr === 'h' ? 'a' : 'b', win: 'Heim gewinnt die Gasse!', lose: 'Gast gewinnt die Gasse!',
+      title: 'Lineout',
+      a: { who: `Heim: ${thr === 'h' ? 'Einwurf Nr. 2 + ' : ''}Springer Nr. ${jh.n} (${jh.ht} cm)`, stat: thr === 'h' ? 'Wurf+Fangen+Größe' : 'Fangen+Größe', bonus: (thr === 'h' ? this.P('h2').pas : 0) + jh.fng + jumpBonus(jh) },
+      b: { who: `Gast: ${thr === 'g' ? 'Einwurf Nr. 2 + ' : ''}Springer Nr. ${jg.n} (${jg.ht} cm)`, stat: thr === 'g' ? 'Wurf+Fangen+Größe' : 'Fangen+Größe', bonus: (thr === 'g' ? this.P('g2').pas : 0) + jg.fng + jumpBonus(jg) },
+      tie: thr === 'h' ? 'a' : 'b', win: 'Heim gewinnt die Lineout!', lose: 'Gast gewinnt die Lineout!',
     });
     const w9 = this.P(r.win ? 'h9' : 'g9');
     this.anim(400, [], { to: { x: w9.x + 0.9, y: w9.y - 0.9 }, h: 0.2 });
     this.hold(w9.id);
     if (r.win) {
       this.s.carrier = 'h9';
-      this.log(thr === 'h' ? 'Heim sichert die eigene Gasse. Deine Entscheidung!' : 'Heim klaut die gegnerische Gasse!', 'ok');
+      this.log(thr === 'h' ? 'Heim sichert die eigene Lineout. Deine Entscheidung!' : 'Heim klaut die gegnerische Lineout!', 'ok');
       return;
     }
-    return this.turnover(w9.x, w9.y, thr === 'g' ? 'Gast gewinnt die eigene Gasse.' : 'Gast klaut die Heim-Gasse!', thr === 'h');
+    return this.turnover(w9.x, w9.y, thr === 'g' ? 'Gast gewinnt die eigene Lineout.' : 'Gast klaut die Heim-Lineout!', thr === 'h');
   }
 
   /* ---------- Laufen, Abwehr, Kontakt ---------- */
@@ -460,8 +492,11 @@ export class MatchEngine {
       const p = this.P(id);
       if (o.type === 'run' && p !== c && !p.off) mv.push([p, inField(stepToward(p, o, p.spd * E))]);
     }
+    // Pod-System: Partner aus dem Pod des Ballträgers sind schneller zur Unterstützung da
+    const pod = podSystem(this.s).active ? podOf(c.id) : null;
     for (const p of this.team('h')) {
-      if (p.n <= 8 && p !== c && !ord.has(p.id) && dist(p, to) > 3) mv.push([p, inField(stepToward(p, { x: to.x - 2.5, y: to.y + (p.n % 2 ? -2.5 : 2.5) }, p.spd * E))]);
+      const boost = pod?.includes(p.id) ? 2 : 0;
+      if (p.n <= 8 && p !== c && !ord.has(p.id) && dist(p, to) > 3) mv.push([p, inField(stepToward(p, { x: to.x - 2.5, y: to.y + (p.n % 2 ? -2.5 : 2.5) }, (p.spd + boost) * E))]);
     }
     return mv;
   }
@@ -531,7 +566,7 @@ export class MatchEngine {
         if (!r || r.off || !canOffload(c, r)) { this.log(`Offload nicht mehr möglich, Nr. ${c.n} geht zu Boden.`); return this.ruck(c); }
         const res = this.duel({
           title: 'Offload',
-          a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.', bonus: c.pas + r.bsi },
+          a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: this.edge ? 'Passen+Ballsich.+Spielzug' : 'Passen+Ballsich.', bonus: c.pas + r.bsi + this.edge },
           b: { who: `Nr. ${d.n} ${d.name}`, stat: 'Tackletechnik+1', bonus: d.tck + 1 },
           tie: 'b', win: 'Offload kommt an!', lose: 'Ball geht verloren: Knock-on!',
         });
@@ -545,7 +580,7 @@ export class MatchEngine {
       case 'step': {
         const r = this.duel({
           title: 'Side-Step',
-          a: { who: `Nr. ${c.n} ${c.name}`, stat: 'Side-Step', bonus: c.sst },
+          a: { who: `Nr. ${c.n} ${c.name}`, stat: this.edge ? 'Side-Step+Spielzug' : 'Side-Step', bonus: c.sst + this.edge },
           b: { who: `Nr. ${d.n} ${d.name}`, stat: 'Tackletechnik', bonus: d.tck },
           tie: 'b', win: 'Side-Step! Verteidiger ausgespielt.', lose: 'Erwischt, aus dem Gleichgewicht.',
         });
@@ -559,7 +594,7 @@ export class MatchEngine {
       case 'power': {
         const r = this.duel({
           title: 'Tackling',
-          a: { who: `Nr. ${c.n} ${c.name}`, stat: 'Kraft', bonus: c.str },
+          a: { who: `Nr. ${c.n} ${c.name}`, stat: this.edge ? 'Kraft+Spielzug' : 'Kraft', bonus: c.str + this.edge },
           b: { who: `Nr. ${d.n} ${d.name}`, stat: 'Tackletechnik+Kraft', bonus: d.tck + d.str },
           tie: 'b', win: 'Durchbruch!', lose: 'Sauber getackelt.',
         });
@@ -592,6 +627,168 @@ export class MatchEngine {
     }
   }
 
+  /* ---------- Spielzüge (Set-Plays) und Pods ---------- */
+
+  /** Kurzer Pass innerhalb eines Spielzugs; moves laufen gleichzeitig mit dem Ballflug. Bei Knock-on: Gedränge Gast. */
+  quickPass(from: PlayerState, to: PlayerState, at: Vec, moves: [PlayerState, Vec][] = [], title = 'Pass', drill = 0): boolean {
+    const dd = dist(from, at), near = this.team('g').some(g => dist(g, at) < 4);
+    const res = this.duel({
+      title,
+      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.', bonus: from.pas + to.bsi + drill },
+      // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
+      b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: 'Distanz/Druck', bonus: Math.floor(dd / 7) + (near ? 1 : 0) },
+      tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
+    });
+    this.anim(Math.max(300, 250 + dd * 22), [...moves, [to, at]], { to: { x: at.x + 0.9, y: at.y - 0.9 }, h: 0.1 }, 'lin');
+    if (!res.win) { this.log(`Pass von Nr. ${from.n} auf Nr. ${to.n} misslingt.`, 'bad'); this.scrum(to.x, to.y, 'g', 'Knock-on.'); return false; }
+    this.hold(to.id);
+    this.s.carrier = to.id;
+    return true;
+  }
+
+  /**
+   * Täuschungsprobe: W6 + Spielzug-Bonus gegen W6 + beste Tackletechnik der zwei nächsten Verteidiger.
+   * Bei Gleichstand liest die Abwehr den Spielzug.
+   */
+  readDuel(title: string, who: string, bonus: number, at: Vec): boolean {
+    const ds = this.team('g').sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2);
+    const read = ds.length ? Math.max(...ds.map(d => d.tck)) : 0;
+    return this.duel({
+      title,
+      a: { who, stat: 'Spielzug', bonus },
+      b: { who: 'Abwehr liest den Spielzug', stat: 'Tackletechnik', bonus: read },
+      tie: 'b', win: 'Die Abwehr fällt auf die Täuschung herein!', lose: 'Die Abwehr liest den Spielzug.',
+    }).win;
+  }
+
+  /** Verteidiger, die auf einen Lockläufer hereinfallen: je Lockpunkt der nächste noch freie Verteidiger. */
+  biters(decoys: Vec[], per = 1): Set<string> {
+    const out = new Set<string>();
+    for (const d of decoys) {
+      this.team('g').filter(g => !out.has(g.id)).sort((a, b) => dist(a, d) - dist(b, d)).slice(0, per).forEach(g => out.add(g.id));
+    }
+    const ys = [...out].map(id => this.P(id).y);
+    this.hole = ys.length ? ys.reduce((a, y) => a + y, 0) / ys.length : null;
+    return out;
+  }
+
+  /** Verteidiger gehen auf ihre Lockläufer zu (sie sind für diesen Lauf aus dem Spiel). */
+  biteMoves(bit: Set<string>, decoys: Vec[]): [PlayerState, Vec][] {
+    return [...bit].map(id => {
+      const g = this.P(id), d = decoys.reduce((a, p) => (dist(g, p) < dist(g, a) ? p : a));
+      return [g, inField(stepToward(g, d, Math.max(0, Math.min(g.spd * 0.6, dist(g, d) - 1.5))))] as [PlayerState, Vec];
+    });
+  }
+
+  /** Lauf des Ballträgers am Ende eines Spielzugs; ausgespielte Verteidiger können nicht tackeln. */
+  carryRun(c: PlayerState, end: Vec, beaten: Set<string>, decoys: [PlayerState, Vec][] = []): void {
+    const start = { x: c.x, y: c.y };
+    // Gelungene Täuschung: Der Ballträger zielt in die Lücke, die die ausgespielten Verteidiger hinterlassen
+    if (beaten.size && this.hole !== null) end = inField(stepToward(c, { x: c.x + 30, y: clamp(this.hole, c.y - c.spd * 0.7, c.y + c.spd * 0.7) }, c.spd));
+    const { plans, tk, E, stop } = this.defend(start, end, c.spd, g => beaten.has(g.id));
+    const moved = new Set(decoys.map(([p]) => p.id));
+    const moves = this.homeMoves(new Map(), c, stop, E).filter(([p]) => !moved.has(p.id));
+    for (const [p, t] of decoys) moves.push([p, inField(stepToward(p, t, p.spd * E))]);
+    for (const g of this.team('g')) moves.push([g, beaten.has(g.id) ? { x: g.x, y: g.y } : plans.get(g.id)!]);
+    moves.push([c, { x: stop.x, y: stop.y }]);
+    this.anim(Math.max(350, 1000 * E), moves);
+    if (c.x >= TRY) return this.tryScored(c);
+    if (!tk) {
+      if (dist(start, end) > 0.5) this.log(`Nr. ${c.n} läuft durch die Lücke: ${Math.round(dist(start, stop))} m ohne Gegnerkontakt.`, 'ok');
+      return;
+    }
+    this.s.flags.contact = { carrier: c.id, def: tk.def.id };
+    this.log(`Nr. ${tk.def.n} ${tk.def.name} stellt Nr. ${c.n} nach ${Math.round(dist(start, stop))} m. Kontakt: deine Entscheidung!`);
+    if (beaten.size) {
+      this.s.flags.edge = 1;
+      this.log(`Nr. ${tk.def.n} kommt nach der Täuschung nicht sauber in den Kontakt: +1 für Nr. ${c.n} im Kontakt.`, 'ok');
+    }
+  }
+
+  /** Loop (z. B. 10-12-10): A passt auf B, läuft hinter ihm herum und bekommt den Ball außen zurück. */
+  loopPlay(a: PlayerState, b: PlayerState): void {
+    const sg = Math.sign(b.y - a.y) || 1;
+    this.banner('LOOP');
+    this.log(`Spielzug Loop: Nr. ${a.n} ${a.name} passt auf Nr. ${b.n} ${b.name} und läuft um ihn herum (${a.n}-${b.n}-${a.n}).`);
+    const behind = inField({ x: b.x - 1.6, y: b.y });
+    if (!this.quickPass(a, b, { x: b.x, y: b.y }, [[a, behind]], 'Loop: erster Pass')) return;
+    const bF = inField({ x: b.x + 1.5, y: b.y }), outside = inField({ x: bF.x - 0.6, y: bF.y + sg * 3.5 });
+    // B greift die Linie an und bindet seine Gegenspieler, A kommt außen herum
+    const won = this.readDuel('Spielzug: Loop', `Nr. ${a.n} + Nr. ${b.n}`, a.pas + 1, bF);
+    const bit = won ? this.biters([bF, bF]) : new Set<string>();
+    this.anim(550, [[b, bF], [a, outside], ...this.biteMoves(bit, [bF])]);
+    if (won) this.log(`Die Abwehr stürzt sich auf Nr. ${b.n}: ${bit.size} Verteidiger gebunden.`, 'ok');
+    if (!this.quickPass(b, a, { x: a.x, y: a.y }, [], 'Loop: Rückpass')) return;
+    this.carryRun(a, inField({ x: a.x + a.spd, y: a.y + sg * 1.5 }), bit, [[b, inField({ x: b.x + 2, y: b.y })]]);
+  }
+
+  /** Crosslauf: B kreuzt hinter A; A gibt ab, täuscht nur an und läuft selbst oder täuscht an und passt nach außen. */
+  crossPlay(a: PlayerState, b: PlayerState, option: CrossOption, out: PlayerState | null): void {
+    const sg = Math.sign(b.y - a.y) || 1;
+    this.banner('CROSSLAUF');
+    this.log(`Spielzug Crosslauf: Nr. ${b.n} ${b.name} kreuzt hinter Nr. ${a.n} ${a.name}.`);
+    const A2 = inField({ x: a.x + 2, y: a.y + sg * 2 }), X = inField({ x: A2.x - 0.6, y: A2.y }), B2 = inField({ x: A2.x + 2.5, y: A2.y - sg * 5 });
+    this.anim(600, [[a, A2], [b, X]], undefined, 'lin');
+    if (option === 'give') {
+      // Die Abwehr erwartet, dass A weiter nach außen zieht
+      const won = this.readDuel('Spielzug: Crosslauf', `Nr. ${a.n} gibt an Nr. ${b.n}`, a.pas + 1, A2);
+      const decoy = inField({ x: A2.x + 2, y: A2.y + sg * 3 });
+      const bit = won ? this.biters([decoy, decoy]) : new Set<string>();
+      if (!this.quickPass(a, b, X, [], 'Crosslauf: Übergabe')) return;
+      this.anim(400, [[b, B2], [a, decoy], ...this.biteMoves(bit, [decoy])]);
+      if (won) this.log(`Die Abwehr läuft mit Nr. ${a.n} nach außen, Nr. ${b.n} schneidet nach innen!`, 'ok');
+      return this.carryRun(b, inField({ x: B2.x + b.spd, y: B2.y - sg * 2 }), bit, [[a, inField({ x: decoy.x + 2, y: decoy.y + sg * 2 })]]);
+    }
+    // Dummy: A täuscht den Pass auf den Crossläufer nur an
+    this.log(`Nr. ${a.n} täuscht den Pass auf Nr. ${b.n} an …`);
+    const won = this.readDuel('Spielzug: Dummy', `Nr. ${a.n} Dummy`, a.sst + 1, B2);
+    const bit = won ? this.biters([B2, B2]) : new Set<string>();
+    const A3 = inField({ x: A2.x + 1.5, y: A2.y + sg * 1.5 });
+    this.anim(400, [[b, B2], [a, A3], ...this.biteMoves(bit, [B2])]);
+    if (won) this.log(`Die Abwehr beißt auf den Crossläufer Nr. ${b.n}, es öffnet sich eine Lücke!`, 'ok');
+    const decoys: [PlayerState, Vec][] = [[b, inField({ x: B2.x + 3, y: B2.y - sg * 2 })]];
+    if (option === 'dummyPass' && out) {
+      const cp = inField({ x: Math.min(out.x + 2, a.x + 0.3), y: out.y });
+      if (!this.quickPass(a, out, cp, [], 'Dummy: Pass nach außen')) return;
+      return this.carryRun(out, inField({ x: out.x + out.spd, y: out.y + sg }), bit, decoys);
+    }
+    return this.carryRun(a, inField({ x: a.x + a.spd, y: a.y + sg * 2 }), bit, decoys);
+  }
+
+  /** Pod-Spielzug: Der Gedrängehalb passt auf den Pod-Führer; der Gegner weiß nicht, welche der Optionen kommt. */
+  podPlay(pod: PlayerState[], option: PodOption, to: PlayerState | null): void {
+    const nine = this.P('h9'), lead = pod[0], mates = pod.slice(1).filter(p => !p.off);
+    const label = pod.map(p => p.n).join('-');
+    this.banner('POD');
+    this.log(`Pod-Spielzug mit Pod ${label}: ${option === 'crash' ? 'Nr. ' + lead.n + ' rennt selbst rein' : option === 'pop' ? 'Pop-Pass im Pod' : 'Pass hinter den Pod'}.`);
+    // Der ganze Pod läuft gleichzeitig an: drei mögliche Ballträger
+    const up = (p: PlayerState, dx = 1.5): Vec => inField({ x: Math.min(p.x + dx, nine.x - 0.2), y: p.y });
+    if (!this.quickPass(nine, lead, up(lead), mates.map(p => [p, up(p)] as [PlayerState, Vec]), 'Pass auf den Pod')) return;
+    const bonus = 1 + mates.length + lead.pas;
+    const won = this.readDuel('Pod: Welche Option?', `Pod ${label} (${mates.length + 1} Optionen)`, bonus, lead);
+    const fwd = (p: PlayerState, d = 3): Vec => inField({ x: p.x + d, y: p.y });
+    if (option === 'crash') {
+      const bit = won ? this.biters(mates.map(p => fwd(p))) : new Set<string>();
+      if (won) { this.anim(350, this.biteMoves(bit, mates.map(p => fwd(p)))); this.log(`Die Abwehr deckt die Pod-Partner, Nr. ${lead.n} kracht in die Lücke!`, 'ok'); }
+      return this.carryRun(lead, inField({ x: lead.x + lead.spd, y: lead.y }), bit, mates.map(p => [p, fwd(p, 4)] as [PlayerState, Vec]));
+    }
+    const r = to!;
+    if (option === 'pop') {
+      const others = pod.filter(p => p !== r);
+      const bit = won ? this.biters(others.map(p => fwd(p))) : new Set<string>();
+      if (won) { this.anim(350, this.biteMoves(bit, others.map(p => fwd(p)))); this.log(`Die Abwehr geht auf Nr. ${lead.n}, Nr. ${r.n} kommt mit Tempo!`, 'ok'); }
+      const cp = inField({ x: Math.min(r.x + 1, lead.x), y: r.y + (r.y > lead.y ? -0.5 : 0.5) });
+      if (!this.quickPass(lead, r, cp, [], 'Pop-Pass', 1)) return;
+      return this.carryRun(r, inField({ x: r.x + r.spd + 1, y: r.y }), bit, others.map(p => [p, fwd(p, 4)] as [PlayerState, Vec]));
+    }
+    // Hinter den Pod: Alle drei Stürmer laufen als Lockläufer weiter, der Ball geht nach hinten zur Hintermannschaft
+    const bit = won ? this.biters(pod.map(p => fwd(p))) : new Set<string>();
+    if (won) this.log(`Alle Pod-Stürmer binden Verteidiger: Der Ball geht hinter den Pod zu Nr. ${r.n}!`, 'ok');
+    const cp = inField({ x: Math.min(r.x + 2, lead.x - 0.5), y: r.y });
+    if (!this.quickPass(lead, r, cp, [...pod.map(p => [p, fwd(p)] as [PlayerState, Vec]), ...this.biteMoves(bit, pod.map(p => fwd(p)))], 'Pass hinter den Pod', 1)) return;
+    return this.carryRun(r, inField({ x: r.x + r.spd, y: r.y }), bit);
+  }
+
   /* ---------- Kicks, Fangen, Ballverlust ---------- */
 
   /** Fangprobe: W6 + Fangen; misslingt sie, rettet eventuell W6 + Ballsicherheit (Nachfassen). */
@@ -618,11 +815,11 @@ export class MatchEngine {
 
   doKick(c: PlayerState, o: Extract<Order, { type: 'kick' }>): void {
     const dd = dist(c, o), free = !!o.free, pen = !!o.pen;
-    if (pen) this.log(`Nr. ${c.n} ${c.name} kickt den Straftritt zur Seitenlinie.`, 'ok');
+    if (pen) this.log(`Nr. ${c.n} ${c.name} kickt den Penalty zur Seitenlinie.`, 'ok');
     const r = this.duel({
-      title: pen ? 'Straftritt zur Seitenlinie' : free ? 'Freitritt' : 'Kick',
+      title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : 'Kick',
       a: { who: `Nr. ${c.n} ${c.name}`, stat: 'Kicken', bonus: c.kck },
-      b: { who: free ? 'Freitritt ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : 15)) },
+      b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : 15)) },
       tie: 'a', win: 'Präziser Kick!', lose: 'Der Kick verzieht.',
     });
     const m = r.ta - r.tb, sc = m >= 2 ? 1.5 : m >= 0 ? 5 : 11, a = this.rnd() * Math.PI * 2;
@@ -639,10 +836,10 @@ export class MatchEngine {
     this.anim(Math.max(900 + dd * 12, 600 + dd * 20), active.map(p => [p, ends.get(p.id)!] as [PlayerState, Vec]), { to: L, h: 1.5 });
     if (out) {
       const side = L.y < 0 ? 0 : H;
-      if (pen) { this.log('Straftritt ins Aus: Heim wirft in der Gasse ein.', 'ok'); return this.lineout(L.x, side, 'h'); }
+      if (pen) { this.log('Penalty ins Aus: Heim wirft in der Lineout ein.', 'ok'); return this.lineout(L.x, side, 'h'); }
       if (!free && kx < HALFWAY && L.x >= OPP_22 && L.x < TRY) { this.log('50:22! Kick aus der eigenen Hälfte in die gegnerische 22: Einwurf Heim.', 'ok'); return this.lineout(L.x, side, 'h'); }
       const lx = kx > MARK_LINE ? Math.min(kx, L.x) : L.x;
-      this.log(lx < L.x - 0.5 ? 'Direkt ins Aus von außerhalb der 22: kein Raumgewinn, Gasse auf Höhe des Kickers.' : 'Ball im Seitenaus.', 'bad');
+      this.log(lx < L.x - 0.5 ? 'Direkt ins Aus von außerhalb der 22: kein Raumgewinn, Lineout auf Höhe des Kickers.' : 'Ball im Seitenaus.', 'bad');
       return this.lineout(lx, side, 'g');
     }
     let best: PlayerState | null = null, bd = 1e9, near0: PlayerState | null = null, nd0 = 1e9;
@@ -672,7 +869,7 @@ export class MatchEngine {
     const f = this.s.flags;
     if (loss && f.adv) {
       const a = f.adv; f.adv = null;
-      this.log(`${why} Kein Vorteil entstanden: zurück zum Straftritt.`, 'ok');
+      this.log(`${why} Kein Vorteil entstanden: zurück zum Penalty.`, 'ok');
       return this.penaltyHome(a.x, a.y);
     }
     this.log(loss ? `${why} Ballverlust: ${this.s.teamNames.g} kickt befreiend.` : `${why} ${this.s.teamNames.g} kickt befreiend.`, 'bad');
@@ -709,25 +906,25 @@ export class MatchEngine {
   tryScored(c: PlayerState): void {
     this.s.flags.adv = null;
     this.s.score.h += 5; this.scoreEv();
-    this.banner('VERSUCH!');
-    this.log(`Versuch! Nr. ${c.n} ${c.name} legt ab. +5`, 'ok');
+    this.banner('TRY!');
+    this.log(`Try! Nr. ${c.n} ${c.name} legt ab. +5`, 'ok');
     this.wait(1200);
     const gy = clamp(c.y, 5, 65), spot = { x: TRY - 15, y: gy }, k = this.P('h10');
     const f = conversionFormation(spot, k.id, this.team('h'), this.team('g'));
     this.anim(1100, this.formationMoves(f), { to: spot, h: 0 });
     const gw = goalWind(this.s.wind, spot), off = Math.abs(gy - 35), diff = 4 + Math.floor(off / 9) + gw.pen;
-    this.log(`Erhöhung in Linie mit der Ablage, ${Math.round(off)} m neben der Mitte. ${windText(this.s.wind)}`);
+    this.log(`Conversion in Linie mit der Ablage, ${Math.round(off)} m neben der Mitte. ${windText(this.s.wind)}`);
     const r = this.duel({
-      title: 'Erhöhung',
+      title: 'Conversion',
       a: { who: `Nr. 10 ${k.name}`, stat: 'Kicken', bonus: k.kck },
       b: { who: `Winkel ${Math.round(off)} m${gw.pen ? `, Wind +${gw.pen}` : ''}`, fixed: diff },
-      tie: 'a', win: 'Erhöhung sitzt! +2', lose: 'Erhöhung verfehlt.',
+      tie: 'a', win: 'Conversion sitzt! +2', lose: 'Conversion verfehlt.',
     });
     this.anim(420, [[k, { x: spot.x - 0.7, y: spot.y - 0.4 }]], undefined, 'in');
     const miss = (gw.wd.y >= 0 ? 1 : -1) * (4 + this.rnd() * 3);
     this.anim(950, [], { to: { x: TRY + 2, y: 35 + (r.win ? clamp(gw.wd.y * 0.3, -2, 2) : miss) }, h: 2.2 });
-    if (r.win) { this.s.score.h += 2; this.scoreEv(); this.banner('+2 ERHÖHUNG'); }
-    this.log(r.win ? 'Erhöhung erfolgreich. +2' : 'Erhöhung verfehlt.', r.win ? 'ok' : undefined);
+    if (r.win) { this.s.score.h += 2; this.scoreEv(); this.banner('+2 CONVERSION'); }
+    this.log(r.win ? 'Conversion erfolgreich. +2' : 'Conversion verfehlt.', r.win ? 'ok' : undefined);
     this.wait(700);
     return this.kickoff(false);
   }

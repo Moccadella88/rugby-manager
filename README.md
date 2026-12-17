@@ -8,8 +8,10 @@ Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die
 
 | Bereich | Stand |
 | --- | --- |
-| Match-Engine (`packages/shared`) | Fertig portiert, 14 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
+| Match-Engine (`packages/shared`) | Fertig portiert, 22 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
 | Server (`apps/server`) | Fastify + Socket.IO, Matches im Speicher, Server führt alle Befehle aus |
+| Spielzüge und Pods | Loop (10-12-10), Crosslauf mit Dummy-Option, Pod-System 1-3-3-1 nach dem Ruck mit Crash, Pop-Pass und Pass hinter den Pod. Gelungene Täuschungen binden Verteidiger und geben +1 im nächsten Kontakt. Pods hängen später am Teamskill, in der Demo immer aktiv |
+| Größe und Gewicht | Je Spieler; Größe zählt für den Lineout-Springer, das Gesamtgewicht der Packung im Scrum |
 | Spielmenü (`apps/client/src/lineup`) | Aufstellung vor dem Anstoß: 23er-Kader (15 Starter + 8 Ersatzspieler), zwei Spieler vergleichen (Werte und aktuelle Form) und beliebig tauschen, auch über Positionen und mit der Bank. Die Aufstellung wird im Browser gespeichert und vom Server geprüft |
 | Client (`apps/client`) | React + PixiJS, spielt die Ereignisse der Engine als Animation ab |
 | Managerteil | Datenmodell als Prisma-Entwurf; Seiten für Kader, Finanzen, Liga folgen |
@@ -25,7 +27,7 @@ pnpm install
 pnpm dev            # Server auf :3001 und Client auf :5173
 ```
 
-Dann http://localhost:5173 öffnen. Zuerst erscheint das Spielmenü mit der Aufstellung, „Zum Anstoß“ startet das Match. Ohne laufenden Server: http://localhost:5173/?lokal (die Engine läuft dann im Browser; mit `&seed=123` reproduzierbar).
+Dann http://localhost:5173 öffnen. Zuerst erscheint das Spielmenü mit der Aufstellung, „Zum Kick-off“ startet das Match. Ohne laufenden Server: http://localhost:5173/?lokal (die Engine läuft dann im Browser; mit `&seed=123` reproduzierbar).
 
 Weitere Befehle:
 
@@ -41,6 +43,7 @@ pnpm db:up          # PostgreSQL + Redis per Docker starten (für den Managertei
 packages/shared     Spielregeln und Match-Engine (rein, deterministisch, ohne Abhängigkeiten)
   src/match/engine.ts      Befehl rein → neuer Spielstand + Ereignisliste raus
   src/match/rules.ts       Regelprüfungen und Aktionsmenü (Client und Server identisch)
+  src/match/plays.ts       Spielzüge (Loop, Crosslauf) und Pod-System: Regeln, Ziele, Freischaltung
   src/match/formations.ts  Aufstellungen: Ruck, Anstoß, Gasse, Gedränge, Frei-/Straftritt, Erhöhung
   src/players.ts           Spielerwerte, Passweite, Kickweite, Beispielteams
   src/squad.ts             Kader (23 Spieler mit Form), Aufstellung prüfen, tauschen und in Matchspieler umwandeln
@@ -82,4 +85,8 @@ Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exak
 
 ## Hinweis zur Entstehung
 
-Engine, Server und Client wurden nach `pnpm install` geprüft: 14 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
+Engine, Server und Client wurden nach `pnpm install` geprüft: 22 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
+
+## Begriffe
+
+Positionen und Standardsituationen heißen im Spiel wie im internationalen Rugby: Loosehead Prop, Hooker, Tighthead Prop, Lock, Blindside und Openside Flanker, Number 8, Scrum-half, Fly-half, Left und Right Wing, Inside und Outside Centre, Fullback; Kick-off, Scrum, Lineout, Penalty, Free Kick, Conversion, Try. Alles andere ist deutsch.

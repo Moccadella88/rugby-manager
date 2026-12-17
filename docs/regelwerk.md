@@ -29,6 +29,9 @@ Neun Grundwerte und zwei abgeleitete Werte beschreiben jeden Spieler. Grundwerte
 | Ballsicherheit | 0–3 | Pass annehmen, Nachfassen nach misslungenem Fang |
 | Fangen | 0–3 | Hohe Bälle, Mark, Springer in der Gasse |
 | Disziplin (geplant) | 0–3 | Senkt das Risiko, ein Foul zu begehen |
+| Größe | cm | Springer in der Lineout: ab 194 cm +1, ab 200 cm +2 |
+| Gewicht | kg | Gesamtgewicht der Packung (Nr. 1–8) im Scrum |
+| Form | 1–10 | Wird im Aufstellungsmenü angezeigt, wirkt noch nicht auf die Proben |
 | Passweite (abgeleitet) | 12–33 m | 12 m + 5 × Passen + 2 × Kraft |
 | Kickweite (abgeleitet) | 18–48 m | 18 m + 10 × Kicken, +15 m bei Frei- und Straftritt |
 
@@ -158,7 +161,7 @@ Wer den Ball ins Aus spielt, gibt den Einwurf ab. Ausnahmen sind der Straftritt 
 
 - **50:22:** Kick aus der eigenen Hälfte, der indirekt (nach Aufsprung) in der gegnerischen 22 ins Aus geht. Gilt nicht bei Anstoß und Neustarts. Im Spiel vereinfacht: Jeder Kick ins Aus aus der eigenen Hälfte, der in der gegnerischen 22 landet, zählt.
 - **Aufstellung:** Gasse zwischen 5- und 15-m-Linie, nie näher als 5 m an der Mallinie, mindestens zwei Spieler je Team.
-- **Gassen-Probe:** W6 + Wurf des Haklers (Passen) + Fangen des Springers gegen W6 + Fangen des Gegenspringers. Bei Gleichstand gewinnt das einwerfende Team.
+- **Lineout-Probe:** W6 + Wurf des Hookers (Passen) + Fangen und Größenbonus des Springers gegen W6 + Fangen und Größenbonus des Gegenspringers. Größenbonus: ab 194 cm +1, ab 200 cm +2. Springer ist der Spieler aus Nr. 4, 5, 6 und 8 mit dem besten Wert aus Fangen und Größenbonus. Bei Gleichstand gewinnt das einwerfende Team.
 - **Quick Throw (geplant):** Einwurf vor dem Bilden der Gasse durch das einwerfende Team.
 
 ## Law 19: Gedränge
@@ -167,7 +170,7 @@ Nach einem Knock-on oder Vorpass wirft das nicht schuldige Team ins Gedränge ei
 
 - **Ort:** An der Stelle des Vergehens, im Spiel mindestens 5 m von Seiten- und Mallinie entfernt (Annahme, gegen Law 19 prüfen).
 - **Abseits:** Alle Nicht-Beteiligten stehen mindestens 5 m hinter dem hintersten Fuß ihres Gedränges.
-- **Gedränge-Probe:** W6 + Packungskraft (Summe Kraft der Spieler 1–8 geteilt durch 4) gegen dasselbe beim Gegner, +1 für das einwerfende Team. Bei Gleichstand gewinnt das einwerfende Team.
+- **Scrum-Probe:** W6 + Packungskraft (Summe Kraft der Spieler 1–8 geteilt durch 4) + Gewichtsvorteil gegen dasselbe beim Gegner, +1 für das einwerfende Team. Gewichtsvorteil: Die schwerere Packung bekommt +1 je 30 kg Unterschied (gerundet), höchstens +2. Bei Gleichstand gewinnt das einwerfende Team.
 - **Dominanz:** Gewinnt ein Team mit 4 oder mehr Unterschied, gibt es einen Straftritt für dieses Team.
 - **Zusammenbruch:** Würfeln beide eine natürliche 1, wird das Gedränge neu aufgebaut. Wie im Law wirft dasselbe Team erneut ein.
 - **Bremsfuß:** Seit Juli 2026 volle Regel für alle Hakler. Im Spiel ohne eigene Mechanik.
@@ -196,6 +199,19 @@ Ein Versuch zählt, wenn ein Angreifer den Ball im gegnerischen Malfeld ablegt. 
 - **Ablage:** Ball halten und den Boden berühren oder ihn mit Händen, Armen oder Oberkörper auf den Boden drücken. Im Spiel zählt jede Position des Ballträgers im Malfeld als Ablage.
 - **Gehalten im Malfeld (geplant):** Der Ball ist tot. Neustart je nach Lage mit Try-Line-Drop-out oder 5-m-Gedränge. Umsetzung als Ablage-Probe, wenn ein Verteidiger in Reichweite ist.
 - **Kick durchs Malfeld ins Aus (geplant):** Das verteidigende Team wählt 22-m-Drop-out oder Gedränge an der Kickstelle. Nach erfolglosem Torkick oder Drop-Goal immer 22-m-Drop-out.
+
+## Spielzüge und Pod-System
+
+Spielzüge sind einstudierte Abläufe mehrerer Spieler. Der Manager wählt sie für den Ballträger in der Aktionsleiste; sie ersetzen die Einzelbefehle dieses Zugs.
+
+- **Loop (z. B. 10-12-10):** A passt auf B (höchstens 12 m), läuft hinter B herum und bekommt außen den Rückpass.
+- **Crosslauf:** B kreuzt hinter A (höchstens 10 m entfernt). Optionen: Ball an B geben, Dummy und selbst laufen, Dummy und Pass nach außen.
+- **Täuschungsprobe:** W6 + Spielzug-Bonus gegen W6 + beste Tackletechnik der zwei nächsten Verteidiger; Gleichstand für die Abwehr. Bonus: Loop Passen von A + 1, Crosslauf mit Ball Passen von A + 1, Dummy Side-Step von A + 1, Pod 1 + Anzahl Pod-Partner + Passen des Pod-Führers.
+- **Gelungene Täuschung:** Die Verteidiger am Lockläufer sind für diesen Lauf gebunden, der Ballträger zielt in die Lücke. Stellt ihn danach doch ein Verteidiger, hat der Ballträger im folgenden Kontakt +1.
+- **Pässe im Spielzug:** W6 + Passen + Ballsicherheit gegen W6 + Distanz/7 + 1 bei Gegnerdruck (ohne Grundschwierigkeit, weil einstudiert). Pässe im Pod: zusätzlich +1.
+- **Pod-System (1-3-3-1):** Nach einem gewonnenen Ruck stehen zwei Dreier-Pods (2-1-3 und 8-4-5) zur offenen Seite, Nr. 6 und 7 an den Rändern. Der Scrum-half passt auf den Pod-Führer; Optionen: Crash (Führer läuft selbst), Pop-Pass auf einen Pod-Partner, Pass hinter den Pod in die Backs.
+- **Schnellere Unterstützung:** Pod-Partner des Ballträgers laufen 2 m pro Phase schneller zur Unterstützung und zählen im Ruck bis 9 m statt 5 m als Unterstützer.
+- **Freischaltung:** Pods sind an den Teamskill gebunden (Mittelwert aller Fertigkeitswerte der Spieler auf dem Feld, Schwelle 1,6). In der Demo sind sie immer aktiv (`DEMO_PODS_ALWAYS` in `packages/shared/src/match/plays.ts`).
 
 ## Umsetzungsstand im Prototyp
 

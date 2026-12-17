@@ -20,6 +20,10 @@ export interface PlayerStats {
   bsi: number;
   /** Fangen */
   fng: number;
+  /** Körpergröße in cm (wichtig für Springer in der Lineout) */
+  ht: number;
+  /** Körpergewicht in kg (Gesamtgewicht der Packung im Scrum) */
+  wt: number;
 }
 
 export interface PlayerDef extends PlayerStats {
@@ -38,10 +42,25 @@ export interface PlayerState extends PlayerDef, Vec {
   off: number;
 }
 
+/** Positionen nach Rückennummer 1–15 (englische Bezeichnungen wie im internationalen Rugby). */
 export const POSITIONS = [
-  'Pfeiler', 'Hakler', 'Pfeiler', '2. Reihe', '2. Reihe', 'Flanker', 'Flanker', 'Nr. 8',
-  'Gedrängehalb', 'Verbindungshalb', 'Außen', 'Innen', 'Innen', 'Außen', 'Schlussmann',
+  'Loosehead Prop', 'Hooker', 'Tighthead Prop', 'Lock', 'Lock', 'Blindside Flanker', 'Openside Flanker', 'Number 8',
+  'Scrum-half', 'Fly-half', 'Left Wing', 'Inside Centre', 'Outside Centre', 'Right Wing', 'Fullback',
 ];
+
+/** Typische Größe (cm) und Gewicht (kg) je Rückennummer. */
+const BODY: Record<number, [number, number]> = {
+  1: [183, 117], 2: [180, 108], 3: [185, 121], 4: [200, 117], 5: [198, 114], 6: [191, 109], 7: [186, 104], 8: [192, 113],
+  9: [175, 82], 10: [180, 88], 11: [183, 90], 12: [185, 98], 13: [184, 95], 14: [182, 89], 15: [185, 92],
+};
+
+/** Größe und Gewicht eines Spielers: typischer Wert der Stammposition, je Name leicht verschieden (deterministisch). */
+export function physique(natural: number, name: string): { ht: number; wt: number } {
+  let h = 7;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const [ht, wt] = BODY[natural];
+  return { ht: ht + (h % 9) - 4, wt: wt + ((h >>> 4) % 11) - 5 };
+}
 
 export const STAT_LABELS: Record<keyof PlayerStats, string> = {
   spd: 'Tempo',
@@ -52,6 +71,8 @@ export const STAT_LABELS: Record<keyof PlayerStats, string> = {
   sst: 'Side-Step',
   bsi: 'Ballsicherheit',
   fng: 'Fangen',
+  ht: 'Größe',
+  wt: 'Gewicht',
 };
 
 /** Typische Werte je Rückennummer: [Tempo, Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen] */
@@ -67,7 +88,7 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
   return names.slice(0, 15).map((name, i) => {
     const n = i + 1;
     const [spd, str, tck, pas, kck, sst, bsi, fng] = BASE[n];
-    return { id: team + n, team, n, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng };
+    return { id: team + n, team, n, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ...physique(n, name) };
   });
 }
 
@@ -92,3 +113,13 @@ export const SAMPLE_TEAMS: Record<TeamId, TeamInfo> = {
 export const passRange = (p: PlayerStats): number => 12 + p.pas * 5 + p.str * 2;
 /** Kickweite: 18 m + 10 × Kicken (Frei- und Straftritte +15 m). */
 export const kickRange = (p: PlayerStats): number => 18 + p.kck * 10;
+
+/** Lineout: Größenbonus des Springers (ab 194 cm +1, ab 200 cm +2). */
+export const jumpBonus = (p: { ht: number }): number => (p.ht >= 200 ? 2 : p.ht >= 194 ? 1 : 0);
+
+/** Gesamtgewicht der Packung (Nr. 1–8) in kg. */
+export const packWeight = (players: { n: number; wt: number; off?: number }[]): number =>
+  players.filter(p => p.n <= 8 && !p.off).reduce((a, p) => a + p.wt, 0);
+
+/** Scrum: Gewichtsvorteil der schwereren Packung, +1 je angefangene 30 kg Unterschied (gerundet), höchstens +2. */
+export const weightEdge = (heavier: number, lighter: number): number => Math.min(2, Math.max(0, Math.round((heavier - lighter) / 30)));

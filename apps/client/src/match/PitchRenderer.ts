@@ -14,6 +14,8 @@ export interface Overlay {
   targets: string[];
   /** Rot markierter Verteidiger im Kontakt */
   contactDef: string | null;
+  /** Gruppen (Pods), die als Fläche hinterlegt werden */
+  groups?: string[][];
 }
 
 export interface RendererCallbacks {
@@ -294,6 +296,14 @@ export class PitchRenderer {
   private drawOverlay(): void {
     const g = this.og, o = this.overlay, R = this.R;
     g.clear();
+    for (const grp of o.groups ?? []) {
+      const ps = grp.map(id => this.posOf(id)).filter((p): p is Vec => !!p);
+      if (ps.length < 2) continue;
+      const pts = ps.map(p => this.toS(p.x, p.y));
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      const rad = Math.max(...pts.map(p => Math.hypot(p[0] - cx, p[1] - cy))) + R + 6;
+      g.lineStyle(2, 0xffd23f, 0.55); g.beginFill(0xffd23f, 0.1); g.drawCircle(cx, cy, rad); g.endFill();
+    }
     for (const a of o.arrows) {
       const [x1, y1] = this.toS(a.from.x, a.from.y), [x2, y2] = this.toS(a.to.x, a.to.y);
       if (a.zigzag) this.zig(x1, y1, x2, y2, a.color); else this.arrow(x1, y1, x2, y2, a.color, a.dashed, a.pad ?? 0);

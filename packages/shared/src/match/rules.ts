@@ -70,15 +70,15 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       const co = orders.find(o => o.player === p.id);
       note = co?.type === 'contact' ? `Gewählt: ${HOW_LABEL[co.how]}` : co?.type === 'pass' ? 'Gewählt: Pass' : 'Ohne Wahl: Durchbrechen';
     } else if (f.pen === p.id) {
-      title = `Straftritt · Nr. ${p.n} ${p.name}`;
-      actions.push({ id: 'touch', label: 'Kick zur Seitenlinie' }, { id: 'goal', label: 'Kick aufs Tor (3 Punkte)' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pscrum', label: 'Gedränge wählen' });
+      title = `Penalty · Nr. ${p.n} ${p.name}`;
+      actions.push({ id: 'touch', label: 'Kick to Touch' }, { id: 'goal', label: 'Kick aufs Tor (3 Punkte)' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pscrum', label: 'Scrum wählen' });
     } else if (f.fk === p.id) {
-      title = `Freitritt · Nr. ${p.n} ${p.name}`;
-      actions.push({ id: 'mark', label: 'Freitritt kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });
+      title = `Free Kick · Nr. ${p.n} ${p.name}`;
+      actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });
     } else {
       actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: 'Kicken' });
       if (dist(p, POSTS) <= 45 && p.x < TRY) actions.push({ id: 'drop', label: 'Drop-Goal' });
-      if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Freitritt)' });
+      if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Free Kick)' });
     }
   } else if (recv) {
     actions.push({ id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
@@ -114,7 +114,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
       case 'step': {
         if (inContact && isCarrier) throw new RuleError('Im Kontakt wählst du eine Kontakt-Aktion oder einen Pass.');
         if (o.type === 'step' && !isCarrier && !isReceiver(input, p.id)) throw new RuleError('Side-Step nur für den Ballträger oder den Passempfänger.');
-        if (o.type === 'step' && (f.pen === p.id || f.fk === p.id)) throw new RuleError('Beim Frei- oder Straftritt: Antippen & laufen.');
+        if (o.type === 'step' && (f.pen === p.id || f.fk === p.id)) throw new RuleError('Beim Frei- oder Penalty: Antippen & laufen.');
         const t = inField(stepToward(p, inField(o), runRange(p, input)));
         const pass = input.find(q => q.type === 'pass' && q.to === p.id);
         if (pass) {
@@ -126,7 +126,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
       }
       case 'pass': {
         if (!isCarrier) throw new RuleError('Nur der Ballträger kann passen.');
-        if (f.pen === p.id) throw new RuleError('Beim Straftritt erst antippen und laufen.');
+        if (f.pen === p.id) throw new RuleError('Beim Penalty erst antippen und laufen.');
         const r = findPlayer(s, o.to);
         if (r.team !== 'h' || r === p) throw new RuleError('Wähle einen Mitspieler als Passempfänger.');
         if (r.x > p.x + 0.5) throw new RuleError('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');
@@ -138,9 +138,9 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         if (!isCarrier) throw new RuleError('Nur der Ballträger kann kicken.');
         if (inContact) throw new RuleError('Im Kontakt ist kein Kick möglich.');
         const pen = !!o.pen, free = !!o.free || pen;
-        if (pen && f.pen !== p.id) throw new RuleError('Kein Straftritt.');
-        if (!pen && free && f.fk !== p.id) throw new RuleError('Kein Freitritt.');
-        if (!free && (f.fk === p.id || f.pen === p.id)) throw new RuleError('Wähle die Option des Frei- oder Straftritts.');
+        if (pen && f.pen !== p.id) throw new RuleError('Kein Penalty.');
+        if (!pen && free && f.fk !== p.id) throw new RuleError('Kein Free Kick.');
+        if (!free && (f.fk === p.id || f.pen === p.id)) throw new RuleError('Wähle die Option des Frei- oder Penalty.');
         // Kickziele dürfen auf oder hinter der Seitenlinie liegen (Kick ins Aus)
         const raw = { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -3, H + 3) };
         const t = stepToward(p, raw, kickRange(p) + (free ? 15 : 0));

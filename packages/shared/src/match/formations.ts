@@ -34,6 +34,37 @@ export function ruckFormation(bx: number, by: number): Formation {
   return finish(f);
 }
 
+/**
+ * Neue Phase mit Pod-System (1-3-3-1): zwei Dreier-Pods zur offenen Seite, Nr. 6 und Nr. 7 als Randstürmer,
+ * Verbindungshalb zwischen den Pods, die Dreiviertel dahinter gestaffelt. Der Gast stellt sich wie beim Ruck auf.
+ */
+export function podRuckFormation(bx: number, by: number): Formation {
+  const f = ruckFormation(bx, by);
+  bx = clamp(bx, 14, 100);
+  by = clamp(by, 8, 62);
+  // Offene Seite: dorthin, wo mehr Platz ist
+  const s = by < 35 ? 1 : -1;
+  const Y = (d: number) => clamp(by + s * d, 2, 68);
+  const pod = (ids: number[], dx: number, dy: number) => {
+    // Führer vorne in der Mitte, Partner links und rechts leicht versetzt dahinter
+    f['h' + ids[0]] = { x: bx + dx, y: Y(dy) };
+    f['h' + ids[1]] = { x: bx + dx - 1, y: Y(dy - 2.4) };
+    f['h' + ids[2]] = { x: bx + dx - 1, y: Y(dy + 2.4) };
+  };
+  pod([2, 1, 3], -4, 7);
+  pod([8, 4, 5], -4.5, 18);
+  f.h6 = { x: bx - 3.5, y: clamp(by - s * 6, 2, 68) };
+  f.h7 = { x: bx - 4.5, y: Y(29) };
+  f.h9 = { x: bx - 1.5, y: by };
+  f.h10 = { x: bx - 9, y: Y(10) };
+  f.h12 = { x: bx - 11, y: Y(19) };
+  f.h13 = { x: bx - 13, y: Y(27) };
+  f.h14 = { x: bx - 14, y: Y(35) };
+  f.h11 = { x: bx - 14, y: clamp(by - s * 12, 2, 68) };
+  f.h15 = { x: bx - 20, y: Y(8) };
+  return finish(f);
+}
+
 /** Anstoß (Law 12): Gast an der Mittellinie hinter dem Ball, Heim in der eigenen Hälfte. */
 export function kickoffFormation(): Formation {
   const f: Formation = {};
