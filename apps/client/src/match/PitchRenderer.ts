@@ -18,6 +18,8 @@ export interface Overlay {
   contactDef: string | null;
   /** Gruppen (Pods), die als Fläche hinterlegt werden */
   groups?: string[][];
+  /** Am Ruck gebundene Spieler (grau gestrichelt) */
+  bound?: string[];
 }
 
 export interface RendererCallbacks {
@@ -320,6 +322,13 @@ export class PitchRenderer {
     if (o.targets.length) {
       g.lineStyle(2.5, 0x9be564, 0.95);
       for (const id of o.targets) { const p = this.posOf(id); if (p) { const [x, y] = this.toS(p.x, p.y); g.drawCircle(x, y, R + 7); } }
+    }
+    for (const id of o.bound ?? []) {
+      const p = this.posOf(id);
+      if (!p) continue;
+      const [x, y] = this.toS(p.x, p.y), r = R + 4;
+      g.lineStyle(2, 0xc8ccd2, 0.9);
+      for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2; g.moveTo(x + r * Math.cos(a0), y + r * Math.sin(a0)); g.arc(x, y, r, a0, a0 + Math.PI / 8); }
     }
     if (o.contactDef) {
       const p = this.posOf(o.contactDef);

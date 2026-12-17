@@ -4,13 +4,14 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
 
 /** Wählt zufällige, regelkonforme Befehle aus dem Aktionsmenü (wie ein Spieler am Bildschirm). */
 function randomCommand(s: MatchState, r: Rng): Command {
+  if (s.flags.ruckDef) return { type: 'commit', n: Math.floor(r.next() * commitOptions(s).length) };
   const c = findPlayer(s, s.carrier);
   if (c.team !== 'h' || s.ball.held !== c.id) return { type: 'turn', orders: [] };
   const menu = availableActions(s, [], [c.id]);
@@ -392,12 +393,25 @@ test('Kick in den freien Raum: Ball springt auf und rollt, jemand nimmt ihn auf 
   assert.ok(bounced > 20, `Aufsprünge: ${bounced}/30`);
 });
 
+/** Gast-Angriff ab x durchspielen; bei jedem Ruck oder Maul schickt Heim n Spieler (oder eine Funktion entscheidet). */
+function aiAttackRun(seed: number, x: number, n: number | ((s: MatchState) => number) = 1, steps = 12) {
+  const e = new MatchEngine(structuredClone(started(seed)));
+  e.act(() => e.turnover(x, 35, 'Test.'));
+  let state = e.s, events = e.finish();
+  const all = [...events];
+  for (let i = 0; i < steps && state.flags.ruckDef; i++) {
+    const max = commitOptions(state).length - 1, k = typeof n === 'number' ? Math.min(n, max) : n(state);
+    const res = applyCommand(state, { type: 'commit', n: k });
+    all.push(...res.events);
+    state = res.state;
+  }
+  return { state, events: all };
+}
+
 test('Gast-Angriff variiert: Kicks, Phasen mit Läufen und Pässen', () => {
   const kinds = new Set<string>();
   for (let seed = 1; seed <= 40; seed++) {
-    const e = new MatchEngine(structuredClone(started(seed)));
-    e.act(() => e.turnover(60 + (seed % 5) * 8, 35, 'Test.'));
-    for (const t of logs(e.finish())) {
+    for (const t of logs(aiAttackRun(seed, 60 + (seed % 5) * 8, 2).events)) {
       if (/^Gast Nr\. \d+ .*(kickt|schlägt|setzt)/.test(t)) kinds.add('kick');
       if (/Pick-and-Go/.test(t)) kinds.add('forwards');
       if (/erste Linie|über außen/.test(t)) kinds.add('backs');
@@ -405,6 +419,125 @@ test('Gast-Angriff variiert: Kicks, Phasen mit Läufen und Pässen', () => {
     }
   }
   for (const k of ['kick', 'forwards', 'backs', 'turnover']) assert.ok(kinds.has(k), `fehlt: ${k}`);
+});
+
+test('Ruck des Gasts: Heim wählt die Zahl der Spieler, mehr Spieler = mehr Turnover-Chance, aber Lücken in der Abwehr', () => {
+  let asked = 0, checked = 0;
+  for (let seed = 1; seed <= 40 && checked < 8; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.act(() => e.aiPhase({ x: 70, y: 35 }, 0));
+    e.finish();
+    const s = e.s, rd = s.flags.ruckDef;
+    if (!rd || rd.kind !== 'ruck') continue;
+    asked++;
+    // Ballträger und Tackler sind gebunden
+    assert.deepEqual(s.flags.bound, [rd.carrier, rd.tackler]);
+    // Andere Befehle sind gesperrt, bis Heim entschieden hat
+    assert.throws(() => applyCommand(s, { type: 'turn', orders: [] }), RuleError);
+    const opts = commitOptions(s);
+    assert.ok(opts.length >= 2);
+    assert.throws(() => applyCommand(s, { type: 'commit', n: opts.length }), RuleError);
+    for (let i = 1; i < opts.length; i++) assert.ok(opts[i].chance >= opts[i - 1].chance, 'Chance steigt mit jedem Spieler');
+    assert.ok(opts[opts.length - 1].chance > opts[0].chance);
+    // Geschickte Spieler fehlen in der nächsten Abwehrlinie: sie tackeln in der folgenden Phase nicht
+    const n = opts.length - 1, helpers = commitHelpers(s, n).map(p => p.id);
+    const res = applyCommand(s, { type: 'commit', n });
+    const l = logs(res.events);
+    assert.ok(l.some(t => /Heim schickt \d Spieler in den Ruck/.test(t)), l.join(' / '));
+    const next = res.state.flags.ruckDef;
+    if (next?.kind === 'ruck') {
+      assert.ok(!helpers.includes(next.tackler!), 'Gebundener Spieler darf nicht tackeln');
+      checked++;
+    }
+  }
+  assert.ok(asked >= 8 && checked >= 3, `gefragt ${asked}, geprüft ${checked}`);
+  // Statistik: alle Mann in den Ruck bringt öfter den Ball als die Linie zu halten
+  const rate = (n: number) => {
+    let t = 0, k = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const e = new MatchEngine(structuredClone(started(seed)));
+      e.act(() => e.aiPhase({ x: 70, y: 35 }, 0));
+      e.finish();
+      if (e.s.flags.ruckDef?.kind !== 'ruck') continue;
+      k++;
+      if (logs(applyCommand(e.s, { type: 'commit', n: Math.min(n, commitOptions(e.s).length - 1) }).events).some(x => /Heim erobert den Ball am Ruck/.test(x))) t++;
+    }
+    return t / k;
+  };
+  assert.ok(rate(3) > rate(0), `${rate(3)} gegen ${rate(0)}`);
+});
+
+test('Gebundene Spieler am eigenen Ruck nehmen nicht an Pods teil', () => {
+  const s = started(4);
+  const bound = ['h2', 'h1', 'h8', 'g6'];
+  const e = new MatchEngine(structuredClone(s));
+  e.act(() => e.reform(50, 30, bound));
+  e.finish();
+  const pods = activePods(e.s);
+  assert.deepEqual(e.s.flags.bound, bound);
+  assert.deepEqual(pods, formPods(e.s.players, bound));
+  for (const g of pods) {
+    assert.ok(g.length >= 2 && g.length <= 3);
+    for (const id of g) assert.ok(!bound.includes(id));
+  }
+  // Gebundene Spieler stehen am Ruck
+  for (const id of bound) assert.ok(dist(findPlayer(e.s, id), { x: 50, y: 30 }) < 3.5, id);
+  // Gebundener Gast-Verteidiger tackelt in der nächsten Phase nicht und bleibt stehen
+  const g6 = findPlayer(e.s, 'g6');
+  const before = { x: g6.x, y: g6.y };
+  const res = applyCommand(e.s, { type: 'turn', orders: [{ player: 'h9', type: 'pass', to: 'h10' }] });
+  assert.notEqual(res.state.flags.contact?.def, 'g6');
+  const after = findPlayer(res.state, 'g6');
+  if (!res.state.flags.ruckDef && res.state.phase === e.s.phase + 1 && !logs(res.events).some(t => /Ruck|Scrum|Lineout|Knock/.test(t))) assert.deepEqual({ x: after.x, y: after.y }, before);
+});
+
+test('Maul des Gasts: Heim bindet 0 bis 6 Stürmer, viele Stürmer stoppen den Maul öfter', () => {
+  const outcome = (seed: number, n: number) => {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    const j = findPlayer(e.s, 'g4');
+    j.x = 30; j.y = 8;
+    for (const p of e.s.players) if (p.n <= 8) { p.x = 30 + (p.team === 'g' ? 1 : -1); p.y = 6 + p.n; }
+    e.act(() => e.aiMaul(j, false));
+    e.finish();
+    assert.equal(e.s.flags.ruckDef?.kind, 'maul');
+    assert.equal(commitOptions(e.s).length, 7);
+    const l = logs(applyCommand(e.s, { type: 'commit', n }).events);
+    return l.some(t => /Maul gestoppt/.test(t)) ? 'stop' : l.some(t => /Try für/.test(t)) ? 'try' : 'gain';
+  };
+  let stop6 = 0, stop2 = 0, stop0 = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    if (outcome(seed, 6) === 'stop') stop6++;
+    if (outcome(seed, 2) === 'stop') stop2++;
+    if (outcome(seed, 0) === 'stop') stop0++;
+  }
+  assert.equal(stop0, 0);
+  assert.ok(stop6 > stop2, `${stop6} gegen ${stop2}`);
+});
+
+test('Kick-off: aufgeteilt (Stürmer auf eine Seite) oder gleichmäßig; Fänger gegenüber, Stürmer in 2er-Pods', () => {
+  const f = kickoffFormation('splitTop');
+  for (let n = 1; n <= 8; n++) assert.ok(f['g' + n].y < 35, `Stürmer ${n} oben`);
+  for (const n of [12, 13, 14]) assert.ok(f['g' + n].y > 35, `Back ${n} unten`);
+  const b = kickoffFormation('splitBottom');
+  for (let n = 1; n <= 8; n++) assert.ok(b['g' + n].y > 35);
+  // Fänger: Stürmer paarweise (Springer + Heber), Abdeckung über das ganze Feld
+  for (const [j, l] of [[4, 1], [5, 3], [6, 2], [8, 7]]) assert.ok(dist(f['h' + j], f['h' + l]) < 2.5);
+  const ys = Object.entries(f).filter(([id]) => id[0] === 'h').map(([, v]) => v.y);
+  assert.ok(Math.min(...ys) < 15 && Math.max(...ys) > 55);
+  // Direkter Gegenüber: Heim-Stürmer stehen auf der Seite der Gast-Stürmer
+  const avg = (t: string, ns: number[]) => ns.reduce((a, n) => a + f[t + n].y, 0) / ns.length;
+  assert.ok(avg('h', [1, 2, 3, 4, 5, 6, 7, 8]) < 35);
+  const ev = kickoffFormation('even');
+  const gy = [1, 2, 3, 4, 5, 6, 7, 8].map(n => ev['g' + n].y);
+  assert.ok(Math.min(...gy) < 15 && Math.max(...gy) > 40);
+  // Taktik-Befehl kostet keine Phase
+  const s = started(2);
+  const t = applyCommand(s, { type: 'tactic', kickoff: 'even' }).state;
+  assert.equal(t.tactics?.kickoff, 'even');
+  assert.equal(t.phase, s.phase);
+  const e = new MatchEngine(structuredClone(t));
+  e.act(() => e.homeKickoff());
+  assert.ok(logs(e.finish()).some(x => x.includes('gleichmäßig verteilt')));
 });
 
 test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 3 m herankommt oder tackelt', () => {

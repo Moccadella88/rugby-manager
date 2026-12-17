@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, activePods, availableActions, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
+  RuleError, activePods, availableActions, commitHelpers, commitOptions, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
   loopPartners, normalizeOrders, passRange, podSystem, podTargets, runRange, setPlayActions, validateSetPlay, windText,
-  type Command, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
+  type Command, type KickoffStyle, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
@@ -55,6 +55,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const [score, setScore] = useState({ h: 0, g: 0 });
   const [duel, setDuel] = useState<DuelEvent | null>(null);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
+  const [commitHover, setCommitHover] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const duelDone = useRef<() => void>(() => {});
   const queue = useRef(Promise.resolve());
@@ -127,6 +128,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const execute = useCallback(() => {
     const { state: s, busy: b, orders: o } = ui.current;
     if (!s || b) return;
+    if (s.flags.ruckDef) { say('Entscheide zuerst, wie viele Spieler in den ' + (s.flags.ruckDef.kind === 'ruck' ? 'Ruck' : 'Maul') + ' gehen.'); return; }
     send({ type: 'turn', orders: o });
   }, [send]);
 
@@ -255,9 +257,11 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       if (mode === 'crossOpt' && draft.partner) o.targets = [draft.partner];
       o.groups = activePods(state);
       o.contactDef = state.flags.contact?.def ?? null;
+      o.bound = state.flags.bound ?? [];
+      if (state.flags.ruckDef && commitHover !== null) o.targets = commitHelpers(state, commitHover).map(p => p.id);
     }
     r.setOverlay(o);
-  }, [state, busy, sel, hover, mode, orders, draft]);
+  }, [state, busy, sel, hover, mode, orders, draft, commitHover]);
 
   /* ---------- Aktionsleiste ---------- */
 
@@ -315,10 +319,32 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     return null;
   };
 
+  /** Abwehr am Ruck oder Maul des Gasts: Anzahl der Spieler wählen */
+  const defenseBar = () => {
+    const rd = state?.flags.ruckDef;
+    if (!state || !rd) return null;
+    const c = findPlayer(state, rd.carrier);
+    return <>
+      <b>{rd.kind === 'ruck' ? `Ruck bei Gast Nr. ${c.n}: Wie viele Spieler gehen rein?` : `Maul um Gast Nr. ${c.n}: Wie viele Stürmer binden?`}</b>
+      {commitOptions(state).map(o => (
+        <button key={o.n} className="play" onMouseEnter={() => setCommitHover(o.n)} onMouseLeave={() => setCommitHover(null)} onFocus={() => setCommitHover(o.n)} onBlur={() => setCommitHover(null)}
+          onClick={() => { setCommitHover(null); send({ type: 'commit', n: o.n }); }}>
+          {o.label} · {Math.round(o.chance * 100)} %
+        </button>
+      ))}
+      <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Heim). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
+    </>;
+  };
+
+  const setKickoff = (k: KickoffStyle) => {
+    if (!state || busy || state.tactics?.kickoff === k) return;
+    send({ type: 'tactic', kickoff: k });
+  };
+
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.phase}`, state.flags.adv ? 'Vorteil Heim' : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? 'Vorteil Heim' : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   return (
@@ -347,6 +373,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           </div>
           <div className="acts" aria-live="polite">
             {busy ? <span className="mt">Aktion läuft …</span>
+              : state?.flags.ruckDef ? defenseBar()
               : mode === 'crossOpt' || mode === 'podOpt' ? playOptions()
               : mode !== 'idle' ? <><span className="mt">{HINT[mode]}</span><button onClick={() => setMode('idle')}>Abbrechen</button></>
               : !menu ? <span className="mt">Kein Spieler ausgewählt. Klicke einen roten Spieler an.</span>
@@ -359,12 +386,12 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           </div>
           <div className="bar">
             <div className="hintbox">
-              <span>{busy ? 'Zug wird ausgeführt …' : HINT[mode]}</span>
+              <span>{busy ? 'Zug wird ausgeführt …' : state?.flags.ruckDef ? 'Abwehr: Wähle oben, wie viele Spieler reingehen. Fahre über eine Zahl, um sie grün zu sehen.' : HINT[mode]}</span>
               <small>{orders.length ? `${orders.length} Befehl${orders.length > 1 ? 'e' : ''} geplant` : 'Noch keine Befehle geplant'}</small>
             </div>
             <div className="btns">
               <button className="ghost" disabled={busy || !orders.length} onClick={() => setOrders([])}>Befehle löschen</button>
-              <button className="go" disabled={busy} onClick={execute}>Zug ausführen ▸</button>
+              <button className="go" disabled={busy || !!state?.flags.ruckDef} onClick={execute}>Zug ausführen ▸</button>
             </div>
           </div>
           <p className="dir"><span>← Malfeld Heim</span><span className="wdesc">{state ? windText(state.wind) : ''}</span><span>Angriffsrichtung Heim →</span></p>
@@ -379,8 +406,16 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
                 <p className="muted">Loop und Crosslauf mit Dummy: Ballträger auswählen, dann in der Aktionsleiste den Spielzug wählen. Gelingt die Täuschung, binden Lockläufer Verteidiger und der Ballträger geht in die Lücke (+1 im nächsten Kontakt).</p>
                 <p className="muted pods-info">
                   Pod-System: <b>{ps.active ? 'aktiv' : 'gesperrt'}</b>{ps.active && !ps.unlocked ? ' (Demo)' : ''} · Teamskill {ps.skill.toFixed(1)}, Freischaltung ab {ps.min.toFixed(1)}.
-                  Nach einem gewonnenen Ruck stehen die Stürmer in zwei Pods (gelb umrandet); der Scrum-half startet den Pod-Spielzug.
+                  Nach einem gewonnenen Ruck stehen die freien Stürmer in Pods aus 2 bis 3 Spielern (gelb umrandet); der Scrum-half startet den Pod-Spielzug.
+                  Ballträger, Tackler und Ruck-Spieler sind gebunden (grau gestrichelt) und fehlen in Pods und Abwehr.
                 </p>
+                <h3>Kick-off-Aufstellung</h3>
+                <div className="seg" role="group" aria-label="Kick-off-Aufstellung">
+                  {([['splitTop', 'Stürmer oben'], ['splitBottom', 'Stürmer unten'], ['even', 'Gleichmäßig']] as [KickoffStyle, string][]).map(([k, l]) => (
+                    <button key={k} className={(state.tactics?.kickoff ?? 'splitTop') === k ? 'on' : ''} aria-pressed={(state.tactics?.kickoff ?? 'splitTop') === k} disabled={busy} onClick={() => setKickoff(k)}>{l}</button>
+                  ))}
+                </div>
+                <p className="muted">Gilt für eigene Kick-offs: aufgeteilt kickt Nr. 10 zur Seite der Stürmer, gleichmäßig verteilt alle Jäger über die Breite. Beim Fangen stehen die Stürmer in 2er-Pods.</p>
               </div>
             );
           })()}

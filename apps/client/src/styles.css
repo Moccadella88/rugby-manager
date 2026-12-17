@@ -128,3 +128,8 @@ aside{display:grid;gap:14px;align-content:start}
 .acts button.play:hover:not(:disabled){background:#2e2a14}
 .pods-info{margin-top:8px}
 .pods-info b{color:var(--acc)}
+.panel h3{margin:12px 0 6px;font-size:14px;font-weight:700;color:var(--mu)}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{flex:1;padding:6px 8px;font-size:13px;border:1px solid #3a4048;background:#1c2026;color:inherit;border-radius:6px;cursor:pointer}
+.seg button.on{border-color:#ffd23f;background:#2e2a14;color:#ffd23f}
+.seg button:disabled{opacity:.6;cursor:default}

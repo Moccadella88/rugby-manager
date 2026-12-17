@@ -111,7 +111,7 @@ Alle Neustarts sind Drop-Kicks. Der Gegner steht hinter seiner 10-m-Linie, und d
 
 | Neustart | Wann bei World Rugby | Umsetzung im Spiel |
 | --- | --- | --- |
-| Anstoß (Kick-off) | Spielbeginn, zweite Halbzeit, nach Punkten | Das Team, das Punkte kassiert hat, stößt an. Kickprobe auf Weite, danach Flug und Landung wie bei jedem Kick |
+| Anstoß (Kick-off) | Spielbeginn, zweite Halbzeit, nach Punkten | Das Team, das Punkte kassiert hat, stößt an. Aufstellung aufgeteilt (Stürmer mit einem Flügel auf einer Seite, Backs auf der anderen; Kick zur Seite der Stürmer) oder gleichmäßig über die Breite. Die Fänger decken das ganze Feld ab, stehen ihrem direkten Gegenüber gegenüber und bilden im Sturm 2er-Pods (Springer und Heber: 4-1, 5-3, 6-2, 8-7). Heim stellt die Aufstellung im Panel Spielzüge ein, der Gegner wählt selbst. Danach Flug und Landung wie bei jedem Kick |
 | 22-m-Drop-out | Verteidiger legt einen vom Gegner ins Malfeld gekickten Ball ab; ein Kick geht durchs Malfeld ins Aus; erfolgloser Torkick oder Drop-Goal | Umgesetzt für beide Teams. Law 21.11 lässt dem Verteidiger die Wahl zwischen 22-m-Drop-out und Scrum an der Kickstelle; das Spiel wählt immer den Drop-out |
 | Try-Line-Drop-out | Angreifer trägt den Ball ins Malfeld und punktet nicht, oder er macht dort einen Knock-on | Geplant |
 
@@ -133,11 +133,15 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 
 - Die Abseitslinie jedes Teams läuft durch den hintersten Fuß eines Ruck-Spielers. Hinzukommende Spieler müssen von hinten eintreten.
 - **Ruck-Probe:** W6 + Unterstützer im Umkreis von 5 m (höchstens +3) gegen dasselbe beim Gegner. Bei Gleichstand gewinnt das Team mit Ball.
+- **Gebundene Spieler:** Ballträger, Tackler und alle Ruck-Spieler bleiben nach dem Tackling in der Situation gebunden. In der folgenden Phase stehen sie am Ruck, nehmen nicht an Pods teil und können nicht tackeln.
+- **Gegner am Heim-Ruck:** Die KI schickt neben dem Tackler 0 bis 2 Spieler dazu, in der eigenen 22 mehr, bei schwacher Heim-Unterstützung einen mehr.
+- **Heim verteidigt:** Nach jedem Tackling gegen den Gegner wählt der Manager 0 bis 3 zusätzliche Spieler (die nächsten bis 15 m). Probe: W6 + Zahl der Spieler + 1 für einen Jackal mit Tackletechnik 3 (auch der Tackler) gegen W6 + Gast-Unterstützer (bis 3) + 2 für den Ballbesitz; Heim braucht mehr. Die Leiste zeigt die Chance je Anzahl. Wer reingeht, fehlt in der nächsten Abwehrlinie.
 
-**Maul (Law 16, geplant)**
+**Maul (Law 16)**
 
 - Ein Maul braucht den Ballträger und mindestens einen Spieler jedes Teams, gebunden und auf den Beinen. Es muss sich Richtung Mallinie bewegen.
-- **Umsetzung:** Option „Maul bilden“ nach gewonnener Gasse. Pro Zug W6 + Summe Kraft der gebundenen Spieler / 3 gegen dasselbe beim Gegner. Wer gewinnt, schiebt 2 bis 5 m. Steht das Maul still, wird der Ball gespielt oder es gibt Gedränge.
+- **Umsetzung (Gegner):** Gewinnt der Gegner eine Gasse höchstens 45 m vor der Heim-Mallinie, bildet er in gut der Hälfte der Fälle einen Driving Maul. Der Manager wählt 0 bis 6 Stürmer, die binden. Probe: W6 + Zahl der Stürmer gegen W6 + 4 + Gewichtsvorteil der Gast-Packung (bis +2); Heim braucht mehr. Gelingt es, steht der Maul und der Ball ist nicht spielbar: Scrum für Heim. Sonst schiebt der Maul 1 m + 2 m je Punkt Unterschied (ohne Gegenwehr 6 bis 11 m), über die Mallinie gibt es einen Try. Danach fehlen Gast-Packung und bindende Heim-Stürmer eine Phase lang.
+- **Geplant:** eigener Maul von Heim nach gewonnener Gasse.
 
 ## Law 17: Mark
 
@@ -221,7 +225,7 @@ Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er aut
 Der Gast entscheidet je Phase nach Feldposition: in der eigenen 22 meist Befreiungskick, im Mittelfeld gemischt, in der Heim-Hälfte meist Angriff. Kick-Arten: zur Seitenlinie, Box-Kick, Grubber, langer Kick in den freien Raum. Angriff: Pick-and-Go der Stürmer, erste Linie über Nr. 10 und 12 oder über außen. Gelegentlich Drop-Goal in Reichweite.
 
 - **Tackling:** W6 + Tackletechnik (+ Kraft) des Heim-Verteidigers gegen W6 + Kraft oder Side-Step des Läufers. Gleichstand: Tackling gelingt.
-- **Ruck:** W6 + Unterstützer (bis 3) + 2 für den Ballbesitz gegen W6 + Heim-Spieler direkt am Ball (bis 2) + 1 für einen Jackal mit Tackletechnik 3. Gewinnt Heim, erobert es den Ball.
+- **Ruck:** Nach jedem Tackling entscheidet der Manager, wie viele Spieler reingehen (siehe Ruck oben). Gewinnt Heim, erobert es den Ball.
 - **Heim verteidigt automatisch** nach echter Laufzeit. Eine spielbare Verteidigung ist der nächste Schritt.
 
 ## Spielzüge und Pod-System
@@ -233,7 +237,7 @@ Spielzüge sind einstudierte Abläufe mehrerer Spieler. Der Manager wählt sie f
 - **Täuschungsprobe:** W6 + Spielzug-Bonus gegen W6 + beste Tackletechnik der zwei nächsten Verteidiger; Gleichstand für die Abwehr. Bonus: Loop Passen von A + 1, Crosslauf mit Ball Passen von A + 1, Dummy Side-Step von A + 1, Pod 1 + Anzahl Pod-Partner + Passen des Pod-Führers.
 - **Gelungene Täuschung:** Die Verteidiger am Lockläufer sind für diesen Lauf gebunden, der Ballträger zielt in die Lücke. Stellt ihn danach doch ein Verteidiger, hat der Ballträger im folgenden Kontakt +1.
 - **Pässe im Spielzug:** W6 + Passen + Ballsicherheit gegen W6 + Distanz/7 + 1 bei Gegnerdruck (ohne Grundschwierigkeit, weil einstudiert). Pässe im Pod: zusätzlich +1.
-- **Pod-System (1-3-3-1):** Nach einem gewonnenen Ruck stehen zwei Dreier-Pods (2-1-3 und 8-4-5) zur offenen Seite, Nr. 6 und 7 an den Rändern. Der Scrum-half passt auf den Pod-Führer; Optionen: Crash (Führer läuft selbst), Pop-Pass auf einen Pod-Partner, Pass hinter den Pod in die Backs.
+- **Pod-System (1-3-3-1):** Nach einem gewonnenen Ruck stehen zwei Pods (2-1-3 und 8-4-5) zur offenen Seite, Nr. 6 und 7 an den Rändern. Am Ruck gebundene Stürmer fallen heraus; ein Pod braucht mindestens 2 freie Spieler. Der Scrum-half passt auf den Pod-Führer; Optionen: Crash (Führer läuft selbst), Pop-Pass auf einen Pod-Partner, Pass hinter den Pod in die Backs.
 - **Schnellere Unterstützung:** Pod-Partner des Ballträgers laufen 2 m pro Phase schneller zur Unterstützung und zählen im Ruck bis 9 m statt 5 m als Unterstützer.
 - **Freischaltung:** Pods sind an den Teamskill gebunden (Mittelwert aller Fertigkeitswerte der Spieler auf dem Feld, Schwelle 1,6). In der Demo sind sie immer aktiv (`DEMO_PODS_ALWAYS` in `packages/shared/src/match/plays.ts`).
 
@@ -255,7 +259,7 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 | 12 Neustarts | Vereinfacht | Anstoß von der Mitte mit Fangprobe und nachsetzenden Gegnern; 22-m-Drop-out nach Fehlschuss; kein Try-Line-Drop-out |
 | 13–14 Tackling | Umgesetzt | Kraft gegen Tackletechnik + Kraft, Side-Step, Weiterlauf nach Durchbruch |
 | 15 Ruck | Umgesetzt | Unterstützer-Probe, Fouls am Ruck |
-| 16 Maul | Geplant | Fehlt |
+| 16 Maul | Teilweise | Driving Maul des Gegners nach der Gasse, Heim wählt die bindenden Stürmer; eigener Maul fehlt |
 | 17 Mark | Umgesetzt | Fang in der eigenen 22, Freitritt-Aufstellung |
 | 18 Seitenaus, Gasse | Umgesetzt | Gasse, 50:22, kein Raumgewinn bei direktem Aus; kein Quick Throw |
 | 19 Gedränge | Umgesetzt | Packungsprobe, Dominanz-Straftritt, Neuaufbau |
@@ -266,7 +270,7 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 
 1. Gast greift selbst an, Verteidigung wird spielbar (Tackler wählen, Abwehrlinie stellen).
 2. Anstoß mit Fangprobe, Try-Line-Drop-out, Ball gehalten im Malfeld.
-3. Maul als Option nach gewonnener Gasse.
+3. Eigener Maul als Option nach gewonnener Gasse.
 4. Spieluhr, Rote Karte, Wechsel und Ersatzbank.
 5. Liga-Einstellung Profi oder Breitensport: Tacklinghöhe und 20-Minuten-Ersatz nach Rot.
 6. Disziplin als Spielerwert, der die Foul-Chancen senkt.

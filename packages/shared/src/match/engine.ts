@@ -13,11 +13,13 @@ import { jumpBonus, packWeight, weightEdge, type PlayerState, type TeamId } from
 import { Rng } from '../rng.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
 import {
-  aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffFormation, lineoutFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, type Formation,
+  aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, lineoutFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, type Formation,
 } from './formations.ts';
-import { POD_GROUPS, podOf, podSystem, validateSetPlay } from './plays.ts';
+import {
+  MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, formPods, guestRuckers, maulDefenseBonus, podOf, podSystem, ruckDefenseBonus, validateSetPlay,
+} from './plays.ts';
 import { RuleError, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
-import type { Command, CommandResult, CrossOption, DuelSide, Ease, MatchEvent, MatchState, Order, PodOption } from './types.ts';
+import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, MatchEvent, MatchState, Order, PodOption, RuckDefense } from './types.ts';
 
 interface DuelSpec {
   title: string;
@@ -49,6 +51,10 @@ export function applyCommand(state: MatchState, cmd: Command): CommandResult {
 
 const grubTarget = (what: string): boolean => what.includes('Grubber');
 
+const KICKOFF_TEXT: Record<KickoffStyle, string> = {
+  splitTop: 'aufgeteilt (Stürmer oben)', splitBottom: 'aufgeteilt (Stürmer unten)', even: 'gleichmäßig verteilt',
+};
+
 export class MatchEngine {
   s: MatchState;
   ev: MatchEvent[] = [];
@@ -57,6 +63,8 @@ export class MatchEngine {
   edge = 0;
   /** Breitenposition der Lücke, die ausgespielte Verteidiger hinterlassen */
   hole: number | null = null;
+  /** In dieser Phase am Ruck gebundene Spieler: keine Pods, keine Abwehraktion */
+  bound = new Set<string>();
   /** Ballbesitz hat in diesem Befehl gewechselt (für die 22-Regel) */
   newPossession = false;
 
@@ -77,7 +85,23 @@ export class MatchEngine {
     const c = this.P(this.s.carrier);
     const homeBall = c.team === 'h' && this.s.ball.held === c.id;
     this.edge = f.contact && f.edge ? f.edge : 0;
+    if (f.ruckDef && cmd.type !== 'commit' && cmd.type !== 'tactic')
+      throw new RuleError(f.ruckDef.kind === 'ruck' ? 'Entscheide zuerst, wie viele Spieler in den Ruck gehen.' : 'Entscheide zuerst, wie viele Stürmer gegen den Maul binden.');
     switch (cmd.type) {
+      case 'commit': {
+        const rd = f.ruckDef;
+        if (!rd) throw new RuleError('Gerade gibt es keinen Ruck oder Maul des Gegners.');
+        const max = commitOptions(this.s).length - 1;
+        if (!Number.isInteger(cmd.n) || cmd.n < 0 || cmd.n > max) throw new RuleError(`Wähle 0 bis ${max} Spieler.`);
+        this.act(() => (rd.kind === 'ruck' ? this.ruckDefense(rd, cmd.n) : this.maulDefense(rd, cmd.n)));
+        return;
+      }
+      case 'tactic': {
+        if (!['splitTop', 'splitBottom', 'even'].includes(cmd.kickoff)) throw new RuleError('Unbekannte Kick-off-Aufstellung.');
+        this.s.tactics = { ...this.s.tactics, kickoff: cmd.kickoff };
+        this.log(`Taktik: Kick-off-Aufstellung ${KICKOFF_TEXT[cmd.kickoff]}.`);
+        return;
+      }
       case 'kickoff':
         if (this.s.phase !== 0) throw new RuleError('Das Spiel läuft bereits.');
         this.act(() => this.kickoff(true));
@@ -124,7 +148,8 @@ export class MatchEngine {
     const f = this.s.flags;
     const before = this.homeBallX();
     this.newPossession = false;
-    f.mark = null; f.fk = null; f.pen = null; f.contact = null; f.pods = null; f.edge = 0;
+    this.bound = new Set(f.bound ?? []);
+    f.mark = null; f.fk = null; f.pen = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -212,21 +237,27 @@ export class MatchEngine {
   /* ---------- Phasen und Standardsituationen ---------- */
 
   /** Neue Phase nach gewonnenem Ruck. */
-  reform(bx: number, by: number): void {
-    const pods = podSystem(this.s).active;
-    const f = pods ? podRuckFormation(bx, by) : ruckFormation(bx, by);
+  reform(bx: number, by: number, bound: string[] = []): void {
+    const active = podSystem(this.s).active;
+    const pods = active ? formPods(this.s.players, bound) : [];
+    const f = active ? podRuckFormation(bx, by, pods, bound) : ruckFormation(bx, by, bound);
     this.hold('h9');
     this.s.carrier = 'h9';
     this.anim(900, this.formationMoves(f));
     this.setLanes();
-    if (pods) {
-      this.s.flags.pods = POD_GROUPS.map(g => g.map(n => 'h' + n)).filter(g => g.every(id => !this.P(id).off));
-      if (this.s.flags.pods.length) this.log('Die Stürmer formieren sich in Pods (1-3-3-1). Pod-Spielzüge sind möglich.');
+    this.s.flags.bound = bound.length ? bound : null;
+    if (active) {
+      this.s.flags.pods = pods;
+      const tied = bound.filter(id => id[0] === 'h' && Number(id.slice(1)) <= 8).map(id => id.slice(1));
+      if (pods.length) this.log(`Die freien Stürmer formieren sich in Pods (${pods.map(g => g.map(id => id.slice(1)).join('-')).join(' und ')}).${tied.length ? ` Am Ruck gebunden: Nr. ${tied.join(', ')}.` : ''}`);
+      else this.log('Zu viele Stürmer sind am Ruck gebunden: kein Pod möglich.');
     }
   }
 
   kickoff(instant: boolean): void {
-    const f = kickoffFormation(), k = this.P('g10');
+    // Der Gast wählt seine Kick-off-Aufstellung: meist aufgeteilt (Stürmer auf eine Seite), sonst gleichmäßig
+    const r = this.rnd(), style: KickoffStyle = r < 0.35 ? 'splitTop' : r < 0.7 ? 'splitBottom' : 'even';
+    const f = kickoffFormation(style), k = this.P('g10');
     if (instant) {
       for (const p of this.s.players) { p.x = f[p.id].x; p.y = f[p.id].y; }
       this.ev.push({ type: 'anim', ms: 0, moves: this.s.players.map(p => ({ id: p.id, x: p.x, y: p.y })) });
@@ -235,9 +266,10 @@ export class MatchEngine {
     this.hold(k.id);
     this.s.carrier = k.id;
     this.banner('KICK-OFF');
-    this.log(`Kick-off durch ${this.s.teamNames.g}. ${windText(this.s.wind)}`);
+    this.log(`Kick-off durch ${this.s.teamNames.g}, Aufstellung ${KICKOFF_TEXT[style]}. Heim fängt mit 2er-Pods im Sturm. ${windText(this.s.wind)}`);
     this.wait(800);
-    const T = { x: HALFWAY - 22 - this.rnd() * 14, y: 35 + (this.rnd() - 0.5) * 40 };
+    const aim = kickoffAim(style);
+    const T = { x: HALFWAY - 22 - this.rnd() * 14, y: aim ?? 35 + (this.rnd() - 0.5) * 40 };
     const wd = windDrift(this.s.wind, k, T), sc = (6 - this.d6()) * 1.5, a = this.rnd() * Math.PI * 2;
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 1, 119), y: T.y + wd.y + Math.sin(a) * sc };
     const out = L.y < 0 || L.y > H, short = L.x > HALFWAY - 10;
@@ -414,18 +446,27 @@ export class MatchEngine {
     if (fh && !fg) { this.log(`${this.s.teamNames.h}: Abseits am Ruck!`, 'bad'); return this.penaltyAway(c.x, c.y); }
     // Pod-System: Pod-Partner sind eingespielt und zählen bis 9 m als Unterstützer
     const pod = podSystem(this.s).active ? podOf(c.id) : null;
-    const sup = this.team('h').filter(p => p !== c && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9)));
+    const sup = this.team('h').filter(p => p !== c && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9))).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 3);
     const podHelp = !!pod && sup.some(p => pod.includes(p.id) && dist(p, c) > 5);
     if (podHelp) this.log('Pod-Unterstützung: Die Pod-Partner sind sofort am Ruck.', 'ok');
-    const hs = Math.min(3, sup.length) + hb;
-    const gs = Math.min(3, this.team('g').filter(p => dist(p, c) <= 5).length) + extra;
+    // Gast: der Tackler liegt am Ruck; die KI wägt ab, wie viele Spieler sie zusätzlich hineinschickt
+    const near = this.team('g').filter(p => dist(p, c) <= 6).sort((a, b) => dist(a, c) - dist(b, c));
+    const tk = near[0] && dist(near[0], c) <= 5 ? near[0] : null;
+    const want = c.x >= OPP_22 ? 2 : c.x >= HALFWAY ? (this.rnd() < 0.5 ? 1 : 2) : this.rnd() < 0.4 ? 0 : 1;
+    const gk = tk ? Math.min(want + (sup.length <= 1 ? 1 : 0), 2, near.length - 1) : 0;
+    const gBound = tk ? near.slice(0, 1 + gk) : [];
+    if (gk) this.log(`${this.s.teamNames.g} schickt ${gk} Spieler zusätzlich in den Ruck.`);
+    const bound = [c, ...sup, ...gBound].map(p => p.id);
+    const hs = sup.length + hb;
+    const gs = gBound.length + extra;
     const r = this.duel({
       title: 'Ruck',
       a: { who: hb ? 'Heim-Unterstützer (+1 Ballpräsentation)' : 'Heim-Unterstützer', stat: 'Bonus', bonus: hs },
       b: { who: extra ? 'Gast-Verteidiger (+1 Gleichgewicht)' : 'Gast-Verteidiger', stat: 'Bonus', bonus: gs },
       tie: 'a', win: 'Ball gesichert, neue Phase.', lose: 'Ballgewinn für Gast!',
     });
-    if (r.win) { this.log(`Ruck gewonnen (${hs} Unterstützer). Heim baut neu auf.`, 'ok'); return this.reform(c.x, c.y); }
+    if (r.win) { this.log(`Ruck gewonnen (${sup.length} Unterstützer). Heim baut neu auf.`, 'ok'); return this.reform(c.x, c.y, bound); }
+    this.bound = new Set(bound);
     return this.turnover(c.x, c.y, 'Ruck verloren.');
   }
 
@@ -473,6 +514,8 @@ export class MatchEngine {
       this.log(thr === 'h' ? 'Heim sichert die eigene Lineout. Deine Entscheidung!' : 'Heim klaut die gegnerische Lineout!', 'ok');
       return;
     }
+    // Driving Maul (Law 16): in Reichweite der Heim-Mallinie bindet der Gast gern seine Packung um den Springer
+    if (x <= 45 && !this.s.flags.adv && this.rnd() < 0.55) return this.aiMaul(jg, thr === 'h');
     return this.turnover(w9.x, w9.y, thr === 'g' ? 'Gast gewinnt die eigene Lineout.' : 'Gast klaut die Heim-Lineout!', thr === 'h');
   }
 
@@ -488,7 +531,7 @@ export class MatchEngine {
     const dir = dt === 'g' ? 1 : -1;
     let tk: { def: PlayerState; tc: number; pt: Vec } | null = null;
     for (const g of this.team(dt)) {
-      if (skip && skip(g)) continue;
+      if ((skip && skip(g)) || this.bound.has(g.id)) continue;
       let hit: { def: PlayerState; tc: number; pt: Vec } | null = null;
       for (let i = 0; i <= 24 && !hit; i++) {
         const f = i / 24, pt = { x: s.x + (e.x - s.x) * f, y: s.y + (e.y - s.y) * f }, tc = T * f;
@@ -503,9 +546,10 @@ export class MatchEngine {
       if (hit && (!tk || hit.tc < tk.tc)) tk = hit;
     }
     const E = tk ? Math.max(0.2, tk.tc) : 1, stop = tk ? tk.pt : e, plans = new Map<string, Vec>();
-    const chasers = this.team(dt).filter(g => !tk || g !== tk.def).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
+    const chasers = this.team(dt).filter(g => (!tk || g !== tk.def) && !this.bound.has(g.id)).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
     for (const g of this.team(dt)) {
       let t: Vec;
+      if (this.bound.has(g.id)) { plans.set(g.id, { x: g.x, y: g.y }); continue; }
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
       else if (g.n === 15) t = stepToward(g, { x: clamp(e.x + 20 * dir, 4, 116), y: (35 + e.y) / 2 }, g.spd * E);
@@ -930,26 +974,22 @@ export class MatchEngine {
    * Gast-Angriff (KI): Je Phase wägt der Gast nach Feldposition ab, ob er kickt, ein Drop-Goal versucht
    * oder mit Läufen und Pässen angreift. Heim verteidigt automatisch nach echter Laufzeit (wie der Gast).
    */
-  aiAttack(start: Vec): void {
-    let at = { x: start.x, y: start.y };
-    for (let phase = 0; phase < 8; phase++) {
-      const k = this.P(this.s.carrier);
-      // Eigene 22: meist befreien; Mittelfeld: gemischt; in der Heim-Hälfte: angreifen
-      let kickP = at.x >= OPP_22 ? 0.65 : at.x >= HALFWAY ? 0.3 : at.x >= 35 ? 0.12 : 0.05;
-      kickP += phase * 0.08;
-      const dgK = this.P('g10');
-      if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return this.aiDropGoal(at);
-      if (this.rnd() < kickP) return this.aiKick(k, at);
-      const res = this.aiPhase(at);
-      if (!res) return;
-      at = res;
-    }
-    return this.aiKick(this.P(this.s.carrier), at);
+  aiAttack(start: Vec, phase = 0): void {
+    const at = { x: start.x, y: start.y };
+    const k = this.P(this.s.carrier);
+    if (phase >= 8) return this.aiKick(k, at);
+    // Eigene 22: meist befreien; Mittelfeld: gemischt; in der Heim-Hälfte: angreifen
+    let kickP = at.x >= OPP_22 ? 0.65 : at.x >= HALFWAY ? 0.3 : at.x >= 35 ? 0.12 : 0.05;
+    kickP += phase * 0.08;
+    const dgK = this.P('g10');
+    if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return this.aiDropGoal(at);
+    if (this.rnd() < kickP) return this.aiKick(k, at);
+    return this.aiPhase(at, phase);
   }
 
   /** Gast stellt sich nach dem Ruck neu auf (gespiegelte Ruck-Aufstellung, Heim verteidigt). */
   aiReform(bx: number, by: number): void {
-    const f = aiRuckFormation(bx, by);
+    const f = aiRuckFormation(bx, by, [...this.bound]);
     this.hold('g9');
     this.s.carrier = 'g9';
     this.anim(800, this.formationMoves(f));
@@ -960,12 +1000,14 @@ export class MatchEngine {
    * Eine Angriffsphase des Gasts: Pass vom Scrum-half auf einen Läufer, Lauf gegen die Heim-Abwehr,
    * Tackling, Ruck. Liefert den neuen Ruck-Punkt oder null, wenn der Gast den Ball nicht mehr hat.
    */
-  aiPhase(at: Vec): Vec | null {
+  aiPhase(at: Vec, phase = 0): void {
     this.aiReform(at.x, at.y);
     const nine = this.P('g9');
     const r = this.rnd();
     const pool = r < 0.4 ? [1, 3, 4, 5, 6, 7, 8] : r < 0.7 ? [10, 12] : [12, 13, 11, 14, 15];
-    const cands = pool.map(n => this.P('g' + n)).filter(p => !p.off);
+    // Gebundene Spieler (am letzten Ruck oder Maul) stehen für diese Phase nicht zur Verfügung
+    let cands = pool.map(n => this.P('g' + n)).filter(p => !p.off && !this.bound.has(p.id));
+    if (!cands.length) cands = [10, 12, 13, 15].map(n => this.P('g' + n)).filter(p => !p.off && !this.bound.has(p.id));
     const run = cands[Math.floor(this.rnd() * cands.length)] ?? this.P('g10');
     const kind = run.n <= 8 ? 'Pick-and-Go der Stürmer' : run.n <= 12 ? 'Angriff über die erste Linie' : 'Angriff über außen';
     // Pass: W6 + Passen + Ballsicherheit gegen Distanz
@@ -973,7 +1015,7 @@ export class MatchEngine {
     this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: run.x + 0.9, y: run.y - 0.9 }, h: 0.1 }, 'lin');
     if (pr !== 6 && pr + nine.pas + run.bsi < need) {
       this.log(`Gast: Pass von Nr. ${nine.n} auf Nr. ${run.n} fällt herunter (W6 ${pr}).`, 'ok');
-      return this.scrum(run.x, run.y, 'h', 'Knock-on des Gasts.'), null;
+      return this.scrum(run.x, run.y, 'h', 'Knock-on des Gasts.');
     }
     this.hold(run.id);
     this.s.carrier = run.id;
@@ -987,7 +1029,7 @@ export class MatchEngine {
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
       for (const g of this.team('g')) if (g !== run && g.n <= 8 && dist(g, stop) > 3) mv.push([g, inField(stepToward(g, { x: stop.x + 2.5, y: stop.y + (g.n % 2 ? -2.5 : 2.5) }, g.spd * E))]);
       this.anim(Math.max(350, 900 * E), mv);
-      if (run.x <= OWN_TRY) return this.aiTry(run), null;
+      if (run.x <= OWN_TRY) return this.aiTry(run);
       if (!tk) { this.log(`Gast: Nr. ${run.n} findet eine Lücke, ${Math.round(dist(s0, stop))} m Raumgewinn.`, 'bad'); continue; }
       // Kontakt: Der Gast wählt seine Stärke (Kraft oder Side-Step) gegen den Heim-Tackler
       const d = tk.def, step = run.sst > run.str;
@@ -1000,31 +1042,111 @@ export class MatchEngine {
         this.log(`Gast: Nr. ${run.n} bricht durch das Tackling von Nr. ${d.n}!`, 'bad');
         continue;
       }
-      return this.aiRuck(run);
+      return this.askRuck(run, d, phase);
     }
-    return this.aiRuck(run);
+    return this.askRuck(run, nearest(this.team('h').filter(h => !h.off), run), phase);
+  }
+
+  /**
+   * Tackling gegen den Gast: Ballträger und Tackler sind gebunden. Heim entscheidet,
+   * wie viele Spieler zusätzlich in den Ruck gehen (mehr Turnover-Chance, aber Lücken in der nächsten Abwehrlinie).
+   */
+  askRuck(c: PlayerState, tk: PlayerState, phase: number): void {
+    this.hold(c.id);
+    this.s.carrier = c.id;
+    const rd: RuckDefense = { kind: 'ruck', carrier: c.id, tackler: tk.id, x: c.x, y: c.y, phase, max: RUCK_COMMIT_MAX };
+    this.s.flags.ruckDef = rd;
+    this.s.flags.bound = [c.id, tk.id];
+    const max = commitOptions(this.s).length - 1;
+    if (max <= 0) { this.s.flags.ruckDef = null; this.s.flags.bound = null; this.bound = new Set([c.id, tk.id]); return this.ruckDefense(rd, 0); }
+    this.log(`Ruck: Nr. ${tk.n} ${tk.name} bringt Gast Nr. ${c.n} zu Boden. Wie viele Spieler schickst du in den Ruck?`);
+  }
+
+  /** Heim-Abwehr am Ruck des Gasts mit n zusätzlichen Spielern. */
+  ruckDefense(rd: RuckDefense, n: number): void {
+    // Werte vor dem Bewegen berechnen (gleiche Auswahl wie im Menü)
+    const snap = { ...this.s, flags: { ...this.s.flags, ruckDef: rd } };
+    const helpers = commitHelpers(snap, n), bonus = ruckDefenseBonus(snap, n);
+    const c = this.P(rd.carrier), tk = this.P(rd.tackler!);
+    if (helpers.length) {
+      this.anim(500, helpers.map((p, i) => [p, inField({ x: c.x - 1.6 - (i === 2 ? 1 : 0), y: c.y + [-1, 1, 0][i % 3] })] as [PlayerState, Vec]));
+      this.log(`Heim schickt ${helpers.length} Spieler in den Ruck (Nr. ${helpers.map(p => p.n).join(', ')}). Sie fehlen in der nächsten Abwehrlinie.`);
+    } else this.log('Heim hält die Linie: nur der Tackler kämpft um den Ball.');
+    const res = this.aiRuck(c, helpers, tk, bonus);
+    if (res) return this.aiAttack(res, rd.phase + 1);
+  }
+
+  /** Driving Maul des Gasts nach gewonnener Lineout: Heim entscheidet, wie viele Stürmer binden. */
+  aiMaul(jumper: PlayerState, stolen: boolean): void {
+    this.newPossession = true;
+    if (stolen) this.banner('TURNOVER');
+    this.banner('MAUL');
+    const fw = this.team('g').filter(p => p.n <= 8 && !p.off && p !== jumper);
+    const s = jumper.y < 35 ? 1 : -1;
+    this.anim(700, [[jumper, jumper], ...fw.map((p, i) => [p, inField({ x: jumper.x + 1 + (i % 3) * 0.9, y: jumper.y + s * (-1.2 + Math.floor(i / 3) * 1.2) })] as [PlayerState, Vec])]);
+    this.hold(jumper.id);
+    this.s.carrier = jumper.id;
+    this.s.flags.ruckDef = { kind: 'maul', carrier: jumper.id, x: jumper.x, y: jumper.y, phase: 0, max: MAUL_COMMIT_MAX };
+    this.s.flags.bound = [jumper.id, ...fw.map(p => p.id)];
+    this.log(`${this.s.teamNames.g} bildet einen Driving Maul um Nr. ${jumper.n} ${jumper.name}. Wie viele Stürmer binden gegen den Maul?`, 'bad');
+  }
+
+  /** Maul (Law 16): Gast schiebt, Heim stemmt sich mit n Stürmern dagegen. */
+  maulDefense(rd: RuckDefense, n: number): void {
+    const snap = { ...this.s, flags: { ...this.s.flags, ruckDef: rd } };
+    const helpers = commitHelpers(snap, n), b = maulDefenseBonus(snap, n);
+    const c = this.P(rd.carrier);
+    const gfw = this.team('g').filter(p => p.n <= 8 && !p.off);
+    if (helpers.length) this.anim(500, helpers.map((p, i) => [p, inField({ x: c.x - 1.2 - (i % 3) * 0.9, y: c.y + (Math.floor(i / 3) - 0.5) * 1.4 })] as [PlayerState, Vec]));
+    this.log(helpers.length ? `Heim bindet ${helpers.length} Stürmer gegen den Maul (Nr. ${helpers.map(p => p.n).join(', ')}).` : 'Heim bindet nicht: Der Maul kommt kaum gebremst voran.');
+    let gain: number;
+    if (helpers.length) {
+      const r = this.duel({
+        title: 'Maul',
+        a: { who: `Heim: ${helpers.length} Stürmer`, stat: 'Stürmer', bonus: b.home },
+        b: { who: 'Gast-Packung schiebt', stat: 'Packung+Gewicht', bonus: b.guest },
+        tie: 'b', win: 'Maul gestoppt!', lose: 'Der Maul rollt weiter …',
+      });
+      if (r.win) {
+        // Law 16: Maul kommt zum Stehen und der Ball ist nicht spielbar: Scrum für das Team, das den Ball nicht hatte
+        this.anim(300, []);
+        return this.scrum(c.x, c.y, 'h', 'Maul gestoppt, der Ball ist nicht spielbar: Scrum für Heim (Law 16).');
+      }
+      gain = (r.tb - r.ta) * 2 + 1;
+    } else gain = 5 + this.d6();
+    const to = Math.max(OWN_TRY - 1, c.x - gain);
+    const pack = [c, ...gfw.filter(p => p !== c), ...helpers];
+    this.anim(Math.max(500, gain * 120), pack.map(p => [p, inField({ x: p.x - (c.x - to), y: p.y })] as [PlayerState, Vec]), undefined, 'lin');
+    if (to <= OWN_TRY) return this.aiTry(c);
+    this.log(`Der Maul schiebt ${Math.round(c.x - to)} m. Der Scrum-half nimmt den Ball.`, 'bad');
+    const g9 = this.P('g9');
+    this.anim(350, [[g9, inField({ x: c.x + 1.8, y: c.y })]], { to: { x: c.x + 2.7, y: c.y - 0.9 }, h: 0 });
+    this.hold(g9.id);
+    this.s.carrier = g9.id;
+    // Die Gast-Packung und die bindenden Heim-Stürmer fehlen in der nächsten Phase
+    this.bound = new Set([...gfw, ...helpers].map(p => p.id));
+    return this.aiAttack({ x: c.x, y: c.y }, rd.phase + 1);
   }
 
   /** Ruck nach einem Gast-Angriff: Heim kann den Ball erobern (Jackal), Fouls beider Teams möglich. */
-  aiRuck(c: PlayerState): Vec | null {
+  aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }): Vec | null {
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
     if (fg && !fh) { this.log(`${this.s.teamNames.g}: Abseits am Ruck!`, 'ok'); return this.penaltyHome(c.x, c.y), null; }
     if (fh && !fg) { this.log(`${this.s.teamNames.h}: Hände im Ruck!`, 'bad'); return this.penaltyAway(c.x, c.y), null; }
-    // Der Gast hat den Ball und präsentiert ihn (+2); Heim kann nur mit den Spielern direkt am Ball um ihn kämpfen
-    const gs = Math.min(3, this.team('g').filter(p => p !== c && dist(p, c) <= 5).length) + 2;
-    const near = this.team('h').filter(p => dist(p, c) <= 3);
-    const jackal = near.length ? Math.max(...near.map(p => p.tck)) : 0;
-    const hs = Math.min(2, near.length) + (jackal >= 3 ? 1 : 0);
+    // Der Gast hat den Ball und präsentiert ihn (+2); Heim kämpft mit Tackler (Jackal) und den geschickten Spielern
+    const gs = bonus.guest, hs = bonus.home;
+    const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c)].map(p => p.id);
     const ra = this.d6(), rb = this.d6();
     // Gast hat den Ball (+1 Ballpräsentation) und gewinnt bei Gleichstand
     if (rb + hs > ra + gs) {
       this.banner('TURNOVER');
       this.log(`Heim erobert den Ball am Ruck (W6 ${rb} + ${hs} gegen W6 ${ra} + ${gs})!`, 'ok');
       this.homeGains();
-      this.reform(c.x, c.y);
+      this.reform(c.x, c.y, bound);
       return null;
     }
     this.log(`Gast sichert den Ruck (W6 ${ra} + ${gs} gegen W6 ${rb} + ${hs}).`);
+    this.bound = new Set(bound);
     return { x: c.x, y: c.y };
   }
 
@@ -1116,16 +1238,18 @@ export class MatchEngine {
 
   /** Kick-off durch Heim nach Punkten des Gasts (Law 12): Heim an der Mittellinie, der Gast fängt. */
   homeKickoff(): void {
-    const f = mirrorFormation(kickoffFormation()), k = this.P('h10');
+    const style = this.s.tactics?.kickoff ?? 'splitTop';
+    const f = mirrorFormation(kickoffFormation(style)), k = this.P('h10');
     this.anim(1000, this.formationMoves(f), { to: { x: f.h10.x + 0.9, y: f.h10.y - 0.9 }, h: 0 });
     this.setLanes();
     this.hold(k.id);
     this.s.carrier = k.id;
     this.homeGains();
     this.banner('KICK-OFF');
-    this.log(`Kick-off durch ${this.s.teamNames.h}.`);
+    this.log(`Kick-off durch ${this.s.teamNames.h}, Aufstellung ${KICKOFF_TEXT[style]}.`);
     this.wait(600);
-    const T = { x: HALFWAY + 18 + this.rnd() * 14, y: 35 + (this.rnd() - 0.5) * 40 };
+    const aim = kickoffAim(style);
+    const T = { x: HALFWAY + 18 + this.rnd() * 14, y: aim !== null ? aim + (this.rnd() - 0.5) * 8 : 35 + (this.rnd() - 0.5) * 40 };
     const wd = windDrift(this.s.wind, k, T), sc = (6 - this.d6()) * 1.5, a = this.rnd() * Math.PI * 2;
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 1, 119), y: T.y + wd.y + Math.sin(a) * sc };
     if (L.x < HALFWAY + 10) {

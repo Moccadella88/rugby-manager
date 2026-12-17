@@ -7,6 +7,7 @@ const RULES = [
   'Pässe nur seitlich oder nach hinten. Passweite = 12 m + 5 × Passen + 2 × Kraft. Pass in den Lauf: Empfänger einen Laufweg geben.',
   'Wind versetzt jeden Kick (bei 30 km/h auf 40 m etwa 10 m). Ziele entsprechend vor.',
   'Knock-on: Scrum für den Gegner. Ball im Aus: Lineout. Mark in der eigenen 22: Free Kick.',
+  'Abwehr: Tackelt dein Spieler, entscheidest du, wie viele Spieler in den Ruck gehen (beim Maul: wie viele Stürmer binden). Mehr Spieler erhöhen die Chance auf Ballgewinn, fehlen aber in der nächsten Abwehrlinie.',
   'Spielzüge: Loop (z. B. 10-12-10) und Crosslauf mit Ball, Dummy oder Dummy mit Pass nach außen. Nach einem Ruck: Pod-Spielzüge (Crash, Pop-Pass, hinter den Pod).',
   'Penalty: Seitenlinie (eigener Einwurf), Tor (3), Antippen oder Scrum. Fouls bringen eventuell Gelb (6 Phasen) und Vorteil.',
 ];

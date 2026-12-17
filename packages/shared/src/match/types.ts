@@ -21,6 +21,35 @@ export interface MatchFlags {
   taken22?: boolean;
   /** Heim hat den Ball selbst in die eigene Hälfte gebracht (kein 50:22) */
   takenHalf?: boolean;
+  /**
+   * Spieler, die nach Tackling, Ruck oder Maul in der Situation gebunden sind (Ballträger, Tackler, Ruck-Spieler).
+   * Sie stehen am Ruck, nehmen in der folgenden Phase nicht an Pods teil und fehlen in der Abwehr.
+   */
+  bound?: string[] | null;
+  /** Heim verteidigt: Gast-Ballträger ist im Tackling oder Maul, Heim entscheidet, wie viele Spieler dazukommen */
+  ruckDef?: RuckDefense | null;
+}
+
+/** Offene Entscheidung der Heim-Abwehr bei einem Ruck oder Maul des Gasts */
+export interface RuckDefense {
+  kind: 'ruck' | 'maul';
+  /** Gast-Ballträger */
+  carrier: string;
+  /** Heim-Tackler (nur Ruck) */
+  tackler?: string;
+  x: number;
+  y: number;
+  /** Angriffsphase des Gasts (für den weiteren Angriff) */
+  phase: number;
+  /** Höchstzahl zusätzlicher Spieler */
+  max: number;
+}
+
+/** Kick-off-Aufstellung: Stürmer auf einer Seite (oben oder unten), Hintermannschaft auf der anderen, oder gleichmäßig verteilt */
+export type KickoffStyle = 'splitTop' | 'splitBottom' | 'even';
+
+export interface Tactics {
+  kickoff: KickoffStyle;
 }
 
 export interface MatchState {
@@ -36,6 +65,8 @@ export interface MatchState {
   carrier: string;
   wind: Wind;
   flags: MatchFlags;
+  /** Taktik-Einstellungen von Heim (fehlt bei älteren Spielständen: Standardwerte) */
+  tactics?: Tactics;
 }
 
 /* ---------- Befehle des Managers (Heim) ---------- */
@@ -77,7 +108,11 @@ export type Command =
   /** Mark ausrufen: Freitritt-Aufstellung */
   | { type: 'markset' }
   /** Spielzug ausführen (ersetzt die Einzelbefehle dieses Zugs) */
-  | { type: 'play'; setPlay: SetPlay };
+  | { type: 'play'; setPlay: SetPlay }
+  /** Abwehr bei Ruck oder Maul des Gasts: so viele zusätzliche Spieler schickt Heim hinein */
+  | { type: 'commit'; n: number }
+  /** Taktik ändern (kostet keine Phase) */
+  | { type: 'tactic'; kickoff: KickoffStyle };
 
 /* ---------- Ereignisse für die Darstellung ---------- */
 

@@ -136,3 +136,82 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   if (crossPartners(s).length) out.push({ id: 'play_cross', label: 'Spielzug: Crosslauf' });
   return out;
 }
+
+/* ---------- Gebundene Spieler und Pods ---------- */
+
+/**
+ * Pods der neuen Phase: die festen Pod-Gruppen ohne gebundene (Ballträger, Ruck-Spieler) oder vom Platz gestellte Stürmer.
+ * Ein Pod braucht mindestens 2 freie Spieler; der erste freie Spieler wird Pod-Führer.
+ */
+export function formPods(players: PlayerState[], bound: readonly string[] = [], team: TeamId = 'h'): string[][] {
+  const free = (id: string) => !bound.includes(id) && !players.find(p => p.id === id)?.off;
+  return POD_GROUPS.map(g => g.map(n => team + n).filter(free)).filter(g => g.length >= 2);
+}
+
+/* ---------- Abwehr bei Ruck und Maul des Gasts ---------- */
+
+/** Höchstzahl zusätzlicher Heim-Spieler im Ruck des Gasts */
+export const RUCK_COMMIT_MAX = 3;
+/** Höchstzahl Heim-Stürmer gegen einen Maul */
+export const MAUL_COMMIT_MAX = 6;
+/** Nur Spieler bis zu dieser Entfernung können rechtzeitig in Ruck oder Maul gehen */
+export const COMMIT_REACH = 15;
+
+/**
+ * Wer bei n zusätzlichen Spielern in Ruck oder Maul geht: die nächsten freien Heim-Spieler (beim Maul nur Stürmer).
+ * Client und Engine nutzen dieselbe Auswahl.
+ */
+export function commitHelpers(s: MatchState, n: number): PlayerState[] {
+  const rd = s.flags.ruckDef;
+  if (!rd) return [];
+  const at = { x: rd.x, y: rd.y };
+  return s.players
+    .filter(p => p.team === 'h' && !p.off && p.id !== rd.tackler && dist(p, at) <= COMMIT_REACH && (rd.kind === 'ruck' || p.n <= 8))
+    .sort((a, b) => dist(a, at) - dist(b, at))
+    .slice(0, Math.max(0, n));
+}
+
+/** Gast-Unterstützer am Ruck (bis 5 m, höchstens 3) */
+export function guestRuckers(s: MatchState, carrier: PlayerState): PlayerState[] {
+  return s.players.filter(p => p.team === 'g' && !p.off && p !== carrier && dist(p, carrier) <= 5).sort((a, b) => dist(a, carrier) - dist(b, carrier)).slice(0, 3);
+}
+
+/** Wahrscheinlichkeit, dass W6 + a echt größer ist als W6 + b */
+export function beatChance(a: number, b: number): number {
+  let k = 0;
+  for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (x + a > y + b) k++;
+  return k / 36;
+}
+
+/** Werte des Ruck-Duells, wenn Heim n Spieler dazuschickt: Heim (Jackal) gegen Gast (Ballbesitz +2). */
+export function ruckDefenseBonus(s: MatchState, n: number): { home: number; guest: number } {
+  const rd = s.flags.ruckDef!;
+  const c = s.players.find(p => p.id === rd.carrier)!;
+  const tk = rd.tackler ? s.players.find(p => p.id === rd.tackler) : undefined;
+  const helpers = commitHelpers(s, n);
+  const jackal = [...(tk ? [tk] : []), ...helpers].some(p => p.tck >= 3) ? 1 : 0;
+  return { home: helpers.length + jackal, guest: guestRuckers(s, c).length + 2 };
+}
+
+/** Werte des Maul-Duells: Gast schiebt mit der ganzen Packung (+4, dazu Gewichtsvorteil), Heim mit n Stürmern. */
+export function maulDefenseBonus(s: MatchState, n: number): { home: number; guest: number } {
+  const kg = (t: TeamId) => s.players.filter(p => p.team === t && p.n <= 8 && !p.off).reduce((a, p) => a + p.wt, 0);
+  const edge = Math.min(2, Math.max(0, Math.round((kg('g') - kg('h')) / 30)));
+  return { home: commitHelpers(s, n).length, guest: 4 + edge };
+}
+
+export interface CommitOption { n: number; chance: number; label: string }
+
+/** Auswahl für die Heim-Abwehr: je Anzahl die Chance auf Ballgewinn (Ruck) oder auf das Stoppen des Mauls. */
+export function commitOptions(s: MatchState): CommitOption[] {
+  const rd = s.flags.ruckDef;
+  if (!rd) return [];
+  const max = Math.min(rd.max, commitHelpers(s, 99).length);
+  const out: CommitOption[] = [];
+  for (let n = 0; n <= max; n++) {
+    const b = rd.kind === 'ruck' ? ruckDefenseBonus(s, n) : maulDefenseBonus(s, n);
+    const chance = rd.kind === 'maul' && n === 0 ? 0 : beatChance(b.home, b.guest);
+    out.push({ n, chance, label: n === 0 ? (rd.kind === 'ruck' ? 'Keiner, Linie halten' : 'Nicht binden') : `${n} Spieler` });
+  }
+  return out;
+}
