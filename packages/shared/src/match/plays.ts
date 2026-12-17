@@ -150,6 +150,9 @@ export function formPods(players: PlayerState[], bound: readonly string[] = [], 
 
 /* ---------- Abwehr bei Ruck und Maul des Gasts ---------- */
 
+/** Ab dieser Tackletechnik (Bonus, entspricht etwa Bewertung 80) ist ein Spieler ein Jackal-Spezialist (+1) */
+export const JACKAL_TCK = 2.4;
+
 /** Höchstzahl zusätzlicher Heim-Spieler im Ruck des Gasts */
 export const RUCK_COMMIT_MAX = 3;
 /** Höchstzahl Heim-Stürmer gegen einen Maul */
@@ -189,7 +192,7 @@ export function ruckDefenseBonus(s: MatchState, n: number): { home: number; gues
   const c = s.players.find(p => p.id === rd.carrier)!;
   const tk = rd.tackler ? s.players.find(p => p.id === rd.tackler) : undefined;
   const helpers = commitHelpers(s, n);
-  const jackal = [...(tk ? [tk] : []), ...helpers].some(p => p.tck >= 3) ? 1 : 0;
+  const jackal = [...(tk ? [tk] : []), ...helpers].some(p => p.tck >= JACKAL_TCK) ? 1 : 0;
   return { home: helpers.length + jackal, guest: guestRuckers(s, c).length + 2 };
 }
 

@@ -1,4 +1,4 @@
-import { POSITIONS, physique, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
+import { POSITIONS, fromRatings, jitter, physique, ratingsFrom, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
 import { RuleError } from './match/rules.ts';
 
 /** Anzahl Spieler in der Startformation und auf der Ersatzbank. */
@@ -14,7 +14,7 @@ export interface SquadPlayer extends PlayerStats {
   name: string;
   /** Stammposition als Rückennummer 1–15 */
   natural: number;
-  /** Aktuelle Form 1–10 (5 = normal) */
+  /** Aktuelle Form 1–100 (50 = normal) */
   form: number;
 }
 
@@ -38,20 +38,27 @@ export const naturalPos = (p: SquadPlayer): string => POSITIONS[p.natural - 1];
 export const outOfPosition = (p: SquadPlayer, slot: number): boolean => slot < STARTERS && POSITIONS[slot] !== naturalPos(p);
 
 export function formLabel(form: number): string {
-  if (form >= 9) return 'Topform';
-  if (form >= 7) return 'Gut';
-  if (form >= 5) return 'Normal';
-  if (form >= 3) return 'Schwach';
+  if (form >= 85) return 'Topform';
+  if (form >= 65) return 'Gut';
+  if (form >= 45) return 'Normal';
+  if (form >= 25) return 'Schwach';
   return 'Formtief';
 }
 
-/** [Name, Stammposition, Tempo, Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen, Form] */
+/**
+ * Grundwerte je Spieler: [Name, Stammposition, Tempo (m), Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen (je 0–3), Form (1–10)].
+ * Daraus entstehen Bewertungen 1–100 mit fester Streuung je Spieler (ratingsFrom).
+ */
 type Row = [string, number, number, number, number, number, number, number, number, number, number];
 
 function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
-  return rows.map(([name, natural, spd, str, tck, pas, kck, sst, bsi, fng, form], i) => ({
-    id: `${team}-${i + 1}`, team, name, natural, form, spd, str, tck, pas, kck, sst, bsi, fng, ...physique(natural, name),
-  }));
+  return rows.map(([name, natural, spd, str, tck, pas, kck, sst, bsi, fng, form], i) => {
+    const ph = physique(natural, name);
+    return {
+      id: `${team}-${i + 1}`, team, name, natural, form: Math.max(1, Math.min(100, form * 10 + jitter(name, 'form', 4))), ht: ph.ht, wt: ph.wt,
+      ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec })),
+    };
+  });
 }
 
 /** Erfundene Beispielkader (15 Starter mit den Standardwerten je Position + 8 Ersatzspieler). */
@@ -149,8 +156,8 @@ export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)
   validateLineup(squad, lineup);
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
-    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, name } = byId.get(sid)!;
-    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec };
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name } = byId.get(sid)!;
+    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt };
   });
   return { name: squad.name, players };
 }

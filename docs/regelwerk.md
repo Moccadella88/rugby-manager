@@ -136,7 +136,7 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 - **Neuformierung:** Nach dem Ruck laufen die Spieler laufeffizient auf die Plätze der neuen Aufstellung (kürzeste Wege, Rollenwechsel kosten etwas, Fly-half und Fullback bleiben möglichst auf ihren Plätzen). Pods bestehen aus den Spielern, die auf den Pod-Plätzen landen, dadurch wechseln die Pods.
 - **Gebundene Spieler:** Ballträger, Tackler und alle Ruck-Spieler bleiben nach dem Tackling in der Situation gebunden. In der folgenden Phase stehen sie am Ruck, nehmen nicht an Pods teil und können nicht tackeln.
 - **Gegner am Heim-Ruck:** Die KI schickt neben dem Tackler 0 bis 2 Spieler dazu, in der eigenen 22 mehr, bei schwacher Heim-Unterstützung einen mehr.
-- **Heim verteidigt:** Nach jedem Tackling gegen den Gegner wählt der Manager 0 bis 3 zusätzliche Spieler (die nächsten bis 15 m). Probe: W6 + Zahl der Spieler + 1 für einen Jackal mit Tackletechnik 3 (auch der Tackler) gegen W6 + Gast-Unterstützer (bis 3) + 2 für den Ballbesitz; Heim braucht mehr. Die Leiste zeigt die Chance je Anzahl. Wer reingeht, fehlt in der nächsten Abwehrlinie.
+- **Heim verteidigt:** Nach jedem Tackling gegen den Gegner wählt der Manager 0 bis 3 zusätzliche Spieler (die nächsten bis 15 m). Probe: W6 + Zahl der Spieler + 1 für einen Jackal mit Tackletechnik ab 80 (auch der Tackler) gegen W6 + Gast-Unterstützer (bis 3) + 2 für den Ballbesitz; Heim braucht mehr. Die Leiste zeigt die Chance je Anzahl. Wer reingeht, fehlt in der nächsten Abwehrlinie.
 
 **Lineout (Law 18)**
 
@@ -305,4 +305,12 @@ Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltex
 
 ## Kickweite
 
-- Kickweite = 20 m + 6 × Kicken + 2 × Kraft + 4 × Kicktechnik. Die Kicktechnik (0 bis 3) hängt an der Stammposition: Fly-half und Fullback 3, Scrum-half, Centres und Wings 2, Flanker und Number 8 1, sonst 0.
+- Kickweite = 20 m + 6 × Kicken + Kraft + 5 × Kicktechnik (jeweils als Bonus 0 bis 3, siehe Skala unten). Die Kicktechnik hängt an der Stammposition: Fly-half und Fullback hoch, Scrum-half, Centres und Wings mittel, Flanker und Number 8 niedrig, Props, Hooker und Locks kaum.
+
+## Werte-Skala 1–100
+
+- Alle Spielerwerte (Tempo, Kraft, Side-Step, Tackletechnik, Passen, Kicken, Kicktechnik, Ballsicherheit, Fangen) und die Form stehen auf einer Skala von 1 bis 100. Größe und Gewicht bleiben in cm und kg.
+- Für die Würfelproben wird jede Bewertung in einen Bonus mit einer Nachkommastelle umgerechnet: Bonus = (Bewertung − 1) / 33, also 1 → 0, 34 → 1, 67 → 2, 100 → 3. Tempo: 5 m + Bewertung / 20 pro Phase (5,1 bis 10 m).
+- Dadurch zählt jeder Punkt: Ein Tackler mit 70 hat gegenüber einem mit 64 einen um 0,2 höheren Bonus. Proben vergleichen W6 + Bonus mit einer Nachkommastelle.
+- Jackal-Spezialist (+1 am Ruck) ab Tackletechnik 80.
+- Die Beispielkader entstehen aus groben Grundwerten je Position mit einer festen Streuung je Spieler (±6), sodass gleiche Positionen unterschiedliche Werte haben.

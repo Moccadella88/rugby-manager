@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { DuelSide, MatchEvent } from '@rugby/shared';
 
+/** Zahl mit höchstens einer Nachkommastelle, deutsches Komma */
+const de = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+
 export type DuelEvent = Extract<MatchEvent, { type: 'duel' }>;
 
 const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -19,7 +22,7 @@ function Side({ s, team, rolling, spin }: { s: DuelSide; team: 'h' | 'g'; rollin
       <span>{s.who}</span>
       {s.fixed ? <div className="die tgt">{s.fixed}</div> : <Die n={rolling ? spin : (s.roll ?? 1)} />}
       <small>
-        {s.fixed ? 'Mindestwert' : rolling ? 'würfelt …' : `W6 ${s.roll} + ${s.stat} ${s.bonus} = ${s.total}`}
+        {s.fixed ? 'Mindestwert' : rolling ? 'würfelt …' : `W6 ${s.roll} + ${s.stat} ${de(s.bonus ?? 0)} = ${de(s.total)}`}
       </small>
     </div>
   );

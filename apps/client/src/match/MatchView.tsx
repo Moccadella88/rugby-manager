@@ -484,7 +484,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
                 <h2>Spielzüge</h2>
                 <p className="muted">Loop und Crosslauf mit Dummy: Ballträger auswählen, dann in der Aktionsleiste den Spielzug wählen. Gelingt die Täuschung, binden Lockläufer Verteidiger und der Ballträger geht in die Lücke (+1 im nächsten Kontakt).</p>
                 <p className="muted pods-info">
-                  Pod-System: <b>{ps.active ? 'aktiv' : 'gesperrt'}</b>{ps.active && !ps.unlocked ? ' (Demo)' : ''} · Teamskill {ps.skill.toFixed(1)}, Freischaltung ab {ps.min.toFixed(1)}.
+                  Pod-System: <b>{ps.active ? 'aktiv' : 'gesperrt'}</b>{ps.active && !ps.unlocked ? ' (Demo)' : ''} · Teamskill {Math.round(1 + ps.skill * 33)}, Freischaltung ab {Math.round(1 + ps.min * 33)} (Skala 1–100).
                   Nach einem gewonnenen Ruck stehen die freien Stürmer in Pods aus 2 bis 3 Spielern (gelb umrandet); der Scrum-half startet den Pod-Spielzug.
                   Ballträger, Tackler und Ruck-Spieler sind gebunden (grau gestrichelt) und fehlen in Pods und Abwehr.
                 </p>

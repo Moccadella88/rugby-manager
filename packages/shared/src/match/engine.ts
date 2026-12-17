@@ -64,6 +64,9 @@ const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1
 /** Verzögerung (in Phasen) eines Verteidigers, der einen Läufer ohne Ball verfolgt */
 const DRAWN_DELAY = 0.3;
 
+/** Kommazahlen in Texten: eine Nachkommastelle, deutsches Komma (z. B. 2,4) */
+export const fmtNums = (t: string): string => t.replace(/\d+\.\d+/g, m => String(Math.round(Number(m) * 10) / 10).replace('.', ','));
+
 const KICKOFF_TEXT: Record<KickoffStyle, string> = {
   splitTop: 'aufgeteilt (Stürmer oben)', splitBottom: 'aufgeteilt (Stürmer unten)', even: 'gleichmäßig verteilt',
 };
@@ -213,7 +216,7 @@ export class MatchEngine {
   team(t: TeamId): PlayerState[] { return this.s.players.filter(p => p.team === t && !p.off); }
   rnd(): number { return this.rng.next(); }
   d6(): number { return this.rng.d6(); }
-  log(text: string, tone?: 'ok' | 'bad'): void { this.ev.push({ type: 'log', text, tone, phase: this.s.phase }); }
+  log(text: string, tone?: 'ok' | 'bad'): void { this.ev.push({ type: 'log', text: fmtNums(text), tone, phase: this.s.phase }); }
   banner(text: string): void { this.ev.push({ type: 'banner', text }); }
   wait(ms: number): void { this.ev.push({ type: 'wait', ms }); }
   scoreEv(): void { this.ev.push({ type: 'score', h: this.s.score.h, g: this.s.score.g }); }
@@ -250,10 +253,13 @@ export class MatchEngine {
   duel(o: DuelSpec): DuelResult {
     const fx = o.b.fixed ?? 0;
     const ra = this.d6(), rb = fx ? 0 : this.d6();
-    const ta = ra + o.a.bonus, tb = fx || rb + (o.b.bonus ?? 0);
+    // Boni mit einer Nachkommastelle (Werte 1–100 ergeben Kommaboni)
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    const ba = r1(o.a.bonus), bb = r1(o.b.bonus ?? 0);
+    const ta = r1(ra + ba), tb = fx || r1(rb + bb);
     const win = o.tie === 'a' ? ta >= tb : ta > tb;
-    const a: DuelSide = { who: o.a.who, stat: o.a.stat, bonus: o.a.bonus, roll: ra, total: ta };
-    const b: DuelSide = fx ? { who: o.b.who, fixed: fx, total: fx } : { who: o.b.who, stat: o.b.stat, bonus: o.b.bonus, roll: rb, total: tb };
+    const a: DuelSide = { who: fmtNums(o.a.who), stat: o.a.stat, bonus: ba, roll: ra, total: ta };
+    const b: DuelSide = fx ? { who: fmtNums(o.b.who), fixed: fx, total: fx } : { who: fmtNums(o.b.who), stat: o.b.stat, bonus: bb, roll: rb, total: tb };
     this.ev.push({ type: 'duel', title: o.title, a, b, win, text: win ? o.win : o.lose });
     return { win, ra, rb, ta, tb };
   }

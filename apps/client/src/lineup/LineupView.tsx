@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useState, type JSX } from 'react';
 import {
-  BENCH, MATCH_MINUTES, STARTERS, STAT_LABELS, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
-  type Lineup, type Squad, type SquadPlayer,
+  BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
-const ORDER = ['spd', 'str', 'sst', 'tck', 'pas', 'kck', 'tec', 'bsi', 'fng'] as const;
+
+/** Balken für einen Wert 1–100 (Tempo zusätzlich in m pro Phase) */
+const ratingBar = (p: PlayerStats, k: RatingKey, bar: (label: string, v: number, max: number, txt?: string) => JSX.Element) => {
+  const r = ratingOf(p, k);
+  return bar(STAT_LABELS[k], r, 100, k === 'spd' ? `${r} · ${String(p.spd).replace('.', ',')} m` : String(r));
+};
 
 const GROUPS = [
   { title: 'Forwards', from: 0, to: 8 },
@@ -18,7 +23,7 @@ const pct = (v: number, r: { min?: number; max: number }) => Math.max(4, Math.mi
 const formTone = (f: number) => (f >= 7 ? 'up' : f <= 4 ? 'down' : 'mid');
 
 function FormChip({ form }: { form: number }) {
-  return <span className={`form ${formTone(form)}`} title={`Aktuelle Form: ${form} von 10`}>{form} · {formLabel(form)}</span>;
+  return <span className={`form ${formTone(form)}`} title={`Aktuelle Form: ${form} von 100`}>{form} · {formLabel(form)}</span>;
 }
 
 interface Props {
@@ -86,7 +91,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
               : 'Klicke einen Spieler an und wähle „Tauschen“, oder wähle zwei Spieler zum Vergleichen. Getauscht werden kann jede Position, auch mit der Bench.'}
           </p>
           <div className="lu-sum">
-            <span>Form der Startformation: <b>{avgForm.toFixed(1)}</b></span>
+            <span>Form der Startformation: <b>{Math.round(avgForm)}</b></span>
             <span>Scrum-Packung: <b>{kg} kg</b></span>
             <span>Lineout-Springer: <b>{jumper.name} ({jumper.ht} cm)</b></span>
             <span>{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
@@ -109,7 +114,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                             {i >= STARTERS && <> · {naturalPos(p)}</>}
                           </small>
                         </span>
-                        <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · {p.spd} m · K{p.str} · T{p.tck} · P{p.pas}</span>
+                        <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
                         <FormChip form={p.form} />
                       </button>
                       {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Tauschen</button>}
@@ -129,7 +134,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
               : <div className="panel"><h2>Vergleich</h2><p className="muted">Klicke zwei Spieler an. Ihre Werte und ihre aktuelle Form erscheinen dann hier nebeneinander.</p></div>}
           <div className="panel how">
             <h2>Form</h2>
-            <p className="muted">Die Form (1 bis 10) zeigt, wie gut ein Spieler gerade drauf ist. 5 ist normal. Sie wird hier angezeigt und hilft bei der Auswahl, ins Würfeln geht sie noch nicht ein.</p>
+            <p className="muted">Alle Werte stehen auf einer Skala von 1 bis 100. Die Form (1 bis 100) zeigt, wie gut ein Spieler gerade drauf ist, 50 ist normal. Sie wird hier angezeigt und hilft bei der Auswahl, ins Würfeln geht sie noch nicht ein.</p>
           </div>
         </aside>
       </main>
@@ -148,7 +153,7 @@ function Single({ p, slot }: { p: SquadPlayer; slot: number }) {
         <div><strong>{p.name}</strong><small>{slotLabel(slot)} · Stammposition {naturalPos(p)}</small></div>
       </div>
       <p className="lu-form">Aktuelle Form: <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg</p>
-      {ORDER.map(k => (k === 'spd' ? bar(STAT_LABELS.spd, p.spd, 10, `${p.spd} m`) : bar(STAT_LABELS[k], p[k] ?? 0, 3)))}
+      {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
       {bar('Kickweite', kickRange(p), 50, `${kickRange(p)} m`)}
       <p className="muted">Wähle einen zweiten Spieler für den Vergleich.</p>
@@ -158,10 +163,10 @@ function Single({ p, slot }: { p: SquadPlayer; slot: number }) {
 
 function Compare({ a, b, slotA, slotB, onSwap, onClear }: { a: SquadPlayer; b: SquadPlayer; slotA: number; slotB: number; onSwap: () => void; onClear: () => void }) {
   const rows: { label: string; va: number; vb: number; max: number; min?: number; unit?: string }[] = [
-    { label: 'Form', va: a.form, vb: b.form, max: 10 },
+    { label: 'Form', va: a.form, vb: b.form, max: 100 },
     { label: 'Größe', va: a.ht, vb: b.ht, min: 165, max: 205, unit: ' cm' },
     { label: 'Gewicht', va: a.wt, vb: b.wt, min: 70, max: 130, unit: ' kg' },
-    ...ORDER.map(k => ({ label: STAT_LABELS[k], va: a[k] ?? 0, vb: b[k] ?? 0, max: k === 'spd' ? 10 : 3, unit: k === 'spd' ? ' m' : '' })),
+    ...RATING_KEYS.map(k => ({ label: STAT_LABELS[k], va: ratingOf(a, k), vb: ratingOf(b, k), max: 100 })),
     { label: 'Passweite', va: passRange(a), vb: passRange(b), max: 40, unit: ' m' },
     { label: 'Kickweite', va: kickRange(a), vb: kickRange(b), max: 50, unit: ' m' },
   ];

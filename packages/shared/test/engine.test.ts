@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, RATING_KEYS, skillOf, speedOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
@@ -94,8 +94,8 @@ test('Anstoß startet das Spiel und gibt Heim den Ball oder ein Gedränge', () =
 
 test('Passweite hängt von Passen und Kraft ab', () => {
   const s = createMatch({ id: 't', seed: 1 });
-  assert.equal(passRange(findPlayer(s, 'h9')), 12 + 3 * 5 + 1 * 2);
-  assert.equal(passRange(findPlayer(s, 'h1')), 12 + 0 + 3 * 2);
+  for (const id of ['h9', 'h1', 'h10']) { const p = findPlayer(s, id); assert.equal(passRange(p), Math.round(12 + p.pas * 5 + p.str * 2)); }
+  assert.ok(passRange(findPlayer(s, 'h9')) > passRange(findPlayer(s, 'h1')) + 5);
 });
 
 test('Vorpass wird abgelehnt', () => {
@@ -185,8 +185,10 @@ test('Aufstellung: Tausch über Positionen und mit der Bank landet im Match', ()
   const team = lineupToTeam(sq, l);
   assert.equal(team.players.length, 15);
   const p1 = team.players.find(p => p.id === 'h1')!, p11 = team.players.find(p => p.id === 'h11')!, p10 = team.players.find(p => p.id === 'h10')!;
-  assert.equal(p1.name, 'Roth'); assert.equal(p1.pos, 'Loosehead Prop'); assert.equal(p1.spd, 10);
-  assert.equal(p11.name, 'Becker'); assert.equal(p11.spd, 6);
+  assert.equal(p1.name, 'Roth'); assert.equal(p1.pos, 'Loosehead Prop'); assert.ok(p1.spd > 9.4);
+  assert.equal(p11.name, 'Becker'); assert.ok(p11.spd < 6.5);
+  // Bewertungen 1–100 bleiben beim Tausch erhalten
+  assert.deepEqual(p1.rt, sq.players.find(p => p.name === 'Roth')!.rt);
   assert.equal(p10.name, 'Weber');
   assert.ok(!team.players.some(p => p.name === 'Frank'));
   assert.ok(outOfPosition(sq.players[0], 10));
@@ -747,4 +749,21 @@ test('Spieler ohne Befehl laufen automatisch mit: Backs bleiben hinter dem Ball,
     if (st.flags.ruckDef || st.carrier !== 'h10') continue;
     for (const p of st.players) if (p.team === 'h' && p.n >= 11 && !p.off) assert.ok(p.x <= b.x + 0.5, `Nr. ${p.n} onside`);
   }
+});
+
+test('Werte auf der Skala 1–100: feine Abstufung, Engine-Werte daraus abgeleitet', () => {
+  for (const sq of [SAMPLE_SQUADS.h, SAMPLE_SQUADS.g]) for (const p of sq.players) {
+    for (const k of RATING_KEYS) { const r = p.rt![k]; assert.ok(Number.isInteger(r) && r >= 1 && r <= 100, `${p.name} ${k} ${r}`); }
+    assert.ok(p.form >= 1 && p.form <= 100);
+    assert.equal(p.str, skillOf(p.rt!.str));
+    assert.equal(p.spd, speedOf(p.rt!.spd));
+  }
+  // Gleiche Grundwerte, trotzdem unterschiedliche Bewertungen
+  const props = SAMPLE_SQUADS.h.players.filter(p => p.natural === 1 || p.natural === 3).map(p => p.rt!.str);
+  assert.ok(new Set(props).size > 1);
+  assert.equal(skillOf(1), 0); assert.equal(skillOf(100), 3); assert.equal(speedOf(100), 10);
+  // Würfelproben laufen mit Kommaboni, Texte mit deutschem Komma
+  const ev = simulate(4, 30).events;
+  assert.ok(ev.some(e => e.type === 'duel' && !Number.isInteger(e.a.bonus ?? 0)));
+  assert.ok(!ev.some(e => e.type === 'log' && /\d\.\d/.test(e.text)));
 });

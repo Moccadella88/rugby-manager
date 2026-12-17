@@ -2,8 +2,13 @@ import type { Vec } from './geometry.ts';
 
 export type TeamId = 'h' | 'g';
 
-/** Spielerwerte: Tempo in Metern pro Phase, alle anderen 0–3 (später höher möglich). */
+/**
+ * Spielerwerte für die Engine, abgeleitet aus den Bewertungen 1–100 (rt):
+ * Tempo in Metern pro Phase (5 bis 10), alle Fertigkeiten als Würfelbonus 0 bis 3 mit einer Nachkommastelle.
+ */
 export interface PlayerStats {
+  /** Bewertungen 1–100 (Quelle der Werte, so werden sie angezeigt) */
+  rt?: Ratings;
   /** Tempo, m pro Phase */
   spd: number;
   /** Kraft */
@@ -44,6 +49,50 @@ export interface PlayerState extends PlayerDef, Vec {
   off: number;
 }
 
+/* ---------- Bewertungen 1–100 ---------- */
+
+export const RATING_KEYS = ['spd', 'str', 'sst', 'tck', 'pas', 'kck', 'tec', 'bsi', 'fng'] as const;
+export type RatingKey = (typeof RATING_KEYS)[number];
+export type Ratings = Record<RatingKey, number>;
+
+const clampR = (r: number) => Math.max(1, Math.min(100, Math.round(r)));
+/** Bewertung 1–100 → Würfelbonus 0–3 (eine Nachkommastelle): 1 → 0, 34 → 1, 67 → 2, 100 → 3 */
+export const skillOf = (r: number): number => Math.round(((clampR(r) - 1) / 33) * 10) / 10;
+/** Tempo 1–100 → Meter pro Phase: 5 m + Bewertung / 20, also 5,1 bis 10 m */
+export const speedOf = (r: number): number => Math.round((5 + clampR(r) / 20) * 10) / 10;
+
+/** Engine-Werte aus den Bewertungen */
+export function fromRatings(rt: Ratings): Pick<PlayerStats, 'spd' | 'str' | 'tck' | 'pas' | 'kck' | 'sst' | 'bsi' | 'fng' | 'tec' | 'rt'> {
+  return {
+    rt, spd: speedOf(rt.spd), str: skillOf(rt.str), tck: skillOf(rt.tck), pas: skillOf(rt.pas), kck: skillOf(rt.kck),
+    sst: skillOf(rt.sst), bsi: skillOf(rt.bsi), fng: skillOf(rt.fng), tec: skillOf(rt.tec),
+  };
+}
+
+/** Kleiner, fester Streuwert je Spieler und Wert (−7 bis +7), damit gleiche Grundwerte unterschiedlich ausfallen */
+export function jitter(name: string, key: string, span = 7): number {
+  let h = 2166136261;
+  for (const ch of name + ':' + key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return (h % (2 * span + 1)) - span;
+}
+
+/**
+ * Bewertungen 1–100 aus groben Grundwerten (Tempo in m, Fertigkeiten 0–3) mit fester Streuung je Spieler.
+ * Grundwert 0 → etwa 1–13, 1 → 30–42, 2 → 59–71, 3 → 88–100; Tempo 6 m → etwa 19, 10 m → etwa 95.
+ */
+export function ratingsFrom(name: string, v: { spd: number; str: number; tck: number; pas: number; kck: number; sst: number; bsi: number; fng: number; tec: number }): Ratings {
+  const rt = {} as Ratings;
+  for (const k of RATING_KEYS) rt[k] = clampR((k === 'spd' ? (v.spd - 5) * 19 : 7 + v[k] * 29) + jitter(name, k, 6));
+  return rt;
+}
+
+/** Bewertung 1–100 eines Werts (auch für alte Spielstände ohne rt) */
+export function ratingOf(p: PlayerStats, k: RatingKey): number {
+  const r = p.rt?.[k];
+  if (r !== undefined) return r;
+  return k === 'spd' ? clampR((p.spd - 5) * 20) : clampR(1 + (p[k] ?? 0) * 33);
+}
+
 /** Positionen nach Rückennummer 1–15 (englische Bezeichnungen wie im internationalen Rugby). */
 export const POSITIONS = [
   'Loosehead Prop', 'Hooker', 'Tighthead Prop', 'Lock', 'Lock', 'Blindside Flanker', 'Openside Flanker', 'Number 8',
@@ -67,7 +116,7 @@ export function physique(natural: number, name: string): { ht: number; wt: numbe
 /** Kicktechnik je Stammposition: Back Three und Fly-half kicken im Training viel, Stürmer kaum. */
 const KICK_TECH: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 2, 10: 3, 11: 2, 12: 2, 13: 2, 14: 2, 15: 3 };
 
-export const STAT_LABELS: Record<keyof PlayerStats, string> = {
+export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt'>, string> = {
   spd: 'Tempo',
   str: 'Kraft',
   tck: 'Tackletechnik',
@@ -94,7 +143,8 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
   return names.slice(0, 15).map((name, i) => {
     const n = i + 1;
     const [spd, str, tck, pas, kck, sst, bsi, fng] = BASE[n];
-    return { id: team + n, team, n, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ...physique(n, name) };
+    const ph = physique(n, name);
+    return { id: team + n, team, n, name, pos: POSITIONS[i], ht: ph.ht, wt: ph.wt, ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec })) };
   });
 }
 
@@ -116,9 +166,9 @@ export const SAMPLE_TEAMS: Record<TeamId, TeamInfo> = {
 };
 
 /** Passweite: 12 m + 5 × Passen + 2 × Kraft. */
-export const passRange = (p: PlayerStats): number => 12 + p.pas * 5 + p.str * 2;
-/** Kickweite: 20 m + 6 × Kicken + 2 × Kraft + 4 × Kicktechnik (Frei- und Straftritte +15 m). */
-export const kickRange = (p: PlayerStats): number => 20 + p.kck * 6 + p.str * 2 + (p.tec ?? 0) * 4;
+export const passRange = (p: PlayerStats): number => Math.round(12 + p.pas * 5 + p.str * 2);
+/** Kickweite: 20 m + 6 × Kicken + Kraft + 5 × Kicktechnik (Boni 0–3; Frei- und Straftritte +15 m). */
+export const kickRange = (p: PlayerStats): number => Math.round(20 + p.kck * 6 + p.str + (p.tec ?? 0) * 5);
 
 /** Lineout: Größenbonus des Springers (ab 194 cm +1, ab 200 cm +2). */
 export const jumpBonus = (p: { ht: number }): number => (p.ht >= 200 ? 2 : p.ht >= 194 ? 1 : 0);
