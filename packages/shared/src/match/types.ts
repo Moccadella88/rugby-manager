@@ -19,6 +19,8 @@ export interface MatchFlags {
   contact: { carrier: string; def: string } | null;
   /** Pods der neuen Phase nach einem Ruck (Spieler-IDs, Pod-Führer zuerst); null = keine Pods aufgestellt */
   pods?: string[][] | null;
+  /** Ball liegt am Boden, ein Heim-Spieler ist dran: aufnehmen oder per Grubber weiterkicken. kicker = wer den Ball zuletzt gekickt hat */
+  ground?: { id: string; kicker: string } | null;
   /** Nach gelungener Täuschung im Spielzug: Bonus des Ballträgers im folgenden Kontakt */
   edge?: number;
   /** Heim hat den Ball selbst in die eigene 22 gebracht (Law 18: Kick direkt ins Aus ohne Raumgewinn) */
@@ -147,7 +149,7 @@ export type Order =
   | { player: string; type: 'step'; x: number; y: number }
   | { player: string; type: 'pass'; to: string }
   /** free = Frei- oder Straftritt (ohne Druck, +15 m), pen = Straftritt zur Seitenlinie */
-  | { player: string; type: 'kick'; x: number; y: number; free?: boolean; pen?: boolean }
+  | { player: string; type: 'kick'; x: number; y: number; free?: boolean; pen?: boolean; grub?: boolean }
   | { player: string; type: 'contact'; how: ContactHow; to?: string };
 
 /* ---------- Spielzüge (Set-Plays) ---------- */
@@ -162,6 +164,8 @@ export type SetPlay =
   | { play: 'loop'; partner: string }
   /** Crosslauf mit Dummy-Option; to = Empfänger außen bei dummyPass */
   | { play: 'cross'; partner: string; option: CrossOption; to?: string }
+  /** Cross-Kick: hoher Kick in den freien Raum auf einen flach stehenden Jäger (meist den Flügel) */
+  | { play: 'crosskick'; partner: string }
   /** Spielzug über einen Pod nach dem Ruck; to = Empfänger bei pop/back */
   | { play: 'pod'; pod: number; option: PodOption; to?: string };
 

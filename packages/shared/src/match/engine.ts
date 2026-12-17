@@ -9,7 +9,7 @@ import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES,
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
-import { dropKickRange, jumpBonus, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
+import { dropKickRange, jumpBonus, kickRange, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
@@ -202,6 +202,11 @@ export class MatchEngine {
       case 'turn': {
         if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
         const ord = new Map(normalizeOrders(this.s, cmd.orders).map(o => [o.player, o] as const));
+        if (f.ground) {
+          const g = f.ground, gk = ord.get(g.id);
+          this.act(() => gk?.type === 'kick' ? this.groundGrub(g, gk) : this.pickupGround(g));
+          return;
+        }
         const ct = f.contact;
         this.act(() => this.resolve(ord, ct));
         return;
@@ -225,6 +230,7 @@ export class MatchEngine {
         this.act(() => {
           if (sp.play === 'loop') this.loopPlay(c, this.P(sp.partner));
           else if (sp.play === 'cross') this.crossPlay(c, this.P(sp.partner), sp.option, sp.to ? this.P(sp.to) : null);
+          else if (sp.play === 'crosskick') this.crossKickPlay(c, this.P(sp.partner));
           else this.podPlay(pods[sp.pod].map(id => this.P(id)), sp.option, sp.to ? this.P(sp.to) : null);
         });
         return;
@@ -244,7 +250,7 @@ export class MatchEngine {
     this.bound = new Set(f.bound ?? []);
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.mark = null; f.fk = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null;
+    f.mark = null; f.fk = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -1476,6 +1482,35 @@ export class MatchEngine {
   }
 
   /** Crosslauf: B kreuzt hinter A; A gibt ab, täuscht nur an und läuft selbst oder täuscht an und passt nach außen. */
+  /**
+   * Cross-Kick: Der Kicker schlägt den Ball hoch in den freien Raum vor den Jäger (meist den Flügel).
+   * Der Jäger kennt den Spielzug und steht flach (knapp hinter dem Kicker, also onside) statt tief, damit er den Ball erläuft.
+   */
+  crossKickPlay(c: PlayerState, w: PlayerState): void {
+    const flat = inField({ x: Math.min(c.x - 0.5, w.x + w.spd * 0.6), y: w.y });
+    this.anim(450, [[w, flat]]);
+    this.log(`Spielzug Cross-Kick: Nr. ${w.n} ${w.name} steht flach und startet, Nr. ${c.n} schlägt den Ball hoch in den Raum vor ihn.`);
+    const depth = clamp(w.spd * 1.5, 8, 18);
+    const aim = stepToward(c, { x: clamp(w.x + depth, 1, W - 1), y: clamp(w.y + (w.y < c.y ? 2 : -2), 2, H - 2) }, kickRange(c));
+    return this.doKick(c, { player: c.id, type: 'kick', x: aim.x, y: aim.y }, true);
+  }
+
+  /** Ball am Boden: Heim-Spieler nimmt ihn auf (W6 + Ballsicherheit gegen 4). */
+  pickupGround(g: { id: string; kicker: string }): void {
+    const p = this.P(g.id), k = this.P(g.kicker), at = { x: p.x, y: p.y };
+    const pr = this.d6(), ok = pr + p.bsi >= 4;
+    this.log(`Nr. ${p.n} ${p.name} nimmt den Ball vom Boden auf: W6 ${pr} + Ballsicherheit ${p.bsi} gegen 4.`, ok ? 'ok' : 'bad');
+    if (ok) this.hold(p.id);
+    return this.gathered(p, k, at, ok ? 'secured' : 'knock');
+  }
+
+  /** Ball am Boden: Heim-Spieler kickt ihn per Grubber weiter (flacher Kick, springt unberechenbar). */
+  groundGrub(g: { id: string; kicker: string }, o: Extract<Order, { type: 'kick' }>): void {
+    const p = this.P(g.id);
+    this.s.carrier = p.id;
+    return this.doKick(p, o);
+  }
+
   crossPlay(a: PlayerState, b: PlayerState, option: CrossOption, out: PlayerState | null): void {
     const sg = Math.sign(b.y - a.y) || 1;
     this.banner('CROSSLAUF');
@@ -1566,11 +1601,11 @@ export class MatchEngine {
     return 'knock';
   }
 
-  doKick(c: PlayerState, o: Extract<Order, { type: 'kick' }>): void {
-    const dd = dist(c, o), free = !!o.free, pen = !!o.pen;
+  doKick(c: PlayerState, o: Extract<Order, { type: 'kick' }>, cross = false): void {
+    const dd = dist(c, o), free = !!o.free, pen = !!o.pen, grub = !!o.grub;
     if (pen) this.log(`Nr. ${c.n} ${c.name} kickt den Penalty zur Seitenlinie.`, 'ok');
     const r = this.duel({
-      title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : 'Kick',
+      title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : grub ? 'Grubber vom Boden' : cross ? 'Cross-Kick' : 'Kick',
       a: { who: `Nr. ${c.n} ${c.name}`, stat: 'Kicken', bonus: c.kck },
       b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : 15)) },
       tie: 'a', win: 'Präziser Kick!', lose: 'Der Kick verzieht.',
@@ -1579,8 +1614,8 @@ export class MatchEngine {
     const wd = windDrift(this.s.wind, c, o);
     const L = { x: clamp(o.x + wd.x + Math.cos(a) * sc, 0.5, W - 0.5), y: o.y + wd.y + Math.sin(a) * sc };
     if (Math.hypot(wd.x, wd.y) >= 3) this.log(`Der Wind versetzt den Ball um ${Math.round(Math.hypot(wd.x, wd.y))} m.`);
-    this.log(`Nr. ${c.n} kickt ${Math.round(dd)} m${sc > 2 ? `, ${Math.round(sc)} m neben das Ziel` : ''}.`);
-    return this.flyAndLand(c, L, { free, pen });
+    this.log(`Nr. ${c.n} ${grub ? 'grubbert den Ball vom Boden' : cross ? 'schlägt den Cross-Kick' : 'kickt'} ${Math.round(dd)} m${sc > 2 ? `, ${Math.round(sc)} m neben das Ziel` : ''}.`);
+    return this.flyAndLand(c, grub ? { x: L.x, y: clamp(L.y, 0.5, H - 0.5) } : L, { free, pen, grub, cross });
   }
 
   /* ---------- Ballbesitz, Gast-Angriff, Kicks mit Aufsprung ---------- */
@@ -2047,10 +2082,11 @@ export class MatchEngine {
    * Flug und Landung eines Kicks. Wer den Landepunkt rechtzeitig erreicht (Tempo, Reaktionszeit, Flugzeit), fängt.
    * Erreicht ihn niemand, springt der Ball auf und rollt je nach Kickstärke und Aufsprung weiter (bounce).
    */
-  flyAndLand(k: PlayerState, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean; grub?: boolean }): void {
+  flyAndLand(k: PlayerState, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean; grub?: boolean; cross?: boolean }): void {
     const kt = k.team, dir = kt === 'h' ? 1 : -1, kx = k.x, from = { x: k.x, y: k.y };
     // Kick-offs und Drop-outs werden hoch getreten: längere Flugzeit, die Jäger können den Ball erreichen
-    const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : o.restart ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
+    const high = !!o.restart || !!o.cross;
+    const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : high ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
     const out = L.y < 0 || L.y > H;
     // Abseits beim Kick (Law 10): Mitspieler vor dem Kicker dürfen den Ball nicht spielen
     const offs = new Set(this.team(kt).filter(p => p !== k && !p.off && (p.x - kx) * dir > 0.5).map(p => p.id));
@@ -2076,9 +2112,9 @@ export class MatchEngine {
     }
     const rec = first[kt === 'h' ? 'g' : 'h']?.p, chase = first[kt]?.p;
     let lifted = false;
-    if (o.restart && rec) {
+    if (high && rec) {
       // 2er-Pod: Steht ein Mitspieler dicht beim Fänger, hebt er ihn (+1 im Luftkampf)
-      lifted = active.some(q => q !== rec && q.team === rec.team && q.n <= 8 && dist(q, rec) <= 2.5);
+      lifted = !!o.restart && active.some(q => q !== rec && q.team === rec.team && q.n <= 8 && dist(q, rec) <= 2.5);
       best = rec;
     }
     // Nicht alle laufen zum Ball: Nur die nächsten Spieler beider Teams gehen hin (Unterstützer beim Fänger, Jäger beim Kicker),
@@ -2089,7 +2125,7 @@ export class MatchEngine {
     const helpers = near(recTeam, 3, () => false), chasers = near(kt, 3, p => offs.has(p.id));
     const moves: [PlayerState, Vec][] = active.map(p => {
       // Fänger und (beim Luftkampf) der Jäger laufen unter den Ball
-      const contest = o.restart && !!rec && p === chase;
+      const contest = high && !!rec && p === chase;
       if (best === p) return [p, inField(L)] as [PlayerState, Vec];
       if (contest) return [p, inField({ x: L.x + dir * 0.7, y: L.y })] as [PlayerState, Vec];
       let toward: Vec;
@@ -2128,18 +2164,18 @@ export class MatchEngine {
         if (kt === 'g') this.advHome(L, why); else this.advGuest(L, why);
       }
     }
-    if (o.restart && rec && chase) {
-      // Luftkampf (Law 12): Fänger springt (ggf. gehoben) gegen den heranlaufenden Jäger
+    if (high && rec && chase) {
+      // Luftkampf (Law 12 beim Restart, beim Cross-Kick im offenen Spiel): Fänger springt (ggf. gehoben) gegen den heranlaufenden Jäger
       const r = this.duel({
         title: 'Luftkampf',
         a: { who: `${this.s.teamNames[rec.team]} Nr. ${rec.n} ${rec.name}${lifted ? ' (gehoben)' : ''}`, stat: lifted ? 'Fangen+Größe+Heben' : 'Fangen+Größe', bonus: rec.fng + jumpBonus(rec) + (lifted ? 1 : 0) },
         b: { who: `${this.s.teamNames[chase.team]} Nr. ${chase.n} ${chase.name} (Jäger)`, stat: 'Fangen+Größe', bonus: chase.fng + jumpBonus(chase) },
-        tie: 'a', win: 'Der Fänger holt sich den Ball!', lose: 'Der Jäger erobert den Kick-off!',
+        tie: 'a', win: 'Der Fänger holt sich den Ball!', lose: o.cross ? 'Der Jäger fängt den Cross-Kick!' : 'Der Jäger erobert den Kick-off!',
       });
-      this.log(`Luftkampf beim Neustart: Nr. ${rec.n} gegen Jäger Nr. ${chase.n}.`);
+      this.log(`Luftkampf ${o.cross ? 'beim Cross-Kick' : 'beim Neustart'}: Nr. ${rec.n} gegen Jäger Nr. ${chase.n}.`);
       const w = r.win ? rec : chase;
       this.hold(w.id);
-      return this.gathered(w, k, L, 'secured', true);
+      return this.gathered(w, k, L, 'secured', !!o.restart);
     }
     if (best) {
       const res = this.catchBall(best, L);
@@ -2287,6 +2323,14 @@ export class MatchEngine {
       return this.lineout(edge.pt.x, side, opp, `Seitenaus nach einem Kick (Law 18): ${kt === 'h' ? 'Rot' : 'Weiß'} hat den Ball zuletzt gespielt, deshalb wirft der Gegner ein. Die Lineout ist dort, wo der Ball ins Aus ging, weil er vorher im Feld aufgesprungen ist.`);
     }
     const h = hit!;
+    // Heim-Spieler erreicht den Ball am Boden: Er entscheidet, ob er ihn aufnimmt oder per Grubber weiterkickt
+    if (h.p.team === 'h' && h.pt.x > OWN_TRY && h.pt.x < TRY) {
+      this.s.carrier = h.p.id;
+      this.s.ball = { x: h.pt.x, y: h.pt.y, held: null };
+      this.s.flags.ground = { id: h.p.id, kicker: k.id };
+      this.log(`Nr. ${h.p.n} ${h.p.name} ist am Ball, der am Boden liegt: aufnehmen oder per Grubber weiterkicken? Deine Entscheidung!`, 'ok');
+      return;
+    }
     const pr = this.d6(), ok = pr + h.p.bsi >= 4;
     this.log(`Nr. ${h.p.n} ${h.p.team === 'h' ? '' : '(Gast) '}${h.p.name} nimmt den springenden Ball auf: W6 ${pr} + Ballsicherheit ${h.p.bsi} gegen 4.`, ok === (h.p.team === 'h') ? 'ok' : 'bad');
     if (ok) this.hold(h.p.id);

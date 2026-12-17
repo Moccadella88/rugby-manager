@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, bounceForward, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1177,4 +1177,35 @@ test('Aufsprung: Je besser der Kicker, desto eher springt der Ball nach vorn; Ru
     if (logs(r.events).some(t => /springt flach weiter nach vorn/.test(t))) add();
   }
   assert.ok(fwdGood > fwdBad, `${fwdGood} ${fwdBad}`);
+});
+
+test('Cross-Kick: Jäger steht flach, Ball hoch in den Raum vor ihn; Grubber vom Boden', () => {
+  let reached = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = tenAt(seed, 60, 30);
+    s.wind = { a: 0, s: 0 };
+    const w = findPlayer(s, 'h14'); w.x = 52; w.y = 62;
+    assert.ok(crossKickTargets(s).some(p => p.id === 'h14'));
+    assert.ok(setPlayActions(s, ['h10']).some(a => a.id === 'play_crosskick'));
+    const r = applyCommand(s, { type: 'play', setPlay: { play: 'crosskick', partner: 'h14' } });
+    const l = logs(r.events);
+    assert.ok(l.some(t => /Spielzug Cross-Kick/.test(t)), l.join(' / '));
+    if (r.state.carrier === 'h14' || l.some(t => /Nr\. 14 .*(fängt|sichert|ist am Ball)|Jäger Nr\. 14/.test(t))) reached++;
+  }
+  assert.ok(reached >= 4, `${reached}`);
+  // Zu nah am Kicker ist kein Cross-Kick
+  const s2 = tenAt(1, 60, 30); const w2 = findPlayer(s2, 'h14'); w2.x = 55; w2.y = 35;
+  assert.throws(() => applyCommand(s2, { type: 'play', setPlay: { play: 'crosskick', partner: 'h14' } }), RuleError);
+
+  // Ball am Boden: aufnehmen oder Grubber
+  const g = tenAt(1, 60, 30);
+  g.flags.ground = { id: 'h10', kicker: 'h10' }; g.ball = { x: 60, y: 30, held: null };
+  assert.deepEqual(availableActions(g, [], ['h10'])!.actions.map(a => a.id).slice(0, 2), ['pickup', 'grub']);
+  assert.throws(() => normalizeOrders(g, [{ player: 'h10', type: 'pass', to: 'h12' }]), RuleError);
+  const k = normalizeOrders(g, [{ player: 'h10', type: 'kick', x: 110, y: 30 }])[0];
+  assert.ok(k.type === 'kick' && k.grub && dist(findPlayer(g, 'h10'), k) <= grubRange(findPlayer(g, 'h10')) + 0.01);
+  const a = applyCommand(g, { type: 'turn', orders: [] });
+  assert.ok(logs(a.events).some(t => /nimmt den Ball vom Boden auf/.test(t)));
+  const b = applyCommand(g, { type: 'turn', orders: [k] });
+  assert.ok(logs(b.events).some(t => /grubbert den Ball vom Boden/.test(t)));
 });

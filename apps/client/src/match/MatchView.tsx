@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
+  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -10,7 +10,7 @@ import { PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 
-type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo';
+type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'grub';
 
 /** Entwurf eines Spielzugs, während der Manager Partner und Option wählt */
 interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' }
@@ -31,6 +31,8 @@ const HINT: Record<Mode, string> = {
   crossTo: 'Dummy mit Pass: Klicke den grün markierten Mitspieler außen an.',
   podOpt: 'Pod-Spielzug: Wähle die Option. Der Gegner sieht drei mögliche Ballträger.',
   podTo: 'Pod-Spielzug: Klicke den grün markierten Empfänger an.',
+  crossKick: 'Cross-Kick: Klicke den grün markierten Jäger an (meist der Flügel). Er stellt sich flach auf, der Kicker schlägt den Ball hoch in den Raum vor ihn.',
+  grub: 'Grubber: Klicke aufs Feld, wohin der Ball flach weitergekickt wird (gelber Kreis). Esc bricht ab.',
 };
 
 /** Modi, in denen ein grün markierter Mitspieler angeklickt wird */
@@ -44,10 +46,10 @@ const pruneChain = (s: MatchState, orders: Order[]): Order[] => {
   return orders.filter(o => o.player === s.carrier || chain.includes(o.player) || o.type === 'run' || o.type === 'contact');
 };
 
-const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo';
+const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick';
 
-const aiming = (m: Mode) => m === 'restart' || m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
-const kicking = (m: Mode) => m === 'kick' || m === 'mark' || m === 'touch';
+const aiming = (m: Mode) => m === 'grub' || m === 'restart' || m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
+const kicking = (m: Mode) => m === 'kick' || m === 'mark' || m === 'touch' || m === 'grub';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? ms * 0.4 : ms));
 
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
@@ -164,8 +166,11 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     }
     if (kicking(m)) {
       // Kicker: der Ballträger, oder der ausgewählte Passempfänger (fängt im Stand und kickt)
-      const c = ps.length === 1 && ps[0].id !== s.carrier && m === 'kick' ? ps[0] : findPlayer(s, s.carrier);
-      setOrder({ player: c.id, type: 'kick', x: w.x, y: w.y, free: m !== 'kick', pen: m === 'touch' });
+      if (m === 'grub' && s.flags.ground) setOrder({ player: s.flags.ground.id, type: 'kick', x: w.x, y: w.y, grub: true });
+      else {
+        const c = ps.length === 1 && ps[0].id !== s.carrier && m === 'kick' ? ps[0] : findPlayer(s, s.carrier);
+        setOrder({ player: c.id, type: 'kick', x: w.x, y: w.y, free: m !== 'kick', pen: m === 'touch' });
+      }
     } else if (ps.length === 1) {
       setOrder({ player: ps[0].id, type: m === 'step' ? 'step' : 'run', x: w.x, y: w.y });
     } else if (ps.length > 1) {
@@ -181,8 +186,9 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     if (!s || b) return;
     const p = findPlayer(s, id);
     if (aiming(m)) return target({ x: p.x, y: p.y });
-    if (m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo') {
+    if (m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick') {
       const ok = (list: PlayerState[]) => list.some(q => q.id === id);
+      if (m === 'crossKick') return ok(crossKickTargets(s)) ? sendPlay({ play: 'crosskick', partner: id }) : say('Wähle einen grün markierten Jäger: einen Back mindestens 15 m seitlich, neben oder hinter dem Ball.');
       if (m === 'loop') return ok(loopPartners(s)) ? sendPlay({ play: 'loop', partner: id }) : say('Wähle einen grün markierten Partner neben oder hinter dem Ballträger.');
       if (m === 'cross') {
         if (!ok(crossPartners(s))) return say('Wähle einen grün markierten Mitspieler bis 10 m neben oder hinter dem Ballträger.');
@@ -296,13 +302,15 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       }
       // Kreis nur beim Kick (Reichweite); beim Laufen zählt nur die Richtung
       if (mode === 'restart' && state.flags.restart) { const k = P(state.flags.restart.kicker); o.ranges.push({ at: k, r: dropKickRange(k) }); }
-      if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kickRange(p) + (mode === 'kick' ? 0 : 15) }); }
+      if (mode === 'grub' && state.flags.ground) { const p = P(state.flags.ground.id); o.ranges.push({ at: p, r: grubRange(p) }); }
+      else if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kickRange(p) + (mode === 'kick' ? 0 : 15) }); }
       if (mode === 'pass' || mode === 'offload') {
         const c = mode === 'pass' ? passerOf(state, orders, sel) : P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
         const used = c.id !== state.carrier ? passChain(orders, state.carrier) : [];
         o.targets = state.players.filter(p => ok(c, p) && !used.includes(p.id) && !state.flags.bound?.includes(p.id)).map(p => p.id);
       }
       if (mode === 'loop') o.targets = loopPartners(state).map(p => p.id);
+      if (mode === 'crossKick') o.targets = crossKickTargets(state).map(p => p.id);
       if (mode === 'cross') o.targets = crossPartners(state).map(p => p.id);
       if (mode === 'crossTo' && draft.partner) o.targets = dummyPassTargets(state, draft.partner).map(p => p.id);
       if (mode === 'podTo' && draft.pod !== undefined && draft.option) o.targets = podTargets(state, draft.pod, draft.option).map(p => p.id);
@@ -339,6 +347,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       case 'catch': return setOrders(orders.filter(o => !sel.includes(o.player)));
       case 'play_loop': return setMode('loop');
       case 'play_cross': return setMode('cross');
+      case 'play_crosskick': return setMode('crossKick');
+      case 'pickup': return send({ type: 'turn', orders: orders.filter(o => o.type === 'run' && o.player !== state.flags.ground?.id) });
       case 'pass':
         { const pc = passerOf(state, orders, sel);
           if (!state.players.some(p => canPass(pc, p))) return say(`Kein Mitspieler anspielbar: nur seitlich oder nach hinten, höchstens ${passRange(pc)} m.`); }
@@ -481,7 +491,10 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
             {banner && <div key={banner.key} className="banner" onAnimationEnd={() => setBanner(null)}>{banner.text}</div>}
             {duel && <DuelOverlay duel={duel} onDone={duelDone.current} />}
           </div>
-          <div className="acts" aria-live="polite">
+"          <div className="acts" aria-live="polite">
+            {!busy && state && (state.flags.adv || state.flags.gadv) && <span className="why">{colorText(state.flags.adv
+              ? `Vorteil für Rot läuft (sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.adv.why}. Du kannst jetzt etwas riskieren. Verliert Rot den Ball, gibt es den ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} für Rot.`
+              : `Vorteil für Weiß läuft (sonst ${state.flags.gadv!.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.gadv!.why}.`)}</span>}
             {busy ? <span className="mt">Aktion läuft …</span>
               : state?.flags.ruckDef ? defenseBar()
               : state?.flags.notice ? <><b>{state.flags.notice.kind === 'pen' ? 'Penalty für Weiß' : 'Free Kick für Weiß'}</b><span className="mt why">{colorText(`Grund: ${state.flags.notice.why}.`)}</span><button className="go-inline" onClick={() => send({ type: 'ack' })}>Verstanden, weiter ▸</button></>

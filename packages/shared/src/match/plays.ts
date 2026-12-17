@@ -2,7 +2,7 @@
  * Spielzüge (Set-Plays) und Pod-System: Regeln und Prüfungen, die Client und Server gleich anwenden.
  */
 import { dist } from '../geometry.ts';
-import { passRange, type PlayerState, type TeamId } from '../players.ts';
+import { kickRange, passRange, type PlayerState, type TeamId } from '../players.ts';
 import { RuleError, canPass, findPlayer, type MenuAction } from './rules.ts';
 import type { MatchState, SetPlay } from './types.ts';
 
@@ -74,6 +74,13 @@ export const crossPartners = (s: MatchState): PlayerState[] => {
   return s.players.filter(p => canPass(c, p) && dist(c, p) <= CROSS_MAX);
 };
 
+/** Cross-Kick: Jäger ist ein Back, mindestens so weit seitlich vom Kicker und onside (neben oder hinter dem Ball) */
+export const CROSSKICK_MIN_WIDE = 15;
+export const crossKickTargets = (s: MatchState): PlayerState[] => {
+  const c = findPlayer(s, s.carrier);
+  return s.players.filter(p => p.team === 'h' && !p.off && p !== c && p.n >= 9 && p.x <= c.x + 0.5 && Math.abs(p.y - c.y) >= CROSSKICK_MIN_WIDE && Math.abs(p.y - c.y) <= kickRange(c) - 5 && !s.flags.bound?.includes(p.id));
+};
+
 /** Mögliche Empfänger außen beim Dummy mit Pass (nicht der Crossläufer). */
 export const dummyPassTargets = (s: MatchState, partner: string): PlayerState[] => {
   const c = findPlayer(s, s.carrier);
@@ -112,6 +119,9 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
         return { play: 'cross', partner: sp.partner, option: 'dummyPass', to: sp.to };
       }
       return { play: 'cross', partner: sp.partner, option: sp.option };
+    case 'crosskick':
+      if (!has(crossKickTargets(s), sp.partner)) throw new RuleError(`Cross-Kick: Der Jäger muss ein Back sein, mindestens ${CROSSKICK_MIN_WIDE} m seitlich vom Kicker, neben oder hinter dem Ball und in Kickweite.`);
+      return { play: 'crosskick', partner: sp.partner };
     case 'pod': {
       const pods = activePods(s);
       if (!pods.length) throw new RuleError('Pod-Spielzüge gibt es direkt nach einem gewonnenen Ruck.');
@@ -134,6 +144,7 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   if (loopPartners(s).length) out.push({ id: 'play_loop', label: 'Spielzug: Loop' });
   if (crossPartners(s).length) out.push({ id: 'play_cross', label: 'Spielzug: Crosslauf' });
+  if (crossKickTargets(s).length) out.push({ id: 'play_crosskick', label: 'Spielzug: Cross-Kick' });
   return out;
 }
 

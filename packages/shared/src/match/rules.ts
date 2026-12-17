@@ -29,6 +29,9 @@ export const canOffload = (c: PlayerState, r: PlayerState): boolean =>
  * Passschwierigkeit nach Distanz, stufenlos: Je kürzer der Pass, desto sicherer kommt er an.
  * 3 m ≈ 1,0 · 10 m ≈ 2,2 · 20 m ≈ 3,8 · 30 m ≈ 5,5
  */
+/** Grubber vom Boden: kurzer Flachkick, höchstens so weit */
+export const grubRange = (p: PlayerState): number => Math.round(Math.min(kickRange(p), 18 + p.kck * 3));
+
 export const passDifficulty = (d: number): number => Math.round((0.5 + d / 6) * 10) / 10;
 
 /** Chance, dass ein Pass ankommt (W6 + Passen + Ballsicherheit gegen W6 + Schwierigkeit, Gleichstand für den Passgeber). */
@@ -91,7 +94,11 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
   let note: string | undefined;
   const f = s.flags;
 
-  if (single && hasBall) {
+  if (single && f.ground?.id === single.id) {
+    title = `Ball am Boden · Nr. ${single.n} ${single.name}`;
+    actions.push({ id: 'pickup', label: 'Ball aufnehmen' }, { id: 'grub', label: 'Grubber weiterkicken' });
+    note = `Grubber: flacher Kick vom Boden, höchstens ${grubRange(single)} m. Der Ball springt dabei unberechenbar.`;
+  } else if (single && hasBall) {
     const p = single;
     if (f.contact && f.contact.carrier === p.id) {
       const d = findPlayer(s, f.contact.def);
@@ -144,6 +151,13 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
   const hasBall = carrier.team === 'h' && s.ball.held === carrier.id;
   const f = s.flags;
   const inContact = !!f.contact && f.contact.carrier === carrier.id;
+  // Ball am Boden: Nur der Spieler am Ball darf ihn (per Grubber) kicken, alle anderen nur laufen
+  if (f.ground) {
+    for (const o of input) {
+      if (o.type === 'kick' && o.player === f.ground.id) continue;
+      if (o.type !== 'run') throw new RuleError('Der Ball liegt am Boden: aufnehmen oder per Grubber weiterkicken. Die anderen können nur laufen.');
+    }
+  }
 
   for (const o of input) {
     const p = findPlayer(s, o.player);
@@ -185,6 +199,11 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
       }
       case 'kick': {
         // Auch der Passempfänger darf kicken: Er fängt im Stand und kickt sofort (mehr Zeit als im Lauf)
+        if (f.ground?.id === p.id) {
+          const t = stepToward(p, { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -3, H + 3) }, grubRange(p));
+          out.push({ player: p.id, type: 'kick', x: t.x, y: t.y, grub: true });
+          break;
+        }
         const recvKick = !isCarrier && isReceiver(input, p.id);
         if (recvKick && (o.free || o.pen)) throw new RuleError('Nach einem Pass ist nur ein Kick aus dem Spiel möglich.');
         if (!isCarrier && !recvKick) throw new RuleError('Nur der Ballträger oder der Passempfänger kann kicken.');
