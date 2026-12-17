@@ -1,3 +1,4 @@
+import { colorText } from '../colors.ts';
 /**
  * Regelprüfungen, die Client (Menü, Hinweise) und Server (Validierung) gleich anwenden.
  */
@@ -6,7 +7,9 @@ import { clamp, dist, inField, stepToward, type Vec } from '../geometry.ts';
 import { kickRange, passRange, type PlayerState } from '../players.ts';
 import type { ContactHow, MatchState, Order } from './types.ts';
 
-export class RuleError extends Error {}
+export class RuleError extends Error {
+  constructor(msg: string) { super(colorText(msg)); }
+}
 
 export const findPlayer = (s: MatchState, id: string): PlayerState => {
   const p = s.players.find(q => q.id === id);
@@ -72,7 +75,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     } else if (f.pen === p.id) {
       title = `Penalty · Nr. ${p.n} ${p.name}`;
       actions.push({ id: 'touch', label: 'Kick to Touch' }, { id: 'goal', label: 'Kick aufs Tor (3 Punkte)' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pscrum', label: 'Scrum wählen' });
-      if (f.penWhy) note = `Grund: ${f.penWhy}.`;
+      if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else if (f.fk === p.id) {
       title = `Free Kick · Nr. ${p.n} ${p.name}`;
       actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });

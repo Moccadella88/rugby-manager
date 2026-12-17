@@ -33,5 +33,5 @@ export function windText(wind: Wind, flip = false): string {
   const i = Math.round(a / (Math.PI / 4)) % 8;
   const cx = Math.cos(wind.a);
   const kind = cx > 0.3 ? 'Rückenwind' : cx < -0.3 ? 'Gegenwind' : 'Seitenwind';
-  return `Wind ${wind.s} km/h, weht nach ${DIRS[i]} (${kind} für Heim).`;
+  return `Wind ${wind.s} km/h, weht nach ${DIRS[i]} (${kind} für Rot).`;
 }

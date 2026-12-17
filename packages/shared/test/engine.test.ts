@@ -427,10 +427,10 @@ test('Gast-Angriff variiert: Kicks, Phasen mit Läufen und Pässen', () => {
   const kinds = new Set<string>();
   for (let seed = 1; seed <= 40; seed++) {
     for (const t of logs(aiAttackRun(seed, 60 + (seed % 5) * 8, 2).events)) {
-      if (/^Gast Nr\. \d+ .*(kickt|schlägt|setzt)/.test(t)) kinds.add('kick');
+      if (/^Weiß Nr\. \d+ .*(kickt|schlägt|setzt)/.test(t)) kinds.add('kick');
       if (/Pick-and-Go/.test(t)) kinds.add('forwards');
       if (/erste Linie|über außen/.test(t)) kinds.add('backs');
-      if (/Heim erobert den Ball am Ruck/.test(t)) kinds.add('turnover');
+      if (/Rot erobert den Ball am Ruck/.test(t)) kinds.add('turnover');
     }
   }
   for (const k of ['kick', 'forwards', 'backs', 'turnover']) assert.ok(kinds.has(k), `fehlt: ${k}`);
@@ -458,7 +458,7 @@ test('Ruck des Gasts: Heim wählt die Zahl der Spieler, mehr Spieler = mehr Turn
     const n = opts.length - 1, helpers = commitHelpers(s, n).map(p => p.id);
     const res = applyCommand(s, { type: 'commit', n });
     const l = logs(res.events);
-    assert.ok(l.some(t => /Heim schickt \d Spieler in den Ruck/.test(t)), l.join(' / '));
+    assert.ok(l.some(t => /Rot schickt \d Spieler in den Ruck/.test(t)), l.join(' / '));
     const next = res.state.flags.ruckDef;
     if (next?.kind === 'ruck') {
       assert.ok(!helpers.includes(next.tackler!), 'Gebundener Spieler darf nicht tackeln');
@@ -475,7 +475,7 @@ test('Ruck des Gasts: Heim wählt die Zahl der Spieler, mehr Spieler = mehr Turn
       e.finish();
       if (e.s.flags.ruckDef?.kind !== 'ruck') continue;
       k++;
-      if (logs(applyCommand(e.s, { type: 'commit', n: Math.min(n, commitOptions(e.s).length - 1) }).events).some(x => /Heim erobert den Ball am Ruck/.test(x))) t++;
+      if (logs(applyCommand(e.s, { type: 'commit', n: Math.min(n, commitOptions(e.s).length - 1) }).events).some(x => /Rot erobert den Ball am Ruck/.test(x))) t++;
     }
     return t / k;
   };
@@ -608,7 +608,7 @@ test('Lineout: Heim wählt 4 oder 7 Spieler, Gruppen aus Fänger und zwei Lifter
     const r = applyCommand(a, { type: 'lineout', target: 'back' });
     const l = logs(r.events);
     if (r.state.flags.maulOpt) maul++;
-    if (l.some(t => /klaut den Einwurf|Gast klaut/.test(t))) steal++;
+    if (l.some(t => /klaut den Einwurf|Weiß klaut/.test(t))) steal++;
     if (l.some(t => /nicht gerade/.test(t))) crooked++;
   }
   assert.ok(maul > 20, `${maul}`);
@@ -781,7 +781,7 @@ test('Kontinuität: nach dem Ruck läuft niemand weiter als möglich, der Jäger
     e.finish();
     for (const p of e.s.players) {
       const b = findPlayer(s, p.id);
-      if (!p.off) assert.ok(dist(p, b) <= b.spd * 2 + 0.01, `Nr. ${p.n} ${p.team} läuft ${dist(p, b).toFixed(1)} m`);
+      if (!p.off) assert.ok(dist(p, b) <= b.spd * 1 + 0.01, `Nr. ${p.n} ${p.team} läuft ${dist(p, b).toFixed(1)} m`);
     }
     // Gedrängehalb: Nr. 9, wenn sie nah genug ist, sonst der nächste Spieler
     const half = findPlayer(e.s, e.s.carrier);
@@ -811,7 +811,7 @@ test('Konter nach gefangenem Kick: der Fänger läuft selbst, Gast-Pässe gehen 
     const logs = ev.filter(x => x.type === 'log').map(x => x.type === 'log' ? x.text : '');
     // Kein Pass, kein Ruck-Aufbau: entweder läuft Nr. 11 selbst oder sie kickt
     assert.ok(!logs.some(t => /Pass von Nr\. 11/.test(t)), logs.join(' | '));
-    if (logs.some(t => /Gast: Konter, Nr\. 11/.test(t))) konter++;
+    if (logs.some(t => /Weiß: Konter, Nr\. 11/.test(t))) konter++;
   }
   assert.ok(konter > 10);
 });

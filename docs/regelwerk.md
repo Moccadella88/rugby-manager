@@ -4,6 +4,10 @@ Stand: 17.12.2026 · Arbeitsfassung, maßgeblich ist der Originaltext von World 
 
 Grundlage des Spiels sind die Laws of the Game von World Rugby, Ausgabe 2026, mit allen 21 Laws. Jede Regel wird auf eine von drei Arten umgesetzt: als feste Regel, als Würfelprobe oder als bewusste Vereinfachung.
 
+
+**Teamnamen in Texten:** Im Spiel heißen die Teams nach ihren Trikotfarben: Rot (dein Team) und Weiß (Gegner). Intern und in dieser Beschreibung steht weiter Heim und Gast.
+
+**Echtzeit statt Beamen:** Nach einem Ruck oder Maul laufen alle nur so weit, wie sie in einer Phase schaffen. Wer zu weit weg steht, kann nicht angespielt werden und fehlt im Pod. In den Ruck darf nur eintreten, wer auf der eigenen Seite (onside) steht; wer im Abseits steht, hilft dort nicht mit.
 ## Grundprinzipien
 
 - **Feste Regel:** Das Spiel prüft sie automatisch und lässt nichts anderes zu, zum Beispiel keinen Vorpass, die Gasse 5 bis 15 m von der Seitenlinie oder den Gegner 10 m zurück beim Straftritt.

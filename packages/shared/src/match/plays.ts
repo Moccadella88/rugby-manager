@@ -169,14 +169,15 @@ export function commitHelpers(s: MatchState, n: number): PlayerState[] {
   if (!rd) return [];
   const at = { x: rd.x, y: rd.y };
   return s.players
-    .filter(p => p.team === 'h' && !p.off && p.id !== rd.tackler && dist(p, at) <= COMMIT_REACH && (rd.kind === 'ruck' || p.n <= 8))
+    // Nur wer auf der eigenen Seite steht (onside), darf von hinten in Ruck oder Maul eintreten (Law 15/16)
+    .filter(p => p.team === 'h' && !p.off && p.id !== rd.tackler && dist(p, at) <= COMMIT_REACH && p.x <= at.x + 1 && (rd.kind === 'ruck' || p.n <= 8))
     .sort((a, b) => dist(a, at) - dist(b, at))
     .slice(0, Math.max(0, n));
 }
 
 /** Gast-Unterstützer am Ruck (bis 5 m, höchstens 3) */
 export function guestRuckers(s: MatchState, carrier: PlayerState): PlayerState[] {
-  return s.players.filter(p => p.team === 'g' && !p.off && p !== carrier && dist(p, carrier) <= 5).sort((a, b) => dist(a, carrier) - dist(b, carrier)).slice(0, 3);
+  return s.players.filter(p => p.team === 'g' && !p.off && p !== carrier && dist(p, carrier) <= 5 && p.x >= carrier.x - 1).sort((a, b) => dist(a, carrier) - dist(b, carrier)).slice(0, 3);
 }
 
 /** Wahrscheinlichkeit, dass W6 + a echt größer ist als W6 + b */

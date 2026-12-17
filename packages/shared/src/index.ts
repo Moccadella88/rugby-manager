@@ -1,6 +1,7 @@
 export * from './constants.ts';
 export * from './geometry.ts';
 export * from './rng.ts';
+export * from './colors.ts';
 export * from './players.ts';
 export * from './squad.ts';
 export * from './wind.ts';

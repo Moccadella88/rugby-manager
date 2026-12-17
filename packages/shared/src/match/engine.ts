@@ -11,6 +11,7 @@ import {
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
 import { jumpBonus, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
+import { colorText } from '../colors.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
 import {
   aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, type Formation,
@@ -65,7 +66,7 @@ const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1
 const DRAWN_DELAY = 0.3;
 /** Abseits aus Erschöpfung: ab so vielen Phasen ohne Unterbrechung möglich, Chance je weitere Phase, Obergrenze */
 /** Beschreibungen der Fouls: was passiert ist und welche Regel es verbietet (World Rugby Laws) */
-const who = (t: string, p: PlayerState) => `${t === 'Gast' ? 'Gast ' : ''}Nr. ${p.n} ${p.name}`;
+const who = (t: string, p: PlayerState) => `${t} Nr. ${p.n} ${p.name}`;
 const FOUL = {
   high: (d: PlayerState, c: PlayerState) => `${who('Gast', d)} tackelt Nr. ${c.n} ${c.name} zu hoch, über der Sanktionslinie. Tacklings müssen darunter bleiben, Kontakt mit Kopf oder Hals ist verboten (Law 9)`,
   offsideIn: (t: string, d: PlayerState) => `${who(t, d)} stand nach dem Ruck noch vor der Abseitslinie und greift ins Spiel ein. Wer nicht im Ruck gebunden ist, muss erst hinter den letzten Fuß des Rucks zurück (Law 15)`,
@@ -77,6 +78,8 @@ const FOUL = {
 
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
 const ADV_GAIN = 30;
+/** Wie weit (in Phasen Laufzeit) sich Spieler während eines Rucks neu formieren können */
+const REFORM_REACH = 1;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
 
 /** Kommazahlen in Texten: eine Nachkommastelle, deutsches Komma (z. B. 2,4) */
@@ -233,8 +236,9 @@ export class MatchEngine {
   team(t: TeamId): PlayerState[] { return this.s.players.filter(p => p.team === t && !p.off); }
   rnd(): number { return this.rng.next(); }
   d6(): number { return this.rng.d6(); }
-  log(text: string, tone?: 'ok' | 'bad'): void { this.ev.push({ type: 'log', text: fmtNums(text), tone, phase: this.s.phase }); }
-  banner(text: string): void { this.ev.push({ type: 'banner', text }); }
+  // Texte nennen die Teams nach ihren Farben (Rot, Weiß) statt Heim und Gast
+  log(text: string, tone?: 'ok' | 'bad'): void { this.ev.push({ type: 'log', text: colorText(fmtNums(text)), tone, phase: this.s.phase }); }
+  banner(text: string): void { this.ev.push({ type: 'banner', text: colorText(text) }); }
   wait(ms: number): void { this.ev.push({ type: 'wait', ms }); }
   scoreEv(): void { this.ev.push({ type: 'score', h: this.s.score.h, g: this.s.score.g }); }
   setLanes(): void { for (const p of this.s.players) if (!p.off) p.lane = p.y; }
@@ -275,9 +279,9 @@ export class MatchEngine {
     const ba = r1(o.a.bonus), bb = r1(o.b.bonus ?? 0);
     const ta = r1(ra + ba), tb = fx || r1(rb + bb);
     const win = o.tie === 'a' ? ta >= tb : ta > tb;
-    const a: DuelSide = { who: fmtNums(o.a.who), stat: o.a.stat, bonus: ba, roll: ra, total: ta };
-    const b: DuelSide = fx ? { who: fmtNums(o.b.who), fixed: fx, total: fx } : { who: fmtNums(o.b.who), stat: o.b.stat, bonus: bb, roll: rb, total: tb };
-    this.ev.push({ type: 'duel', title: o.title, a, b, win, text: win ? o.win : o.lose });
+    const a: DuelSide = { who: colorText(fmtNums(o.a.who)), stat: o.a.stat, bonus: ba, roll: ra, total: ta };
+    const b: DuelSide = fx ? { who: colorText(fmtNums(o.b.who)), fixed: fx, total: fx } : { who: colorText(fmtNums(o.b.who)), stat: o.b.stat, bonus: bb, roll: rb, total: tb };
+    this.ev.push({ type: 'duel', title: o.title, a, b, win, text: colorText(win ? o.win : o.lose) });
     return { win, ra, rb, ta, tb };
   }
 
@@ -492,7 +496,8 @@ export class MatchEngine {
   /** Gedrängehalb am Ruck: die Nr. 9, wenn sie nah genug ist (bis 15 m), sonst der nächste freie Spieler. */
   halfback(team: TeamId, at: Vec, exclude: Set<string>): PlayerState {
     const n9 = this.P(team + '9');
-    if (!n9.off && !exclude.has(n9.id) && dist(n9, at) <= 15) return n9;
+    // Die 9 nur, wenn sie den Ball in einer Phase erreicht; sonst übernimmt der nächste Spieler
+    if (!n9.off && !exclude.has(n9.id) && dist(n9, at) <= n9.spd * REFORM_REACH + 1.5) return n9;
     const cand = this.team(team).filter(p => !p.off && !exclude.has(p.id));
     return cand.length ? nearest(cand, at) : n9;
   }
@@ -526,12 +531,13 @@ export class MatchEngine {
     this.tiredOffside('g', clamp(bx, 14, 100), clamp(by, 8, 62), f, new Set(gBound));
     // Pods: wer auf den Pod-Plätzen steht, bildet den Pod (Führer zuerst)
     // Kontinuität: jeder läuft nur so weit, wie er es schafft, solange der Ruck dauert (etwa 2 Phasen), niemand springt übers Feld
-    const mv = this.reachMoves(f, 2);
+    // Echtzeit: Jeder läuft nur so weit, wie er während des Rucks (etwa eine Phase) schafft, niemand wird versetzt
+    const mv = this.reachMoves(f, REFORM_REACH);
     const at = new Map(mv.map(([p, v]) => [p.id, v]));
     const bySlot = new Map([...owner].map(([pid, sid]) => [sid, pid]));
     // Pod: nur wer seinen Pod-Platz auch erreicht (bis 4 m), gehört dazu
     const pods = active ? all.map(g => g.filter(sid => bySlot.has(sid) && dist(at.get(bySlot.get(sid)!) ?? t[sid], t[sid]) <= 4).map(sid => bySlot.get(sid)!)).filter(g => g.length >= 2) : [];
-    this.anim(900, mv);
+    this.anim(1000, mv);
     this.hold(half.id);
     this.s.carrier = half.id;
     this.setLanes();
@@ -540,7 +546,7 @@ export class MatchEngine {
       this.s.flags.pods = pods;
       const tied = hBound.map(id => id.slice(1));
       if (pods.length) this.log(`Neue Pods aus den Spielern in der Nähe: ${pods.map(g => g.map(id => id.slice(1)).join('-')).join(' und ')}.${tied.length ? ` Am Ruck gebunden: Nr. ${tied.join(', ')}.` : ''}`);
-      else this.log('Zu viele Stürmer sind am Ruck gebunden: kein Pod möglich.');
+      else this.log(hBound.filter(id => Number(id.slice(1)) <= 8).length >= 4 ? 'Zu viele Stürmer sind am Ruck gebunden: kein Pod möglich.' : 'Die freien Stürmer stehen zu weit weg, um rechtzeitig einen Pod zu bilden.');
     }
   }
 
@@ -735,15 +741,17 @@ export class MatchEngine {
     if (fh && !fg) return this.penaltyAway(c.x, c.y, FOUL.ruckOffside('Heim', this.culprit('h', c, true)));
     // Pod-System: Pod-Partner sind eingespielt und zählen bis 9 m als Unterstützer
     const pod = podSystem(this.s).active ? this.podMates(c.id) : null;
-    const sup = this.team('h').filter(p => p !== c && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9))).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 3);
+    const sup = this.team('h').filter(p => p !== c && !p.off && p.x <= c.x + 1 && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9))).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 3);
     const podHelp = !!pod && sup.some(p => pod.includes(p.id) && dist(p, c) > 5);
     if (podHelp) this.log('Pod-Unterstützung: Die Pod-Partner sind sofort am Ruck.', 'ok');
     // Gast: der Tackler liegt am Ruck; die KI wägt ab, wie viele Spieler sie zusätzlich hineinschickt
     const near = this.team('g').filter(p => dist(p, c) <= 6).sort((a, b) => dist(a, c) - dist(b, c));
     const tk = near[0] && dist(near[0], c) <= 5 ? near[0] : null;
     const want = c.x >= OPP_22 ? 2 : c.x >= HALFWAY ? (this.rnd() < 0.5 ? 1 : 2) : this.rnd() < 0.4 ? 0 : 1;
-    const gk = tk ? Math.min(want + (sup.length <= 1 ? 1 : 0), 2, near.length - 1) : 0;
-    const gBound = tk ? near.slice(0, 1 + gk) : [];
+    // Zusätzliche Gast-Spieler dürfen nur von ihrer Seite (onside) in den Ruck
+    const joiners = near.slice(1).filter(p => !p.off && p.x >= c.x - 1);
+    const gk = tk ? Math.min(want + (sup.length <= 1 ? 1 : 0), 2, joiners.length) : 0;
+    const gBound = tk ? [tk, ...joiners.slice(0, gk)] : [];
     if (gk) this.log(`${this.s.teamNames.g} schickt ${gk} Spieler zusätzlich in den Ruck.`);
     const bound = [c, ...sup, ...gBound].map(p => p.id);
     const hs = sup.length + hb;
@@ -923,7 +931,8 @@ export class MatchEngine {
   maulOut(mo: MaulState): void {
     const j = this.P(mo.jumper), n9 = this.halfback('h', j, new Set([j.id, ...mo.pack]));
     const depth = mo.drives ? 2.8 : 1.5;
-    this.anim(400, [[n9, inField({ x: j.x - depth - 1, y: j.y + (j.y < 35 ? 1.5 : -1.5) })]], { to: { x: j.x - depth, y: j.y }, h: mo.drives ? 0 : 0.4 });
+    const spot = inField({ x: j.x - depth - 1, y: j.y + (j.y < 35 ? 1.5 : -1.5) });
+    this.anim(Math.max(400, (dist(n9, spot) / n9.spd) * 1000), [[n9, spot]], { to: { x: j.x - depth, y: j.y }, h: mo.drives ? 0 : 0.4 });
     this.hold(n9.id);
     this.s.carrier = n9.id;
     this.setLanes();
@@ -1408,7 +1417,7 @@ export class MatchEngine {
     this.log(loss ? `${why} Ballverlust: ${this.s.teamNames.g} ist in Ballbesitz.` : `${why} ${this.s.teamNames.g} ist in Ballbesitz.`, 'bad');
     if (loss) this.banner('TURNOVER');
     const p = inField({ x, y }), k = nearest(this.team('g'), p);
-    this.anim(450, [[k, p]], { to: { x: p.x + 0.9, y: p.y - 0.9 }, h: 0 });
+    this.anim(Math.max(450, (dist(k, p) / k.spd) * 1000), [[k, p]], { to: { x: p.x + 0.9, y: p.y - 0.9 }, h: 0 });
     this.hold(k.id);
     this.s.carrier = k.id;
     this.wait(300);
@@ -1447,7 +1456,7 @@ export class MatchEngine {
     }
     f[half.id] = t.g9;
     this.tiredOffside('h', clamp(bx, 20, 106), clamp(by, 8, 62), f, this.bound);
-    this.anim(800, this.reachMoves(f, 2));
+    this.anim(1000, this.reachMoves(f, REFORM_REACH));
     this.hold(half.id);
     this.s.carrier = half.id;
     this.setLanes();

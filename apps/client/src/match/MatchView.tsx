@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
-  loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
+  colorText, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -22,7 +22,7 @@ const HINT: Record<Mode, string> = {
   pass: 'Klicke einen grün markierten Mitspieler an. Esc bricht ab.',
   kick: 'Klicke aufs Feld: Kickziel im gelben Kreis. Achte auf den Wind! Esc bricht ab.',
   mark: 'Free Kick: Klicke aufs Feld, Kick ohne Gegnerdruck. Achte auf den Wind! Esc bricht ab.',
-  touch: 'Penalty: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Heim ein. Esc bricht ab.',
+  touch: 'Penalty: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Rot ein. Esc bricht ab.',
   offload: 'Klicke einen grün markierten Mitspieler (bis 6 m) für den Offload an. Esc bricht ab.',
   loop: 'Loop: Klicke den grün markierten Partner an. Der Ballträger passt, läuft um ihn herum und bekommt den Ball zurück.',
   cross: 'Crosslauf: Klicke den grün markierten Mitspieler an, der hinter dem Ballträger kreuzt.',
@@ -186,7 +186,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       setSel([p.id]);
       return setMode('idle');
     }
-    if (p.team === 'g') { setSel([]); return say('Die Gastmannschaft steuert der Computer.'); }
+    if (p.team === 'g') { setSel([]); return say('Die weiße Mannschaft steuert der Computer.'); }
     if (p.off) return;
     setSel(shift ? (sl.includes(id) ? sl.filter(i => i !== id) : [...sl, id]) : [id]);
   }, [say, sendPlay, setOrder, target]);
@@ -355,14 +355,14 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     if (!state || !rd) return null;
     const c = findPlayer(state, rd.carrier);
     return <>
-      <b>{rd.kind === 'ruck' ? `Ruck bei Gast Nr. ${c.n}: Wie viele Spieler gehen rein?` : `Maul um Gast Nr. ${c.n}: Wie viele Stürmer binden?`}</b>
+      <b>{rd.kind === 'ruck' ? `Ruck bei Weiß Nr. ${c.n}: Wie viele Spieler gehen rein?` : `Maul um Weiß Nr. ${c.n}: Wie viele Stürmer binden?`}</b>
       {commitOptions(state).map(o => (
         <button key={o.n} className="play" onMouseEnter={() => setCommitHover(o.n)} onMouseLeave={() => setCommitHover(null)} onFocus={() => setCommitHover(o.n)} onBlur={() => setCommitHover(null)}
           onClick={() => { setCommitHover(null); send({ type: 'commit', n: o.n }); }}>
           {o.label} · {Math.round(o.chance * 100)} %
         </button>
       ))}
-      <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Heim). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
+      <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Rot). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
     </>;
   };
 
@@ -420,7 +420,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? `Vorteil Heim (${state.flags.adv.why})` : '', state.flags.gadv ? `Vorteil Gast (${state.flags.gadv.why})` : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   return (
@@ -428,8 +428,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       <header className="top">
         <div className="ttl"><h1>Match-Ansicht</h1><p>Rugby-Manager · Freundschaftsspiel</p></div>
         <div className="score" aria-live="polite">
-          <span className="tm h">{state?.teamNames.h ?? 'Heim'}</span><b>{score.h}</b><span>:</span><b>{score.g}</b>
-          <span className="tm g">{state?.teamNames.g ?? 'Gast'}</span>
+          <span className="tm h">{state?.teamNames.h ?? 'Rot'}</span><b>{score.h}</b><span>:</span><b>{score.g}</b>
+          <span className="tm g">{state?.teamNames.g ?? 'Weiß'}</span>
         </div>
         {clockView}
         <span className="phase">{phaseLabel}</span>
@@ -474,8 +474,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
             </div>
           </div>
           <p className="dir">{flipped
-            ? <><span>← Angriffsrichtung Heim</span><span className="wdesc">{state ? windText(state.wind, flipped) : ''}</span><span>Malfeld Heim →</span></>
-            : <><span>← Malfeld Heim</span><span className="wdesc">{state ? windText(state.wind, flipped) : ''}</span><span>Angriffsrichtung Heim →</span></>}</p>
+            ? <><span>← Angriffsrichtung Rot</span><span className="wdesc">{state ? windText(state.wind, flipped) : ''}</span><span>Malfeld Rot →</span></>
+            : <><span>← Malfeld Rot</span><span className="wdesc">{state ? windText(state.wind, flipped) : ''}</span><span>Angriffsrichtung Rot →</span></>}</p>
         </section>
         <aside>
           <PlayerCard p={shown} carrier={state?.carrier ?? null} teamNames={state?.teamNames} receiver={!!shown && isReceiver(orders, shown.id)} />
