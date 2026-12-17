@@ -26,8 +26,10 @@ export function goalWind(wind: Wind, from: Vec): { wd: Vec; pen: number } {
 
 const DIRS = ['rechts', 'rechts unten', 'unten', 'links unten', 'links', 'links oben', 'oben', 'rechts oben'];
 
-export function windText(wind: Wind): string {
-  const a = ((wind.a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+/** flip: zweite Halbzeit, die Darstellung ist gespiegelt (Richtung so, wie man sie auf dem Bildschirm sieht) */
+export function windText(wind: Wind, flip = false): string {
+  const w = flip ? Math.PI - wind.a : wind.a;
+  const a = ((w % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   const i = Math.round(a / (Math.PI / 4)) % 8;
   const cx = Math.cos(wind.a);
   const kind = cx > 0.3 ? 'Rückenwind' : cx < -0.3 ? 'Gegenwind' : 'Seitenwind';

@@ -105,8 +105,17 @@ export class PitchRenderer {
 
   /* ---------- Koordinaten ---------- */
 
-  toS(x: number, y: number): [number, number] { return [this.OX + x * this.S, this.OY + y * this.S]; }
-  toW(sx: number, sy: number): Vec { return { x: (sx - this.OX) / this.S, y: (sy - this.OY) / this.S }; }
+  /** Zweite Halbzeit: Seitenwechsel, das Feld wird gespiegelt dargestellt (Heim spielt nach links) */
+  private flip = false;
+
+  setFlip(f: boolean): void {
+    if (this.flip === f) return;
+    this.flip = f;
+    this.layout();
+  }
+
+  toS(x: number, y: number): [number, number] { return [this.OX + (this.flip ? W - x : x) * this.S, this.OY + y * this.S]; }
+  toW(sx: number, sy: number): Vec { const x = (sx - this.OX) / this.S; return { x: this.flip ? W - x : x, y: (sy - this.OY) / this.S }; }
 
   /** Spieler-IDs innerhalb eines Bildschirm-Rechtecks (Auswahlrahmen). */
   idsInRect(r: { ax: number; ay: number; bx: number; by: number }, team: 'h' | 'g'): string[] {
@@ -133,6 +142,7 @@ export class PitchRenderer {
   /** Legt fehlende Spieler an (erstes Update), ohne vorhandene Positionen zu verändern. */
   ensure(s: MatchState): void {
     let added = false;
+    if (!this.pos.size && s.clock?.half === 2) this.flip = true;
     for (const p of s.players) if (!this.pos.has(p.id)) { this.pos.set(p.id, { x: p.x, y: p.y, team: p.team, n: p.n, visible: !p.off }); added = true; }
     if (added) this.layout();
   }
@@ -333,12 +343,6 @@ export class PitchRenderer {
     if (o.contactDef) {
       const p = this.posOf(o.contactDef);
       if (p) { const [x, y] = this.toS(p.x, p.y); g.lineStyle(3, 0xff4d4d, 0.95); g.drawCircle(x, y, R + 5); }
-    }
-    const d = this.drag;
-    if (d) {
-      g.lineStyle(1.5, 0xffd23f, 0.9); g.beginFill(0xffd23f, 0.1);
-      g.drawRect(Math.min(d.x1, d.x2), Math.min(d.y1, d.y2), Math.abs(d.x2 - d.x1), Math.abs(d.y2 - d.y1));
-      g.endFill();
     }
   }
 

@@ -22,8 +22,9 @@ export class SocketMatchClient implements MatchClient {
 
   /** lineup: Aufstellung des Heimteams aus dem Spielmenü */
   private lineup: Lineup | undefined;
+  private minutes: number | undefined;
 
-  constructor(lineup?: Lineup) { this.lineup = lineup; }
+  constructor(lineup?: Lineup, minutes?: number) { this.lineup = lineup; this.minutes = minutes; }
 
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] });
@@ -32,7 +33,7 @@ export class SocketMatchClient implements MatchClient {
     socket.on('match:error', e => onError(e.message));
     socket.on('connect_error', () => onError('Keine Verbindung zum Server. Läuft „pnpm dev“? Alternativ ?lokal an die Adresse hängen.'));
     await new Promise<void>((resolve, reject) => {
-      socket.emit('match:create', { lineup: this.lineup }, res => {
+      socket.emit('match:create', { lineup: this.lineup, minutes: this.minutes }, res => {
         if (res.ok) { this.matchId = res.matchId; resolve(); }
         else { onError(res.message); reject(new Error(res.message)); }
       });
@@ -55,21 +56,27 @@ export class LocalMatchClient implements MatchClient {
   private onError: (msg: string) => void = () => {};
 
   private lineup: Lineup | undefined;
+  private minutes: number | undefined;
+  /** Zeitpunkt des letzten Befehls (Spieluhr in Echtzeit) */
+  private lastAt = 0;
 
-  constructor(lineup?: Lineup) { this.lineup = lineup; }
+  constructor(lineup?: Lineup, minutes?: number) { this.lineup = lineup; this.minutes = minutes; }
 
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     this.onUpdate = onUpdate;
     this.onError = onError;
     const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
-    this.state = createMatch({ id: 'lokal', seed, teams: { h: lineupToTeam(SAMPLE_SQUADS.h, this.lineup), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+    this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, teams: { h: lineupToTeam(SAMPLE_SQUADS.h, this.lineup), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+    this.lastAt = performance.now();
     this.send({ type: 'kickoff' });
   }
 
   send(cmd: Command): void {
     if (!this.state) return;
     try {
-      const res = applyCommand(this.state, cmd);
+      const now = performance.now();
+      const res = applyCommand(this.state, cmd, now - this.lastAt);
+      this.lastAt = now;
       this.state = res.state;
       // asynchron wie beim Server
       queueMicrotask(() => this.onUpdate(res));

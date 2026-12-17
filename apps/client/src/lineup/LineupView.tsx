@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
-  BENCH, STARTERS, STAT_LABELS, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, MATCH_MINUTES, STARTERS, STAT_LABELS, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Lineup, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
-const ORDER = ['spd', 'str', 'sst', 'tck', 'pas', 'kck', 'bsi', 'fng'] as const;
+const ORDER = ['spd', 'str', 'sst', 'tck', 'pas', 'kck', 'tec', 'bsi', 'fng'] as const;
 
 const GROUPS = [
   { title: 'Forwards', from: 0, to: 8 },
@@ -28,16 +28,28 @@ interface Props {
   onChange: (l: Lineup) => void;
   onReset: () => void;
   onStart: () => void;
+  /** Spieldauer in Minuten */
+  minutes: number;
+  onMinutes: (m: number) => void;
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart }: Props) {
+export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart, minutes, onMinutes }: Props) {
   const [sel, setSel] = useState<string[]>([]);
+  /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
+  const [swapFrom, setSwapFrom] = useState<string | null>(null);
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const slotOf = (id: string) => lineup.indexOf(id);
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    if (swapFrom) {
+      if (id !== swapFrom) onChange(swapInLineup(lineup, swapFrom, id));
+      setSwapFrom(null);
+      setSel([]);
+      return;
+    }
     setSel(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id].slice(-2)));
+  };
 
   const swap = () => {
     if (sel.length !== 2) return;
@@ -57,14 +69,21 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
       <header className="top">
         <div className="ttl"><h1>Aufstellung</h1><p>Freundschaftsspiel · {squad.name} gegen {opponent.name}</p></div>
         <div className="btns lu-top">
-          <button className="ghost" onClick={() => { onReset(); setSel([]); }}>Standard-Aufstellung</button>
+          <label className="lu-min">Spieldauer
+            <select value={minutes} onChange={e => onMinutes(Number(e.target.value))}>
+              {MATCH_MINUTES.map(m => <option key={m} value={m}>{m} Minuten</option>)}
+            </select>
+          </label>
+          <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }}>Standard-Aufstellung</button>
           <button className="go" onClick={onStart}>Zum Kick-off ▸</button>
         </div>
       </header>
       <main className="game lu">
         <section>
           <p className="muted lu-hint">
-            Wähle zwei Spieler aus, um sie zu vergleichen und zu tauschen. Getauscht werden kann jede Position, auch mit der Bench.
+            {swapFrom
+              ? <><b>Tauschen:</b> Klicke den Spieler an, der mit {byId.get(swapFrom)!.name} die Position tauschen soll.</>
+              : 'Klicke einen Spieler an und wähle „Tauschen“, oder wähle zwei Spieler zum Vergleichen. Getauscht werden kann jede Position, auch mit der Bench.'}
           </p>
           <div className="lu-sum">
             <span>Form der Startformation: <b>{avgForm.toFixed(1)}</b></span>
@@ -79,8 +98,8 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                 {lineup.slice(g.from, g.to).map((id, k) => {
                   const i = g.from + k, p = byId.get(id)!, off = outOfPosition(p, i), on = sel.includes(id);
                   return (
-                    <li key={id}>
-                      <button className={`lu-row${on ? ' sel' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
+                    <li key={id} className="lu-li">
+                      <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
                         <span className={`num h${i >= STARTERS ? ' bench' : ''}`}>{i + 1}</span>
                         <span className="lu-name">
                           <strong>{p.name}</strong>
@@ -93,6 +112,8 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                         <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · {p.spd} m · K{p.str} · T{p.tck} · P{p.pas}</span>
                         <FormChip form={p.form} />
                       </button>
+                      {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Tauschen</button>}
+                      {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
                     </li>
                   );
                 })}
@@ -127,7 +148,7 @@ function Single({ p, slot }: { p: SquadPlayer; slot: number }) {
         <div><strong>{p.name}</strong><small>{slotLabel(slot)} · Stammposition {naturalPos(p)}</small></div>
       </div>
       <p className="lu-form">Aktuelle Form: <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg</p>
-      {ORDER.map(k => (k === 'spd' ? bar(STAT_LABELS.spd, p.spd, 10, `${p.spd} m`) : bar(STAT_LABELS[k], p[k], 3)))}
+      {ORDER.map(k => (k === 'spd' ? bar(STAT_LABELS.spd, p.spd, 10, `${p.spd} m`) : bar(STAT_LABELS[k], p[k] ?? 0, 3)))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
       {bar('Kickweite', kickRange(p), 50, `${kickRange(p)} m`)}
       <p className="muted">Wähle einen zweiten Spieler für den Vergleich.</p>
@@ -140,7 +161,7 @@ function Compare({ a, b, slotA, slotB, onSwap, onClear }: { a: SquadPlayer; b: S
     { label: 'Form', va: a.form, vb: b.form, max: 10 },
     { label: 'Größe', va: a.ht, vb: b.ht, min: 165, max: 205, unit: ' cm' },
     { label: 'Gewicht', va: a.wt, vb: b.wt, min: 70, max: 130, unit: ' kg' },
-    ...ORDER.map(k => ({ label: STAT_LABELS[k], va: a[k], vb: b[k], max: k === 'spd' ? 10 : 3, unit: k === 'spd' ? ' m' : '' })),
+    ...ORDER.map(k => ({ label: STAT_LABELS[k], va: a[k] ?? 0, vb: b[k] ?? 0, max: k === 'spd' ? 10 : 3, unit: k === 'spd' ? ' m' : '' })),
     { label: 'Passweite', va: passRange(a), vb: passRange(b), max: 40, unit: ' m' },
     { label: 'Kickweite', va: kickRange(a), vb: kickRange(b), max: 50, unit: ' m' },
   ];

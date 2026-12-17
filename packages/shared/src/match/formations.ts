@@ -18,6 +18,13 @@ const finish = (f: Formation): Formation => {
 const RUCK_ATK: [number, number][] = [[0.6, 0], [0.9, -1.1], [0.9, 1.1], [0.1, -1.9], [0.1, 1.9]];
 const RUCK_DEF: [number, number][] = [[1.9, -0.9], [1.9, 0.9], [2.9, 0], [2.8, -2], [2.8, 2]];
 
+/** Plätze der gebundenen Spieler am Ruck (gleiche Begrenzung wie ruckFormation). */
+export function boundSpots(bx: number, by: number, bound: readonly string[]): Formation {
+  const f: Formation = {};
+  placeBound(f, clamp(bx, 14, 100), clamp(by, 8, 62), bound);
+  return finish(f);
+}
+
 /** Gebundene Spieler (Ballträger, Tackler, Ruck-Spieler) bleiben am Ruck. */
 function placeBound(f: Formation, bx: number, by: number, bound: readonly string[]): void {
   let a = 0, d = 0;
@@ -95,49 +102,55 @@ export const KICKOFF_PODS: readonly (readonly [number, number])[] = [[4, 1], [5,
 /**
  * Anstoß (Law 12) des Gasts von der Mittellinie nach links; mirrorFormation liefert den Anstoß von Heim.
  * style: splitTop/splitBottom = Stürmer (mit einem Flügel) auf einer Seite des Kickers, Hintermannschaft auf der anderen;
- * even = alle Jäger gleichmäßig über die Breite verteilt.
- * Die Fänger decken das ganze Feld ab und stellen sich ihrem direkten Gegenüber gegenüber;
- * ihre Stürmer bilden 2er-Pods (Springer und Heber).
+ * even = alle Jäger gleichmäßig über die ganze Breite.
+ * Die Fänger decken das ganze Feld in Breite und Tiefe ab und stehen ungefähr ihrem direkten Gegenüber gegenüber.
+ * Ihre Stürmer bilden 2er-Pods (Springer und Heber): zwei Pods vorne für kurze Kicks, einer dahinter,
+ * einer tief bis an die eigene 22 für einen langen Kick-off.
  */
 export function kickoffFormation(style: KickoffStyle = 'even'): Formation {
   const f: Formation = {};
   if (style === 'even') {
-    const chasers = [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14];
-    chasers.forEach((n, i) => { f['g' + n] = { x: 61.5, y: 5 + i * (60 / (chasers.length - 1)) }; });
-    f.g9 = { x: 66, y: 30 };
+    const chasers = [11, 6, 4, 1, 2, 12, 3, 5, 13, 8, 7, 14];
+    chasers.forEach((n, i) => { f['g' + n] = { x: 61.5, y: 2 + i * (66 / (chasers.length - 1)) }; });
+    f.g9 = { x: 65, y: 30 };
   } else {
     const Y = (y: number) => (style === 'splitTop' ? y : H - y);
-    f.g11 = { x: 61.5, y: Y(3) };
-    [6, 4, 1, 2, 3, 5, 8, 7].forEach((n, i) => { f['g' + n] = { x: 61.5, y: Y(7 + i * 3.6) }; });
-    f.g12 = { x: 61.5, y: Y(45) };
-    f.g13 = { x: 61.5, y: Y(55) };
-    f.g14 = { x: 61.5, y: Y(65) };
-    f.g9 = { x: 66, y: Y(42) };
+    f.g11 = { x: 61.5, y: Y(2) };
+    [6, 4, 1, 2, 3, 5, 8, 7].forEach((n, i) => { f['g' + n] = { x: 61.5, y: Y(6 + i * 3.9) }; });
+    f.g12 = { x: 61.5, y: Y(46) };
+    f.g13 = { x: 61.5, y: Y(57) };
+    f.g14 = { x: 61.5, y: Y(68) };
+    f.g9 = { x: 65, y: Y(40) };
   }
   f.g10 = { x: 60.6, y: 35 };
-  f.g15 = { x: 85, y: 35 };
-  // Fänger (Heim): gegenüber ihrem direkten Gegenüber, aber über die ganze Breite verteilt
+  f.g15 = { x: 80, y: 35 };
+  // Fänger (Heim): ihrem direkten Gegenüber zugewandt, aber über die ganze Breite und Tiefe verteilt
   const opp = (n: number) => f['g' + n].y;
-  const cover = (n: number, base: number) => clamp(opp(n) * 0.6 + base * 0.4, 4, 66);
+  const cover = (n: number, base: number) => clamp(opp(n) * 0.5 + base * 0.5, 3, 67);
+  const podX = [47.5, 47.5, 41, 34];
+  const podY = [12, 56, 34, 22];
   KICKOFF_PODS.forEach(([j, l], i) => {
-    const y = clamp(((opp(j) + opp(l)) / 2) * 0.7 + [12, 27, 43, 58][i] * 0.3, 5, 65);
-    f['h' + j] = { x: 46, y };
-    f['h' + l] = { x: 44.8, y: clamp(y + 1.2, 3, 67) };
+    const y = clamp(((opp(j) + opp(l)) / 2) * 0.5 + podY[i] * 0.5, 5, 65);
+    f['h' + j] = { x: podX[i], y };
+    f['h' + l] = { x: podX[i] - 1.2, y: clamp(y + 1.2, 3, 67) };
   });
-  const fy = KICKOFF_PODS.reduce((a, [j]) => a + f['h' + j].y, 0) / KICKOFF_PODS.length;
-  f.h9 = { x: 40, y: fy };
-  f.h10 = { x: 33, y: cover(10, 35) };
-  f.h12 = { x: 36, y: cover(12, 28) };
-  f.h13 = { x: 36, y: cover(13, 46) };
-  f.h11 = { x: 25, y: cover(11, 10) };
-  f.h14 = { x: 25, y: cover(14, 60) };
-  f.h15 = { x: 18, y: 35 };
+  f.h9 = { x: 42, y: cover(9, 46) };
+  f.h10 = { x: 36, y: cover(10, 48) };
+  f.h12 = { x: 39, y: cover(12, 62) };
+  f.h13 = { x: 30, y: cover(13, 42) };
+  f.h11 = { x: 22, y: cover(11, 6) };
+  f.h14 = { x: 22, y: cover(14, 64) };
+  f.h15 = { x: 15, y: 35 };
   return finish(f);
 }
 
-/** Zielraum des Kick-offs: bei aufgeteilter Aufstellung zur Seite der eigenen Stürmer (y-Mitte), sonst null (frei). */
-export function kickoffAim(style: KickoffStyle): number | null {
-  return style === 'splitTop' ? 17 : style === 'splitBottom' ? H - 17 : null;
+/**
+ * Zielraum des Kick-offs, gemessen von der Mittellinie: aufgeteilt kurz und hoch zur Seite der eigenen Stürmer
+ * (12 bis 20 m, damit die Jäger den Ball erreichen), gleichmäßig lang und tief (25 bis 40 m).
+ */
+export function kickoffAim(style: KickoffStyle, r1: number, r2: number): { depth: number; y: number } {
+  if (style === 'even') return { depth: 25 + r1 * 15, y: 35 + (r2 - 0.5) * 40 };
+  return { depth: 12 + r1 * 8, y: (style === 'splitTop' ? 16 : H - 16) + (r2 - 0.5) * 10 };
 }
 
 /**
@@ -160,26 +173,6 @@ export function freeKickFormation(kicker: PlayerState, home: PlayerState[]): For
   f.g11 = { x: deep - 6, y: 12 };
   f.g14 = { x: deep - 6, y: 58 };
   f.g10 = { x: Math.min(mx + 26, 112), y: 35 };
-  return finish(f);
-}
-
-/** Gasse (Law 18): Stürmer 5–15 m von der Seitenlinie, Hintermannschaften 10 m zurück. */
-export function lineoutFormation(x: number, edgeY: number, thrower: TeamId): Formation {
-  const e = edgeY <= 0 ? 0 : H, s = edgeY <= 0 ? 1 : -1, Y = (d: number) => e + s * d, f: Formation = {};
-  [1, 4, 3, 5, 6, 7, 8].forEach((n, i) => {
-    f['h' + n] = { x: x - 1, y: Y(5 + i * 1.5) };
-    f['g' + n] = { x: x + 1, y: Y(5 + i * 1.5) };
-  });
-  f.h2 = thrower === 'h' ? { x: x - 0.3, y: Y(0.6) } : { x: x - 2, y: Y(2) };
-  f.g2 = thrower === 'g' ? { x: x + 0.3, y: Y(0.6) } : { x: x + 2, y: Y(2) };
-  f.h9 = { x: x - 3, y: Y(12) };
-  f.g9 = { x: x + 3, y: Y(12) };
-  const hb: Record<number, [number, number]> = { 10: [-10, 18], 12: [-11, 25], 13: [-12, 32], 11: [-13, 40], 14: [-12, 55] };
-  const gb: Record<number, [number, number]> = { 10: [10, 18], 12: [10, 25], 13: [10, 32], 11: [10, 40], 14: [12, 55] };
-  for (const n in hb) f['h' + n] = { x: x + hb[n][0], y: Y(hb[n][1]) };
-  for (const n in gb) f['g' + n] = { x: x + gb[n][0], y: Y(gb[n][1]) };
-  f.h15 = { x: x - 22, y: 35 };
-  f.g15 = { x: Math.min(x + 25, 114), y: 35 };
   return finish(f);
 }
 

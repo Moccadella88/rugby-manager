@@ -8,18 +8,18 @@ import {
  * damit Matches einen Neustart überstehen und sich aus Seed + Befehlen nachspielen lassen.
  */
 export class MatchStore {
-  private matches = new Map<string, { state: MatchState; commands: Command[] }>();
+  private matches = new Map<string, { state: MatchState; commands: { cmd: Command; dt: number }[]; lastAt: number }>();
 
   /** Legt ein Match an. lineup = Aufstellung des Heimteams; wirft RuleError, wenn sie ungültig ist. */
-  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown): CommandResult {
+  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown, minutes?: unknown): CommandResult {
     const id = randomUUID();
     const teams = {
       h: lineupToTeam(SAMPLE_SQUADS.h, lineup === undefined ? defaultLineup(SAMPLE_SQUADS.h) : (lineup as string[])),
       g: lineupToTeam(SAMPLE_SQUADS.g),
     };
-    const initial = createMatch({ id, seed, teams });
+    const initial = createMatch({ id, seed, teams, minutes: minutes === undefined ? undefined : Number(minutes) });
     const res = applyCommand(initial, { type: 'kickoff' });
-    this.matches.set(id, { state: res.state, commands: [{ type: 'kickoff' }] });
+    this.matches.set(id, { state: res.state, commands: [{ cmd: { type: 'kickoff' }, dt: 0 }], lastAt: Date.now() });
     return res;
   }
 
@@ -31,9 +31,12 @@ export class MatchStore {
   command(id: string, cmd: Command): CommandResult {
     const m = this.matches.get(id);
     if (!m) throw new RuleError('Match nicht gefunden.');
-    const res = applyCommand(m.state, cmd);
+    // Spieluhr in Echtzeit: die Zeit seit dem letzten Befehl läuft mit (für das Nachspielen protokolliert)
+    const now = Date.now(), dt = now - m.lastAt;
+    const res = applyCommand(m.state, cmd, dt);
     m.state = res.state;
-    m.commands.push(cmd);
+    m.lastAt = now;
+    m.commands.push({ cmd, dt });
     return res;
   }
 }

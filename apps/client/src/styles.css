@@ -133,3 +133,14 @@ aside{display:grid;gap:14px;align-content:start}
 .seg button{flex:1;padding:6px 8px;font-size:13px;border:1px solid #3a4048;background:#1c2026;color:inherit;border-radius:6px;cursor:pointer}
 .seg button.on{border-color:#ffd23f;background:#2e2a14;color:#ffd23f}
 .seg button:disabled{opacity:.6;cursor:default}
+.acts .go-inline{margin-left:auto}
+.lu-li{display:flex;gap:6px;align-items:stretch}
+.lu-li .lu-row{flex:1}
+.lu-swap{padding:0 14px;font-weight:700;border-color:var(--acc);color:var(--acc);background:#2a2a14}
+.lu-row.swap-target{border-style:dashed}
+.lu-row.swap-target:hover{border-color:var(--acc)}
+.lu-min{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mu)}
+.lu-min select{background:#131a16;color:var(--ink);border:1px solid #3a4048;border-radius:6px;padding:6px 8px;font:inherit}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;padding:4px 10px;border-radius:6px;background:#131a16;border:1px solid #3a4048}
+.clock.up{color:#ff9f1c;border-color:#ff9f1c}
+.clock.over{color:var(--mu)}

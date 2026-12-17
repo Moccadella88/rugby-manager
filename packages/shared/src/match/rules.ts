@@ -83,7 +83,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
   } else if (recv) {
     actions.push({ id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
   } else {
-    actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen' : 'Laufen' });
+    actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });
   }
   if (ps.some(p => orders.some(o => o.player === p.id))) actions.push({ id: 'clear', label: 'Befehl löschen' });
   return { title, actions, note };

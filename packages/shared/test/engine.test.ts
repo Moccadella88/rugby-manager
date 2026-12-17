@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
@@ -12,6 +12,13 @@ const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', s
 /** Wählt zufällige, regelkonforme Befehle aus dem Aktionsmenü (wie ein Spieler am Bildschirm). */
 function randomCommand(s: MatchState, r: Rng): Command {
   if (s.flags.ruckDef) return { type: 'commit', n: Math.floor(r.next() * commitOptions(s).length) };
+  const ls = s.flags.lineoutSet;
+  if (ls) {
+    if (ls.thr === 'h' && !ls.count) return { type: 'lineout', count: r.next() < 0.5 ? 4 : 7 };
+    const tg = [...lineoutTargets(s.players, ls.thr, ls.count!), ...(ls.thr === 'g' ? ['none' as const] : [])];
+    return { type: 'lineout', target: tg[Math.floor(r.next() * tg.length)] };
+  }
+  if (s.flags.maulOpt) return { type: 'maul', push: r.next() < 0.6 };
   const c = findPlayer(s, s.carrier);
   if (c.team !== 'h' || s.ball.held !== c.id) return { type: 'turn', orders: [] };
   const menu = availableActions(s, [], [c.id]);
@@ -199,7 +206,11 @@ test('Aufstellung: ungültige Aufstellungen werden abgelehnt', () => {
 
 /** Spielstand direkt nach einem gewonnenen Ruck bei x/y (Pods aufgestellt). */
 function afterRuck(seed: number, x = 50, y = 30): MatchState {
-  const e = new MatchEngine(structuredClone(started(seed)));
+  const st = structuredClone(started(seed));
+  // Alle stehen schon in der Nähe ihrer Plätze (wie nach einer normalen Phase)
+  const rf = ruckFormation(x, y);
+  for (const p of st.players) if (rf[p.id]) { p.x = rf[p.id].x + 0.5; p.y = rf[p.id].y; }
+  const e = new MatchEngine(st);
   e.act(() => e.reform(x, y));
   e.finish();
   return e.s;
@@ -220,7 +231,9 @@ test('Pods: nach dem Ruck 1-3-3-1, Teamskill wird berechnet (Demo: immer aktiv)'
   assert.ok(info.active);
   assert.ok(info.skill > 0 && info.skill <= 3);
   assert.equal(teamSkill(s.players.filter(p => p.team === 'h')), info.skill);
-  assert.deepEqual(activePods(s), POD_GROUPS.map(g => g.map(n => 'h' + n)));
+  // Pods aus den Stürmern in der Nähe (laufeffizient, nicht nach Rückennummer)
+  assert.equal(activePods(s).length, POD_GROUPS.length);
+  for (const g of activePods(s)) { assert.equal(g.length, 3); for (const id of g) assert.ok(findPlayer(s, id).n <= 8); }
   // Pod-Partner stehen dicht beim Führer
   for (const g of activePods(s)) for (const id of g.slice(1)) assert.ok(dist(findPlayer(s, g[0]), findPlayer(s, id)) < 4);
   assert.ok(setPlayActions(s, ['h9']).some(a => a.id === 'pod_0'));
@@ -475,7 +488,7 @@ test('Gebundene Spieler am eigenen Ruck nehmen nicht an Pods teil', () => {
   e.finish();
   const pods = activePods(e.s);
   assert.deepEqual(e.s.flags.bound, bound);
-  assert.deepEqual(pods, formPods(e.s.players, bound));
+  assert.ok(pods.length >= 1);
   for (const g of pods) {
     assert.ok(g.length >= 2 && g.length <= 3);
     for (const id of g) assert.ok(!bound.includes(id));
@@ -555,4 +568,183 @@ test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 3 m heranko
   const b = tenAt(1, 40, 35);
   const rb = applyCommand(b, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 33, y: 35 }] });
   assert.ok(Math.abs(findPlayer(rb.state, 'h10').x - 33) < 0.01);
+});
+
+/* ---------- Lineout mit Gruppen, Maul, Scrum, Kick-off, Neuformierung, Laufen ohne Ball ---------- */
+
+function lineoutState(seed: number, thr: 'h' | 'g', x = 50): MatchState {
+  const e = new MatchEngine(structuredClone(started(seed)));
+  e.act(() => e.lineout(x, 0, thr));
+  e.finish();
+  return e.s;
+}
+
+test('Lineout: Heim wählt 4 oder 7 Spieler, Gruppen aus Fänger und zwei Liftern, Ziel vorne/Mitte/hinten', () => {
+  const s = lineoutState(3, 'h');
+  assert.equal(s.flags.lineoutSet?.count, undefined);
+  assert.throws(() => applyCommand(s, { type: 'turn', orders: [] }), RuleError);
+  assert.throws(() => applyCommand(s, { type: 'lineout', count: 5 }), RuleError);
+  const s7 = applyCommand(s, { type: 'lineout', count: 7 }).state;
+  assert.deepEqual(lineoutTargets(s7.players, 'h', 7), ['front', 'middle', 'back']);
+  const gr = lineoutGroups(s7.players, 'h', 7);
+  assert.equal(gr[0].lifters.length, 2);
+  assert.equal(gr[2].lifters.length, 0);
+  const s4 = applyCommand(s, { type: 'lineout', count: 4 }).state;
+  assert.deepEqual(lineoutTargets(s4.players, 'h', 4), ['front', 'back']);
+  assert.throws(() => applyCommand(s4, { type: 'lineout', target: 'middle' }), RuleError);
+  // Stürmer außerhalb der Gasse stehen weiter hinten
+  assert.ok(findPlayer(s4, 'h8').x < 45);
+  // Gewinnt Heim, folgt die Wahl Maul oder schnell zur 9
+  let maul = 0, steal = 0, crooked = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const a = applyCommand(lineoutState(seed, 'h'), { type: 'lineout', count: 7 }).state;
+    const r = applyCommand(a, { type: 'lineout', target: 'back' });
+    const l = logs(r.events);
+    if (r.state.flags.maulOpt) maul++;
+    if (l.some(t => /klaut den Einwurf|Gast klaut/.test(t))) steal++;
+    if (l.some(t => /nicht gerade/.test(t))) crooked++;
+  }
+  assert.ok(maul > 20, `${maul}`);
+  assert.ok(crooked > 0, 'langer Einwurf geht manchmal schief');
+});
+
+test('Lineout des Gasts: Heim wählt, wo es hebt; richtige Stelle gibt eine Chance auf Ballgewinn (mit Timing-Malus)', () => {
+  const s = lineoutState(5, 'g');
+  const ls = s.flags.lineoutSet!;
+  assert.ok(ls.count === 4 || ls.count === 7);
+  const c = lineoutContest(s.players, 'g', ls.count!, 'front')!;
+  assert.ok(stealChance(s, 'g', ls.count!, 'front') < 0.5);
+  assert.ok(c.def < c.atk);
+  let stolen = 0, contested = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const t = lineoutState(seed, 'g');
+    const res = applyCommand(t, { type: 'lineout', target: 'front' });
+    if (res.events.some(e => e.type === 'duel' && e.title === 'Lineout')) contested++;
+    if (res.state.flags.maulOpt) stolen++;
+  }
+  assert.ok(contested > 5 && stolen > 0 && stolen < contested, `${stolen}/${contested}`);
+});
+
+test('Eigener Maul: schieben bringt Meter oder wird gestoppt, Ball raus bindet die Maul-Spieler', () => {
+  let pushed = 0, stopped = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    let st = applyCommand(lineoutState(seed, 'h', 70), { type: 'lineout', count: 7 }).state;
+    st = applyCommand(st, { type: 'lineout', target: 'front' }).state;
+    if (!st.flags.maulOpt) continue;
+    const j = findPlayer(st, st.flags.maulOpt.jumper), x0 = j.x;
+    const r = applyCommand(st, { type: 'maul', push: true });
+    if (r.state.flags.maulOpt) {
+      pushed++;
+      assert.ok(findPlayer(r.state, j.id).x > x0);
+      const out = applyCommand(r.state, { type: 'maul', push: false }).state;
+      assert.equal(out.carrier, 'h9');
+      assert.ok(out.flags.bound?.includes(j.id));
+    } else if (logs(r.events).some(t => /Maul gestoppt/.test(t))) stopped++;
+  }
+  assert.ok(pushed > 0 && stopped > 0, `${pushed}/${stopped}`);
+  // Schnell zur 9: keine gebundenen Spieler
+  for (let seed = 1; seed <= 10; seed++) {
+    let st = applyCommand(lineoutState(seed, 'h'), { type: 'lineout', count: 4 }).state;
+    st = applyCommand(st, { type: 'lineout', target: 'front' }).state;
+    if (!st.flags.maulOpt) continue;
+    const out = applyCommand(st, { type: 'maul', push: false }).state;
+    assert.equal(out.carrier, 'h9');
+    assert.ok(!out.flags.bound);
+    return;
+  }
+});
+
+test('Scrum: der Ball kommt hinten bei der Nr. 8 heraus, die 9 nimmt dort auf', () => {
+  const e = new MatchEngine(structuredClone(started(2)));
+  e.act(() => e.scrum(50, 35, 'h', 'Test.'));
+  const l = logs(e.finish());
+  if (l.some(t => /dominiert/.test(t))) return;
+  assert.ok(l.some(t => /hinten bei Nr\. \d+ .* heraus, Nr\. 9/.test(t)), l.join(' / '));
+  if (e.s.carrier === 'h9') assert.ok(dist(findPlayer(e.s, 'h9'), findPlayer(e.s, 'h8')) < 3);
+});
+
+test('Kickweite: Kicktechnik zählt, Wings und Fullback kicken weiter als Props', () => {
+  const t = lineupToTeam(SAMPLE_SQUADS.h).players;
+  const kr = (n: number) => kickRange(t[n - 1]);
+  assert.ok(kr(11) > kr(1) && kr(14) > kr(3));
+  assert.ok(kr(15) > kr(11) && kr(10) >= kr(15));
+  assert.ok(kr(11) >= 28);
+});
+
+test('Kick-off: hoch getreten, Jäger können den Ball erobern (Luftkampf)', () => {
+  let contest = 0, chaserWon = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' });
+    const d = r.events.find(e => e.type === 'duel' && e.title === 'Luftkampf');
+    if (d && d.type === 'duel') { contest++; if (!d.win) chaserWon++; }
+    // Tief gestaffelte Fänger: ein Stürmer-Pod steht bis an die eigene 22
+  }
+  assert.ok(contest > 3, `${contest}`);
+  assert.ok(chaserWon > 0, `${chaserWon}`);
+  const f = kickoffFormation('splitTop');
+  assert.ok(Math.min(...[1, 2, 3, 4, 5, 6, 7, 8].map(n => f['h' + n].x)) <= 34);
+  const gy = Object.entries(f).filter(([id]) => id[0] === 'g').map(([, v]) => v.y);
+  assert.ok(Math.min(...gy) <= 3 && Math.max(...gy) >= 67);
+});
+
+test('Nach dem Ruck: laufeffiziente Neuformierung, Pods aus den Spielern in der Nähe', () => {
+  const s = started(6);
+  // Alle Heim-Spieler stehen nah am Ruck, aber durcheinander
+  const near = s.players.filter(p => p.team === 'h');
+  near.forEach((p, i) => { p.x = 44 + (i % 4) * 2; p.y = 20 + ((i * 7) % 15); });
+  const e = new MatchEngine(structuredClone(s));
+  e.act(() => e.reform(50, 30, ['h5']));
+  e.finish();
+  // Tauschverfahren: nie schlechter als feste Plätze nach Rückennummer
+  const rf = ruckFormation(50, 30), ps = near.filter(p => p.id !== 'h9');
+  const sq = (p: { x: number; y: number }, t: { x: number; y: number }) => (p.x - t.x) ** 2 + (p.y - t.y) ** 2;
+  const asg = e.assignSlots(rf, ps, ps.map(p => p.id));
+  const eff = ps.reduce((a, p) => a + sq(p, rf[asg.get(p.id)!]), 0), fix = ps.reduce((a, p) => a + sq(p, rf[p.id]), 0);
+  assert.ok(eff < fix, `${eff.toFixed(0)} < ${fix.toFixed(0)}`);
+  assert.ok([...asg].some(([pid, sid]) => pid !== sid), 'neue Konstellation');
+  for (const g of activePods(e.s)) assert.ok(!g.includes('h5'));
+});
+
+test('Laufen ohne Ball zieht Verteidiger mit', () => {
+  let drawn = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = tenHasBall(seed), r = findPlayer(s, 'h13');
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h13', type: 'run', x: r.x + 14, y: r.y + 3 }] });
+    if (logs(res.events).some(t => /Laufen ohne Ball: Nr\. 13/.test(t))) drawn++;
+  }
+  assert.ok(drawn > 10, `${drawn}`);
+});
+
+test('Spieluhr: Halbzeit mit Seitenwechsel beim nächsten toten Ball, danach Abpfiff', () => {
+  assert.throws(() => createMatch({ id: 't', seed: 1, minutes: 15 }), RuleError);
+  let s = applyCommand(createMatch({ id: 't', seed: 9, minutes: 10 }), { type: 'kickoff' }).state;
+  assert.equal(s.clock?.minutes, 10);
+  const r = new Rng(5);
+  let half = false, side = false, over = false;
+  const wind0 = s.wind.a;
+  for (let i = 0; i < 400 && !over; i++) {
+    // jede Entscheidung dauert 20 Sekunden echte Zeit
+    const res = applyCommand(s, randomCommand(s, r), 20_000);
+    s = res.state;
+    if (res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT')) {
+      half = true;
+      assert.equal(s.clock?.half, 2);
+      assert.ok(Math.abs(Math.cos(s.wind.a) + Math.cos(wind0)) < 1e-9, 'Wind dreht relativ zu den Teams');
+    }
+    if (res.events.some(e => e.type === 'side')) side = true;
+    over = !!s.clock?.over;
+  }
+  assert.ok(half && side && over);
+  assert.ok(s.clock!.ms >= 10 * 60_000);
+  assert.throws(() => applyCommand(s, { type: 'turn', orders: [] }), RuleError);
+});
+
+test('Spieler ohne Befehl laufen automatisch mit: Backs bleiben hinter dem Ball, Stürmer unterstützen', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = tenHasBall(seed), c = findPlayer(s, 'h10');
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: c.x + 6, y: c.y }] });
+    const st = res.state, b = findPlayer(st, 'h10');
+    if (st.flags.ruckDef || st.carrier !== 'h10') continue;
+    for (const p of st.players) if (p.team === 'h' && p.n >= 11 && !p.off) assert.ok(p.x <= b.x + 0.5, `Nr. ${p.n} onside`);
+  }
 });

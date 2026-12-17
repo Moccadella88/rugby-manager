@@ -8,6 +8,7 @@ export * from './match/types.ts';
 export * from './match/formations.ts';
 export * from './match/rules.ts';
 export * from './match/plays.ts';
+export * from './match/lineout.ts';
 export * from './match/engine.ts';
 export * from './match/create.ts';
 export * from './protocol.ts';

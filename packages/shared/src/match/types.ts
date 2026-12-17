@@ -28,6 +28,29 @@ export interface MatchFlags {
   bound?: string[] | null;
   /** Heim verteidigt: Gast-Ballträger ist im Tackling oder Maul, Heim entscheidet, wie viele Spieler dazukommen */
   ruckDef?: RuckDefense | null;
+  /** Offene Lineout: Heim wählt Spielerzahl und Einwurfziel (eigener Einwurf) oder wo es hebt (Einwurf Gast) */
+  lineoutSet?: LineoutSetup | null;
+  /** Heim hat die Gasse gewonnen und den Ball im Maul: weiter schieben oder Ball zur 9 */
+  maulOpt?: MaulState | null;
+}
+
+export interface LineoutSetup {
+  x: number;
+  edgeY: number;
+  thr: TeamId;
+  /** Spieler in der Gasse; fehlt, solange Heim beim eigenen Einwurf noch wählt */
+  count?: number;
+}
+
+export interface MaulState {
+  /** Ballträger im Maul (der Fänger) */
+  jumper: string;
+  /** Bisherige Schübe */
+  drives: number;
+  /** Heim-Spieler im Maul */
+  pack: string[];
+  /** Gegner, die gegen den Maul binden */
+  def: string[];
 }
 
 /** Offene Entscheidung der Heim-Abwehr bei einem Ruck oder Maul des Gasts */
@@ -67,7 +90,22 @@ export interface MatchState {
   flags: MatchFlags;
   /** Taktik-Einstellungen von Heim (fehlt bei älteren Spielständen: Standardwerte) */
   tactics?: Tactics;
+  /** Spieluhr in Echtzeit (fehlt bei älteren Spielständen: ohne Uhr) */
+  clock?: MatchClock;
 }
+
+export interface MatchClock {
+  /** Spieldauer in Minuten (10 bis 80, in 10er-Schritten), je Halbzeit die Hälfte */
+  minutes: number;
+  half: 1 | 2;
+  /** Gespielte Zeit in ms seit Anpfiff (in der 2. Halbzeit ab minutes/2) */
+  ms: number;
+  /** Abpfiff */
+  over: boolean;
+}
+
+/** Wählbare Spieldauern in Minuten */
+export const MATCH_MINUTES = [10, 20, 30, 40, 50, 60, 70, 80] as const;
 
 /* ---------- Befehle des Managers (Heim) ---------- */
 
@@ -111,6 +149,10 @@ export type Command =
   | { type: 'play'; setPlay: SetPlay }
   /** Abwehr bei Ruck oder Maul des Gasts: so viele zusätzliche Spieler schickt Heim hinein */
   | { type: 'commit'; n: number }
+  /** Lineout: eigene Spielerzahl (count) oder Einwurfziel (target); beim Einwurf des Gasts: wo Heim hebt (target oder none) */
+  | { type: 'lineout'; count?: number; target?: 'front' | 'middle' | 'back' | 'none' }
+  /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */
+  | { type: 'maul'; push: boolean }
   /** Taktik ändern (kostet keine Phase) */
   | { type: 'tactic'; kickoff: KickoffStyle };
 
@@ -136,6 +178,8 @@ export type MatchEvent =
   | { type: 'duel'; title: string; a: DuelSide; b: DuelSide; win: boolean; text: string }
   | { type: 'log'; text: string; tone?: 'ok' | 'bad'; phase: number }
   | { type: 'banner'; text: string }
+  /** Seitenwechsel zur Halbzeit: Darstellung spiegeln (Heim spielt auf dem Bildschirm nach links) */
+  | { type: 'side'; flip: boolean }
   | { type: 'wait'; ms: number }
   | { type: 'score'; h: number; g: number }
   /** Strafbank: off > 0 = vom Feld, 0 = zurück an Position x/y */

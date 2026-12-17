@@ -111,7 +111,7 @@ Alle Neustarts sind Drop-Kicks. Der Gegner steht hinter seiner 10-m-Linie, und d
 
 | Neustart | Wann bei World Rugby | Umsetzung im Spiel |
 | --- | --- | --- |
-| Anstoß (Kick-off) | Spielbeginn, zweite Halbzeit, nach Punkten | Das Team, das Punkte kassiert hat, stößt an. Aufstellung aufgeteilt (Stürmer mit einem Flügel auf einer Seite, Backs auf der anderen; Kick zur Seite der Stürmer) oder gleichmäßig über die Breite. Die Fänger decken das ganze Feld ab, stehen ihrem direkten Gegenüber gegenüber und bilden im Sturm 2er-Pods (Springer und Heber: 4-1, 5-3, 6-2, 8-7). Heim stellt die Aufstellung im Panel Spielzüge ein, der Gegner wählt selbst. Danach Flug und Landung wie bei jedem Kick |
+| Anstoß (Kick-off) | Spielbeginn, zweite Halbzeit, nach Punkten | Das Team, das Punkte kassiert hat, stößt an; die zweite Halbzeit stößt Heim an. Hoch getreten (Flugzeit 1,8 bis 2,8 Phasen): Erreichen Fänger und Jäger den Ball, gibt es einen Luftkampf (W6 + Fangen + Größe, Fänger +1, wenn ein Pod-Partner hebt). Aufgeteilt wird kurz zur Seite der Stürmer gekickt (12 bis 20 m), gleichmäßig lang (25 bis 40 m). Kein Mark nach Kick-off. Aufstellung aufgeteilt (Stürmer mit einem Flügel auf einer Seite, Backs auf der anderen; Kick zur Seite der Stürmer) oder gleichmäßig über die Breite. Die Fänger decken das ganze Feld ab, stehen ihrem direkten Gegenüber gegenüber und bilden im Sturm 2er-Pods (Springer und Heber: 4-1, 5-3, 6-2, 8-7; zwei Pods vorne, einer dahinter, einer tief bis an die 22). Heim stellt die Aufstellung im Panel Spielzüge ein, der Gegner wählt selbst. Danach Flug und Landung wie bei jedem Kick |
 | 22-m-Drop-out | Verteidiger legt einen vom Gegner ins Malfeld gekickten Ball ab; ein Kick geht durchs Malfeld ins Aus; erfolgloser Torkick oder Drop-Goal | Umgesetzt für beide Teams. Law 21.11 lässt dem Verteidiger die Wahl zwischen 22-m-Drop-out und Scrum an der Kickstelle; das Spiel wählt immer den Drop-out |
 | Try-Line-Drop-out | Angreifer trägt den Ball ins Malfeld und punktet nicht, oder er macht dort einen Knock-on | Geplant |
 
@@ -133,15 +133,23 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 
 - Die Abseitslinie jedes Teams läuft durch den hintersten Fuß eines Ruck-Spielers. Hinzukommende Spieler müssen von hinten eintreten.
 - **Ruck-Probe:** W6 + Unterstützer im Umkreis von 5 m (höchstens +3) gegen dasselbe beim Gegner. Bei Gleichstand gewinnt das Team mit Ball.
+- **Neuformierung:** Nach dem Ruck laufen die Spieler laufeffizient auf die Plätze der neuen Aufstellung (kürzeste Wege, Rollenwechsel kosten etwas, Fly-half und Fullback bleiben möglichst auf ihren Plätzen). Pods bestehen aus den Spielern, die auf den Pod-Plätzen landen, dadurch wechseln die Pods.
 - **Gebundene Spieler:** Ballträger, Tackler und alle Ruck-Spieler bleiben nach dem Tackling in der Situation gebunden. In der folgenden Phase stehen sie am Ruck, nehmen nicht an Pods teil und können nicht tackeln.
 - **Gegner am Heim-Ruck:** Die KI schickt neben dem Tackler 0 bis 2 Spieler dazu, in der eigenen 22 mehr, bei schwacher Heim-Unterstützung einen mehr.
 - **Heim verteidigt:** Nach jedem Tackling gegen den Gegner wählt der Manager 0 bis 3 zusätzliche Spieler (die nächsten bis 15 m). Probe: W6 + Zahl der Spieler + 1 für einen Jackal mit Tackletechnik 3 (auch der Tackler) gegen W6 + Gast-Unterstützer (bis 3) + 2 für den Ballbesitz; Heim braucht mehr. Die Leiste zeigt die Chance je Anzahl. Wer reingeht, fehlt in der nächsten Abwehrlinie.
 
+**Lineout (Law 18)**
+
+- Das einwerfende Team stellt 4 Spieler (eine Gruppe aus Fänger und zwei Liftern, dazu ein Schlussmann) oder 7 (zwei Gruppen und Schlussmann). Der Gegner stellt gleich viele. Stürmer außerhalb der Gasse stehen in der Hintermannschaft.
+- Ziel: vorne, Mitte (nur bei 7) oder hinten (langer Wurf ohne Lifter). Einwurf gerade bei W6 + Passen des Hookers + 1 ≥ 2 (vorne), 3 (Mitte), 4 (hinten); sonst Scrum für den Gegner.
+- Der Gegner wählt, wo er hebt (die KI rät, Heim wählt beim Einwurf des Gegners). Hebt er an der Zielstelle: W6 + Fangen + Größenbonus + 1 (gehoben) + 1 (Timing) gegen W6 + dasselbe beim Gegner − 2, weil er das Timing nicht kennt; Gleichstand für den Werfer. Sonst fängt der Fänger ungestört.
+
 **Maul (Law 16)**
 
+- **Scrum:** Der Ball kommt hinten bei der Nr. 8 heraus, dort nimmt der Scrum-half auf.
 - Ein Maul braucht den Ballträger und mindestens einen Spieler jedes Teams, gebunden und auf den Beinen. Es muss sich Richtung Mallinie bewegen.
 - **Umsetzung (Gegner):** Gewinnt der Gegner eine Gasse höchstens 45 m vor der Heim-Mallinie, bildet er in gut der Hälfte der Fälle einen Driving Maul. Der Manager wählt 0 bis 6 Stürmer, die binden. Probe: W6 + Zahl der Stürmer gegen W6 + 4 + Gewichtsvorteil der Gast-Packung (bis +2); Heim braucht mehr. Gelingt es, steht der Maul und der Ball ist nicht spielbar: Scrum für Heim. Sonst schiebt der Maul 1 m + 2 m je Punkt Unterschied (ohne Gegenwehr 6 bis 11 m), über die Mallinie gibt es einen Try. Danach fehlen Gast-Packung und bindende Heim-Stürmer eine Phase lang.
-- **Geplant:** eigener Maul von Heim nach gewonnener Gasse.
+- **Eigener Maul:** Nach gewonnener Gasse wählt der Manager „Maul bilden“ oder „Schnell zur Nr. 9“. Der Gegner bindet 2 bis 6 Stürmer (nahe der eigenen Mallinie alle). Schub: W6 + 2 + Spieler im Maul − 2 (höchstens +4) + Gewichtsvorteil − bisherige Schübe gegen W6 + bindende Gegner; Gleichstand für Heim. Gewinnt Heim, schiebt der Maul 1 m + 2 m je Punkt, sonst Scrum für den Gegner. Höchstens 3 Schübe, dann muss der Ball raus („Use it“). Die Spieler im Maul fehlen in der nächsten Phase.
 
 ## Law 17: Mark
 
@@ -259,7 +267,7 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 | 12 Neustarts | Vereinfacht | Anstoß von der Mitte mit Fangprobe und nachsetzenden Gegnern; 22-m-Drop-out nach Fehlschuss; kein Try-Line-Drop-out |
 | 13–14 Tackling | Umgesetzt | Kraft gegen Tackletechnik + Kraft, Side-Step, Weiterlauf nach Durchbruch |
 | 15 Ruck | Umgesetzt | Unterstützer-Probe, Fouls am Ruck |
-| 16 Maul | Teilweise | Driving Maul des Gegners nach der Gasse, Heim wählt die bindenden Stürmer; eigener Maul fehlt |
+| 16 Maul | Umgesetzt | Driving Maul beider Teams nach der Gasse, Schübe, Use it, Scrum bei gestopptem Maul |
 | 17 Mark | Umgesetzt | Fang in der eigenen 22, Freitritt-Aufstellung |
 | 18 Seitenaus, Gasse | Umgesetzt | Gasse, 50:22, kein Raumgewinn bei direktem Aus; kein Quick Throw |
 | 19 Gedränge | Umgesetzt | Packungsprobe, Dominanz-Straftritt, Neuaufbau |
@@ -270,7 +278,7 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 
 1. Gast greift selbst an, Verteidigung wird spielbar (Tackler wählen, Abwehrlinie stellen).
 2. Anstoß mit Fangprobe, Try-Line-Drop-out, Ball gehalten im Malfeld.
-3. Eigener Maul als Option nach gewonnener Gasse.
+3. Rote Karte und Auswechslungen.
 4. Spieluhr, Rote Karte, Wechsel und Ersatzbank.
 5. Liga-Einstellung Profi oder Breitensport: Tacklinghöhe und 20-Minuten-Ersatz nach Rot.
 6. Disziplin als Spielerwert, der die Foul-Chancen senkt.
@@ -283,3 +291,18 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 - [World Rugby: Laws app – what’s new (Hip-Drop-Tackling, November 2026)](https://passport.world.rugby/laws-of-the-game/laws-news/laws-app-whats-new/)
 
 Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltext von World Rugby.
+
+## Spieluhr (Law 5)
+
+- Die Uhr läuft in Echtzeit ab dem Anpfiff, auch während der Manager plant. Spieldauer 10 bis 80 Minuten in 10er-Schritten (Spielmenü), je Halbzeit die Hälfte.
+- Ist die Zeit einer Halbzeit um, läuft das Spiel bis zum nächsten toten Ball (Scrum, Lineout, Kick-off, Drop-out). Dann ist Halbzeit: Seitenwechsel (Darstellung gespiegelt, der Wind kommt für die Teams aus der Gegenrichtung), Heim stößt an. Nach der zweiten Halbzeit Abpfiff.
+- Server und Browser messen die Zeit zwischen zwei Befehlen und geben sie an die Engine; der Server protokolliert sie zum Nachspielen.
+
+## Automatik und Laufen ohne Ball
+
+- Befehle sind freiwillig. Spieler ohne Befehl laufen automatisch: die drei nächsten Stürmer (und Pod-Partner) unterstützen den Ballträger, die übrigen Stürmer formieren sich hinter dem Ball, die Backs halten Tiefe und Breite (immer hinter dem Ball), der Fullback sichert tief.
+- Laufen ohne Ball: Läuft ein Mitspieler mindestens 4 m nach vorn oder quer, zieht er den nächsten Verteidiger (bis 10 m vom Laufweg) mit. Der reagiert 0,3 Phasen später auf den Ballträger.
+
+## Kickweite
+
+- Kickweite = 20 m + 6 × Kicken + 2 × Kraft + 4 × Kicktechnik. Die Kicktechnik (0 bis 3) hängt an der Stammposition: Fly-half und Fullback 3, Scrum-half, Centres und Wings 2, Flanker und Number 8 1, sonst 0.

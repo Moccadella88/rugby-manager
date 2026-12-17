@@ -149,8 +149,8 @@ export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)
   validateLineup(squad, lineup);
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
-    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, name } = byId.get(sid)!;
-    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ht, wt };
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, name } = byId.get(sid)!;
+    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec };
   });
   return { name: squad.name, players };
 }

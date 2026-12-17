@@ -2,13 +2,16 @@ import { Rng } from '../rng.ts';
 import { SAMPLE_TEAMS, type TeamId, type TeamInfo } from '../players.ts';
 import { rollWind } from '../wind.ts';
 import { kickoffFormation } from './formations.ts';
-import type { MatchState } from './types.ts';
+import { RuleError } from './rules.ts';
+import { MATCH_MINUTES, type MatchState } from './types.ts';
 
 /**
  * Legt ein neues Match an (vor dem Anstoß). Der erste Befehl ist { type: 'kickoff' }.
  * Gleicher Seed ergibt denselben Wind und, bei gleichen Befehlen, denselben Spielverlauf.
  */
-export function createMatch(opts: { id: string; seed: number; teams?: Record<TeamId, TeamInfo> }): MatchState {
+export function createMatch(opts: { id: string; seed: number; teams?: Record<TeamId, TeamInfo>; minutes?: number }): MatchState {
+  const minutes = opts.minutes ?? 80;
+  if (!(MATCH_MINUTES as readonly number[]).includes(minutes)) throw new RuleError('Spieldauer: 10 bis 80 Minuten in 10er-Schritten.');
   const teams = opts.teams ?? SAMPLE_TEAMS;
   const rng = new Rng(opts.seed);
   const wind = rollWind(rng);
@@ -29,5 +32,6 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     carrier: k.id,
     wind,
     flags: { mark: null, fk: null, pen: null, adv: null, contact: null, pods: null },
+    clock: { minutes, half: 1, ms: 0, over: false },
   };
 }

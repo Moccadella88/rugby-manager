@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, activePods, availableActions, commitHelpers, commitOptions, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
+  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
   loopPartners, normalizeOrders, passRange, podSystem, podTargets, runRange, setPlayActions, validateSetPlay, windText,
-  type Command, type KickoffStyle, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
+  type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
@@ -16,7 +16,7 @@ type Mode = 'idle' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offl
 interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' }
 
 const HINT: Record<Mode, string> = {
-  idle: 'Klicke einen roten Spieler an (Shift oder Rahmen ziehen für mehrere).',
+  idle: 'Klicke einen roten Spieler an: Ballträger für Aktionen mit Ball, Mitspieler für Laufen ohne Ball (Shift-Klick für mehrere).',
   run: 'Klicke aufs Feld: Laufziel im gelben Kreis. Esc bricht ab.',
   step: 'Klicke aufs Feld: Ziel des Side-Step-Laufs im gelben Kreis. Esc bricht ab.',
   pass: 'Klicke einen grün markierten Mitspieler an. Esc bricht ab.',
@@ -55,6 +55,9 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const [score, setScore] = useState({ h: 0, g: 0 });
   const [duel, setDuel] = useState<DuelEvent | null>(null);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [now, setNow] = useState(() => performance.now());
+  const updAt = useRef(performance.now());
   const [commitHover, setCommitHover] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const duelDone = useRef<() => void>(() => {});
@@ -81,12 +84,15 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         case 'off': r.off(ev); break;
         case 'log': setLog(l => [{ key: ++logKey.current, phase: ev.phase, text: ev.text, tone: ev.tone }, ...l].slice(0, 80)); break;
         case 'banner': setBanner({ text: ev.text, key: Math.random() }); break;
+        case 'side': r.setFlip(ev.flip); setFlipped(ev.flip); break;
         case 'wait': await sleep(ev.ms); break;
         case 'score': setScore({ h: ev.h, g: ev.g }); break;
         case 'duel': await new Promise<void>(res => { duelDone.current = () => { setDuel(null); res(); }; setDuel(ev); }); break;
       }
     }
     r.sync(u.state);
+    updAt.current = performance.now();
+    setFlipped(u.state.clock?.half === 2);
     setState(u.state);
     setScore(u.state.score);
     setOrders([]);
@@ -128,6 +134,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const execute = useCallback(() => {
     const { state: s, busy: b, orders: o } = ui.current;
     if (!s || b) return;
+    if (s.flags.lineoutSet || s.flags.maulOpt) { say('Entscheide zuerst in der Leiste über Lineout oder Maul.'); return; }
     if (s.flags.ruckDef) { say('Entscheide zuerst, wie viele Spieler in den ' + (s.flags.ruckDef.kind === 'ruck' ? 'Ruck' : 'Maul') + ' gehen.'); return; }
     send({ type: 'turn', orders: o });
   }, [send]);
@@ -199,11 +206,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         if (m === 'crossOpt' || m === 'podOpt') { say('Wähle zuerst eine Option in der Aktionsleiste oder brich mit Esc ab.'); return true; }
         return false;
       },
-      onDragSelect: (rect, shift, click) => {
-        if (click) { if (!shift) setSel([]); return; }
-        const ids = r.idsInRect(rect, 'h');
-        setSel(sl => (shift ? [...new Set([...sl, ...ids])] : ids));
-      },
+      // Klick ins leere Feld hebt die Auswahl auf (kein Rahmen-Ziehen)
+      onDragSelect: (_rect, shift) => { if (!shift) setSel([]); },
     });
     rendRef.current = r;
     let alive = true;
@@ -224,6 +228,28 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [execute]);
+
+  /* ---------- Spieluhr (Echtzeit) ---------- */
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(performance.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+
+  const clockView = (() => {
+    const c = state?.clock;
+    if (!c || !state || state.phase === 0) return null;
+    const ms = c.over ? c.ms : c.ms + Math.max(0, now - updAt.current);
+    const end = (c.minutes * 60_000) / (c.half === 1 ? 2 : 1);
+    const up = !c.over && ms >= end;
+    const shown = Math.min(ms, end + 59 * 60_000);
+    const mm = Math.floor(shown / 60_000), ss = Math.floor((shown % 60_000) / 1000);
+    const txt = `${mm}:${String(ss).padStart(2, '0')}`;
+    const label = c.over ? 'Abpfiff' : `${c.half}. Halbzeit`;
+    return <span className={`clock${up ? ' up' : ''}${c.over ? ' over' : ''}`} title={up ? 'Zeit abgelaufen: Beim nächsten toten Ball ist ' + (c.half === 1 ? 'Halbzeit' : 'Schluss') : `Spieldauer ${c.minutes} Minuten`}>
+      {label} · {txt}{up ? ' · Zeit um' : ''}
+    </span>;
+  })();
 
   /* ---------- Overlay (Befehle, Reichweiten, Markierungen) ---------- */
 
@@ -258,6 +284,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       o.groups = activePods(state);
       o.contactDef = state.flags.contact?.def ?? null;
       o.bound = state.flags.bound ?? [];
+      const ls = state.flags.lineoutSet;
+      if (ls?.count) o.groups = lineoutGroups(state.players, 'h', ls.count).filter(g => g.lifters.length).map(g => [g.catcher, ...g.lifters]);
       if (state.flags.ruckDef && commitHover !== null) o.targets = commitHelpers(state, commitHover).map(p => p.id);
     }
     r.setOverlay(o);
@@ -336,6 +364,52 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     </>;
   };
 
+  /** Lineout: Spielerzahl, Einwurfziel oder (Einwurf Gast) wo Heim hebt */
+  const lineoutBar = () => {
+    const ls = state?.flags.lineoutSet;
+    if (!state || !ls) return null;
+    const pct = (v: number) => `${Math.round(v * 100)} %`;
+    if (ls.thr === 'h' && !ls.count) return <>
+      <b>Lineout, eigener Einwurf: Wie viele Spieler in die Gasse?</b>
+      <button className="play" onClick={() => send({ type: 'lineout', count: 4 })}>4 Spieler (1 Gruppe + Schlussmann)</button>
+      <button className="play" onClick={() => send({ type: 'lineout', count: 7 })}>7 Spieler (2 Gruppen + Schlussmann)</button>
+      <span className="mt">Gruppe = Fänger mit zwei Liftern. Wer nicht in der Gasse steht, läuft in der nächsten Phase mit.</span>
+    </>;
+    const count = ls.count!;
+    if (ls.thr === 'h') return <>
+      <b>Einwurf ({count} Spieler): Wohin?</b>
+      {lineoutTargets(state.players, 'h', count).map((t: LineoutTarget) => (
+        <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>
+          {TARGET_LABEL[t]} · gerade {pct(throwChance(state.players, 'h', t))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
+        </button>
+      ))}
+      <span className="mt">Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
+    </>;
+    return <>
+      <b>Einwurf {state.teamNames.g} ({count} Spieler): Wo hebst du?</b>
+      {lineoutTargets(state.players, 'g', count).map((t: LineoutTarget) => (
+        <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>{TARGET_LABEL[t]} · Ballgewinn {pct(stealChance(state, 'g', count, t))}</button>
+      ))}
+      <button className="play" onClick={() => send({ type: 'lineout', target: 'none' })}>Nicht heben</button>
+      <span className="mt">Ballgewinn nur, wenn der Gegner dorthin wirft. Ihr kennt sein Timing nicht (−2).</span>
+    </>;
+  };
+
+  /** Maul nach gewonnener Gasse */
+  const maulBar = () => {
+    const mo = state?.flags.maulOpt;
+    if (!state || !mo) return null;
+    const j = findPlayer(state, mo.jumper);
+    return <>
+      <b>{mo.drives ? `Maul (${mo.drives}. Schub geschafft): weiter?` : `Lineout gewonnen, Nr. ${j.n} hat den Ball`}</b>
+      <button className="play" onClick={() => send({ type: 'maul', push: true })}>{mo.drives ? 'Weiter schieben' : 'Maul bilden'}</button>
+      <button className="play" onClick={() => send({ type: 'maul', push: false })}>{mo.drives ? 'Ball raus zur Nr. 9' : 'Schnell zur Nr. 9'}</button>
+      <span className="mt">{mo.drives ? 'Höchstens 3 Schübe. Spieler im Maul fehlen in der nächsten Phase.' : 'Im Maul schiebt die Packung; schnell zur 9 bringt Tempo, solange der Gegner noch in der Gasse steht.'}</span>
+    </>;
+  };
+
+  const goBtn = <button className="go go-inline" disabled={busy} onClick={execute}>Zug ausführen ▸</button>;
+
   const setKickoff = (k: KickoffStyle) => {
     if (!state || busy || state.tactics?.kickoff === k) return;
     send({ type: 'tactic', kickoff: k });
@@ -355,6 +429,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           <span className="tm h">{state?.teamNames.h ?? 'Heim'}</span><b>{score.h}</b><span>:</span><b>{score.g}</b>
           <span className="tm g">{state?.teamNames.g ?? 'Gast'}</span>
         </div>
+        {clockView}
         <span className="phase">{phaseLabel}</span>
         {onExit && <button className="ghost" onClick={onExit}>← Aufstellung</button>}
       </header>
@@ -363,7 +438,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           <div id="wrap" ref={wrapRef}>
             {state && (
               <div className="wind" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ transform: `rotate(${state.wind.a}rad)`, transformOrigin: '12px 12px' }} /></svg>
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ transform: `rotate(${flipped ? Math.PI - state.wind.a : state.wind.a}rad)`, transformOrigin: '12px 12px' }} /></svg>
                 <span>{state.wind.s} km/h</span>
               </div>
             )}
@@ -374,27 +449,31 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           <div className="acts" aria-live="polite">
             {busy ? <span className="mt">Aktion läuft …</span>
               : state?.flags.ruckDef ? defenseBar()
+              : state?.flags.lineoutSet ? lineoutBar()
+              : state?.flags.maulOpt ? maulBar()
               : mode === 'crossOpt' || mode === 'podOpt' ? playOptions()
               : mode !== 'idle' ? <><span className="mt">{HINT[mode]}</span><button onClick={() => setMode('idle')}>Abbrechen</button></>
-              : !menu ? <span className="mt">Kein Spieler ausgewählt. Klicke einen roten Spieler an.</span>
+              : !menu ? <><span className="mt">Kein Spieler ausgewählt. Klicke einen roten Spieler an.</span>{goBtn}</>
               : <>
                   <b>{menu.title}</b>
                   {menu.actions.map(a => <button key={a.id} onClick={() => onAction(a.id)}>{a.label}</button>)}
                   {menu.plays.map(a => <button key={a.id} className="play" onClick={() => onAction(a.id)}>{a.label}</button>)}
                   {menu.note && <span className="mt">{menu.note}</span>}
+                  {goBtn}
                 </>}
           </div>
           <div className="bar">
             <div className="hintbox">
-              <span>{busy ? 'Zug wird ausgeführt …' : state?.flags.ruckDef ? 'Abwehr: Wähle oben, wie viele Spieler reingehen. Fahre über eine Zahl, um sie grün zu sehen.' : HINT[mode]}</span>
+              <span>{busy ? 'Zug wird ausgeführt …' : state?.flags.lineoutSet || state?.flags.maulOpt ? 'Entscheide oben in der Leiste.' : state?.flags.ruckDef ? 'Abwehr: Wähle oben, wie viele Spieler reingehen. Fahre über eine Zahl, um sie grün zu sehen.' : HINT[mode]}</span>
               <small>{orders.length ? `${orders.length} Befehl${orders.length > 1 ? 'e' : ''} geplant` : 'Noch keine Befehle geplant'}</small>
             </div>
             <div className="btns">
               <button className="ghost" disabled={busy || !orders.length} onClick={() => setOrders([])}>Befehle löschen</button>
-              <button className="go" disabled={busy || !!state?.flags.ruckDef} onClick={execute}>Zug ausführen ▸</button>
             </div>
           </div>
-          <p className="dir"><span>← Malfeld Heim</span><span className="wdesc">{state ? windText(state.wind) : ''}</span><span>Angriffsrichtung Heim →</span></p>
+          <p className="dir">{flipped
+            ? <><span>← Angriffsrichtung Heim</span><span className="wdesc">{state ? windText(state.wind, flipped) : ''}</span><span>Malfeld Heim →</span></>
+            : <><span>← Malfeld Heim</span><span className="wdesc">{state ? windText(state.wind, flipped) : ''}</span><span>Angriffsrichtung Heim →</span></>}</p>
         </section>
         <aside>
           <PlayerCard p={shown} carrier={state?.carrier ?? null} teamNames={state?.teamNames} receiver={!!shown && isReceiver(orders, shown.id)} />

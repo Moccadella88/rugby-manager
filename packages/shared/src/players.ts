@@ -24,6 +24,8 @@ export interface PlayerStats {
   ht: number;
   /** Körpergewicht in kg (Gesamtgewicht der Packung im Scrum) */
   wt: number;
+  /** Kicktechnik 0–3: Schlagtechnik, die neben Kraft und Kicken die Weite bestimmt (fehlt in alten Spielständen) */
+  tec?: number;
 }
 
 export interface PlayerDef extends PlayerStats {
@@ -55,12 +57,15 @@ const BODY: Record<number, [number, number]> = {
 };
 
 /** Größe und Gewicht eines Spielers: typischer Wert der Stammposition, je Name leicht verschieden (deterministisch). */
-export function physique(natural: number, name: string): { ht: number; wt: number } {
+export function physique(natural: number, name: string): { ht: number; wt: number; tec: number } {
   let h = 7;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const [ht, wt] = BODY[natural];
-  return { ht: ht + (h % 9) - 4, wt: wt + ((h >>> 4) % 11) - 5 };
+  return { ht: ht + (h % 9) - 4, wt: wt + ((h >>> 4) % 11) - 5, tec: KICK_TECH[natural] };
 }
+
+/** Kicktechnik je Stammposition: Back Three und Fly-half kicken im Training viel, Stürmer kaum. */
+const KICK_TECH: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 2, 10: 3, 11: 2, 12: 2, 13: 2, 14: 2, 15: 3 };
 
 export const STAT_LABELS: Record<keyof PlayerStats, string> = {
   spd: 'Tempo',
@@ -73,6 +78,7 @@ export const STAT_LABELS: Record<keyof PlayerStats, string> = {
   fng: 'Fangen',
   ht: 'Größe',
   wt: 'Gewicht',
+  tec: 'Kicktechnik',
 };
 
 /** Typische Werte je Rückennummer: [Tempo, Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen] */
@@ -111,8 +117,8 @@ export const SAMPLE_TEAMS: Record<TeamId, TeamInfo> = {
 
 /** Passweite: 12 m + 5 × Passen + 2 × Kraft. */
 export const passRange = (p: PlayerStats): number => 12 + p.pas * 5 + p.str * 2;
-/** Kickweite: 18 m + 10 × Kicken (Frei- und Straftritte +15 m). */
-export const kickRange = (p: PlayerStats): number => 18 + p.kck * 10;
+/** Kickweite: 20 m + 6 × Kicken + 2 × Kraft + 4 × Kicktechnik (Frei- und Straftritte +15 m). */
+export const kickRange = (p: PlayerStats): number => 20 + p.kck * 6 + p.str * 2 + (p.tec ?? 0) * 4;
 
 /** Lineout: Größenbonus des Springers (ab 194 cm +1, ab 200 cm +2). */
 export const jumpBonus = (p: { ht: number }): number => (p.ht >= 200 ? 2 : p.ht >= 194 ? 1 : 0);

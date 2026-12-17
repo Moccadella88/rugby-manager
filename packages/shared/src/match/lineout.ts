@@ -1,0 +1,106 @@
+/**
+ * Lineout (Law 18) mit Gruppen: je ein Fänger mit zwei Liftern (vorne, Mitte) und ein einzelner Schlussmann hinten.
+ * Das einwerfende Team wählt die Zahl der Spieler (4 oder 7) und das Ziel des Einwurfs, der Gegner wählt, wo er hebt.
+ */
+import { H } from '../constants.ts';
+import { clamp, inField, type Vec } from '../geometry.ts';
+import { jumpBonus, type PlayerState, type TeamId } from '../players.ts';
+import { beatChance } from './plays.ts';
+import type { MatchState } from './types.ts';
+
+export type LineoutTarget = 'front' | 'middle' | 'back';
+export const LINEOUT_COUNTS = [4, 7] as const;
+export const TARGET_LABEL: Record<LineoutTarget, string> = { front: 'vorne', middle: 'Mitte', back: 'hinten' };
+
+/** Mindestwert für einen geraden Einwurf: W6 + Passen des Hookers + 1 (einstudiert) */
+export const THROW_NEED: Record<LineoutTarget, number> = { front: 2, middle: 3, back: 4 };
+/** Malus des Gegners im Luftkampf: er kennt das Timing der Sequenz nicht */
+export const LINEOUT_DEF_MALUS = 2;
+
+export interface LineoutGroup { target: LineoutTarget; catcher: string; lifters: string[] }
+
+/** Reihenfolge der Stürmer in der Gasse (der Hooker wirft ein): Lifter, Fänger, Lifter … Schlussmann */
+const ORDER: Record<number, number[][]> = { 7: [[1, 4, 3], [6, 5, 7], [8]], 4: [[1, 4, 3], [5]] };
+
+/** Gruppen eines Teams in der Gasse; vom Platz gestellte Spieler fallen heraus, die Gruppe wird kleiner. */
+export function lineoutGroups(players: PlayerState[], team: TeamId, count: number): LineoutGroup[] {
+  const on = (n: number) => { const p = players.find(q => q.id === team + n); return !!p && !p.off; };
+  const order = ORDER[count] ?? ORDER[7];
+  const targets: LineoutTarget[] = order.length === 3 ? ['front', 'middle', 'back'] : ['front', 'back'];
+  const out: LineoutGroup[] = [];
+  order.forEach((ns, i) => {
+    const ids = ns.filter(on);
+    if (!ids.length) return;
+    // Fänger: in der Dreiergruppe der mittlere (falls da), sonst der erste
+    const c = ns.length === 3 && on(ns[1]) ? ns[1] : ids[0];
+    out.push({ target: targets[i], catcher: team + c, lifters: ids.filter(n => n !== c).map(n => team + n) });
+  });
+  return out;
+}
+
+/** Spieler, die in der Gasse stehen */
+export const lineoutPlayers = (players: PlayerState[], team: TeamId, count: number): string[] =>
+  lineoutGroups(players, team, count).flatMap(g => [g.catcher, ...g.lifters]);
+
+/**
+ * Aufstellung: Gruppen zwischen 5 und 15 m von der Seitenlinie (Lifter, Fänger, Lifter), 1 m Abstand zwischen den Teams,
+ * Hooker an der Linie, Gedrängehalb als Empfänger, Stürmer außerhalb der Gasse und Hintermannschaft 10 m zurück.
+ */
+export function lineoutFormation(x: number, edgeY: number, thrower: TeamId, players: PlayerState[], count = 7): Record<string, Vec> {
+  const e = edgeY <= 0 ? 0 : H, s = edgeY <= 0 ? 1 : -1, Y = (d: number) => e + s * d, f: Record<string, Vec> = {};
+  for (const t of ['h', 'g'] as TeamId[]) {
+    const side = t === 'h' ? -1 : 1, groups = lineoutGroups(players, t, count);
+    const start: Record<LineoutTarget, number> = { front: 6, middle: 10.5, back: count === 7 ? 15 : 10.8 };
+    for (const g of groups) {
+      const d0 = start[g.target];
+      if (g.target === 'back') { f[g.catcher] = { x: x + side, y: Y(d0) }; continue; }
+      const [l1, l2] = g.lifters;
+      if (l1) f[l1] = { x: x + side, y: Y(d0) };
+      f[g.catcher] = { x: x + side, y: Y(d0 + 1.2) };
+      if (l2) f[l2] = { x: x + side, y: Y(d0 + 2.4) };
+    }
+    f[t + '2'] = thrower === t ? { x: x + side * 0.3, y: Y(0.6) } : { x: x + side * 2, y: Y(2) };
+    f[t + '9'] = { x: x + side * 3, y: Y(count === 7 ? 13 : 10) };
+    // Stürmer außerhalb der Gasse stehen in der Hintermannschaft und sind in der nächsten Phase zusätzliche Läufer
+    const inLine = new Set(lineoutPlayers(players, t, count));
+    const spare = [6, 7, 8].map(n => t + n).filter(id => !inLine.has(id));
+    spare.forEach((id, i) => { f[id] = { x: x + side * 10, y: Y(20 + i * 6) }; });
+    const bk: Record<number, [number, number]> = { 10: [10, 17], 12: [10.5, 25 + spare.length * 4], 13: [11, 33 + spare.length * 4], 11: [13, 45], 14: [12, 58] };
+    for (const n in bk) f[t + n] = { x: x + side * bk[n][0], y: Y(Math.min(bk[n][1], 66)) };
+    f[t + '15'] = { x: clamp(x + side * 22, 6, 114), y: 35 };
+  }
+  for (const k in f) f[k] = inField(f[k]);
+  return f;
+}
+
+/** Ziele, die bei dieser Zahl an Spielern möglich sind */
+export const lineoutTargets = (players: PlayerState[], team: TeamId, count: number): LineoutTarget[] =>
+  lineoutGroups(players, team, count).map(g => g.target);
+
+/** Werte im Luftkampf, wenn der Gegner an derselben Stelle hebt: Angreifer (Timing +1) gegen Verteidiger (Malus). */
+export function lineoutContest(players: PlayerState[], atk: TeamId, count: number, target: LineoutTarget): { atk: number; def: number } | null {
+  const P = (id: string) => players.find(p => p.id === id)!;
+  const ga = lineoutGroups(players, atk, count).find(g => g.target === target);
+  const gd = lineoutGroups(players, atk === 'h' ? 'g' : 'h', count).find(g => g.target === target);
+  if (!ga || !gd) return null;
+  const a = P(ga.catcher), d = P(gd.catcher);
+  return {
+    atk: a.fng + jumpBonus(a) + (ga.lifters.length ? 1 : 0) + 1,
+    def: d.fng + jumpBonus(d) + (gd.lifters.length ? 1 : 0) - LINEOUT_DEF_MALUS,
+  };
+}
+
+/** Chance, dass der Einwurf gerade kommt */
+export function throwChance(players: PlayerState[], team: TeamId, target: LineoutTarget): number {
+  const h = players.find(p => p.id === team + '2');
+  const pas = h && !h.off ? h.pas : 0;
+  let k = 0;
+  for (let r = 1; r <= 6; r++) if (r + pas + 1 >= THROW_NEED[target]) k++;
+  return k / 6;
+}
+
+/** Chance des Gegners, den Ball zu erobern, wenn er an der richtigen Stelle hebt */
+export function stealChance(s: MatchState, atk: TeamId, count: number, target: LineoutTarget): number {
+  const c = lineoutContest(s.players, atk, count, target);
+  return c ? beatChance(c.def, c.atk) : 0;
+}
