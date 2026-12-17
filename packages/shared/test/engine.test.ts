@@ -893,3 +893,16 @@ test('Vorteil beim Straftritt: Grund im Log, vorbei erst nach 30 m, Ballverlust 
   f.act(() => { f.advHome({ x: 50, y: 35 }, 'Test'); const p = f.P('h12'); p.x = 81; f.hold('h12'); f.s.carrier = 'h12'; });
   assert.equal(f.s.flags.adv, null);
 });
+
+test('Kick-off: nur die nächsten Spieler laufen zum Ball, der Rest bleibt breit aufgestellt', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' });
+    const fly = r.events.find(e => e.type === 'anim' && e.ball && e.ball.h >= 1.5 && e.moves.length > 20);
+    if (!fly || fly.type !== 'anim' || !fly.ball) continue;
+    const L = fly.ball;
+    const close = fly.moves.filter(m => dist(m, L) <= 6).length;
+    assert.ok(close <= 9, `seed ${seed}: ${close} Spieler am Ball`);
+    const ys = fly.moves.map(m => m.y);
+    assert.ok(Math.max(...ys) - Math.min(...ys) > 35, `seed ${seed}: Breite ${Math.max(...ys) - Math.min(...ys)}`);
+  }
+});

@@ -231,6 +231,7 @@ Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er aut
 ## Kicks: Flug, Aufsprung und Rollen
 
 - **Flugzeit:** 0,7 Phasen + Kickweite/40 m, höchstens 2,2 Phasen. Ein Grubber ist flach und kurz in der Luft.
+- **Laufwege im Flug:** Nicht alle laufen zum Ball. Beim fangenden Team gehen nur der Fänger und die drei nächsten Unterstützer hin, der Rest stellt sich breit und gestaffelt für die nächsten Spielzüge auf (Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten). Beim kickenden Team jagen die drei nächsten Spieler, die übrigen bilden eine Jagdlinie quer über das Feld, der Fullback bleibt tief.
 - **Fang:** Wer den Landepunkt mit Reaktionszeit und Tempo innerhalb der Flugzeit erreicht, fängt (Fangprobe). Abseits stehende Mitspieler des Kickers zählen nicht (Law 10).
 - **Aufsprung:** Erreicht niemand den Landepunkt, springt der ovale Ball auf. W6: 1–2 bleibt fast liegen, 3–4 springt flach weiter nach vorn, 5 springt zur Seite, 6 springt zurück. Die Rollweite hängt von Kickweite und Kicken ab.
 - **Aufnehmen:** Der erste Spieler, der den rollenden Ball erreicht, nimmt ihn auf: W6 + Ballsicherheit gegen 4. Scheitert er, ist es ein Knock-on.

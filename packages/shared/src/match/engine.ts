@@ -1757,11 +1757,31 @@ export class MatchEngine {
       lifted = active.some(q => q !== rec && q.team === rec.team && q.n <= 8 && dist(q, rec) <= 2.5);
       best = rec;
     }
+    // Nicht alle laufen zum Ball: Nur die nächsten Spieler beider Teams gehen hin (Unterstützer beim Fänger, Jäger beim Kicker),
+    // der Rest stellt sich breit und gestaffelt für die nächsten Spielzüge auf bzw. bildet die Jagdlinie
+    const near = (team: TeamId, n: number, skip: (p: PlayerState) => boolean) =>
+      new Set(active.filter(p => p.team === team && p !== best && p !== chase && !skip(p)).sort((a, b) => dist(a, L) - dist(b, L)).slice(0, n).map(p => p.id));
+    const recTeam: TeamId = kt === 'h' ? 'g' : 'h';
+    const helpers = near(recTeam, 3, () => false), chasers = near(kt, 3, p => offs.has(p.id));
     const moves: [PlayerState, Vec][] = active.map(p => {
       // Fänger und (beim Luftkampf) der Jäger laufen unter den Ball
       const contest = o.restart && !!rec && p === chase;
-      const toward = best === p ? L : contest ? { x: L.x + dir * 0.7, y: L.y } : { x: L.x - dir * (p.team === kt ? 4 : -2), y: L.y };
-      return [p, inField(best === p || contest ? toward : stepToward(p, toward, p.spd * T * (offs.has(p.id) ? 0.5 : 0.95)))] as [PlayerState, Vec];
+      if (best === p) return [p, inField(L)] as [PlayerState, Vec];
+      if (contest) return [p, inField({ x: L.x + dir * 0.7, y: L.y })] as [PlayerState, Vec];
+      let toward: Vec;
+      const side = p.y >= L.y ? 1 : -1;
+      if (helpers.has(p.id)) toward = { x: L.x + dir * 2.5, y: L.y + side * 2.5 };
+      else if (chasers.has(p.id)) toward = { x: L.x - dir * 4, y: L.y + side * 3 };
+      else if (p.team === recTeam) {
+        // Fangendes Team: breit aufgestellt, Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten
+        const wide = Math.abs(p.y - L.y);
+        const depth = p.n === 15 ? 22 : p.n <= 8 ? 5 : clamp(8 + wide * 0.3, 8, 18);
+        toward = { x: L.x + dir * depth, y: clamp(L.y + (p.y - L.y) * 1.15, 3, 67) };
+      } else {
+        // Kickendes Team: Jagdlinie quer über das Feld, der Fullback bleibt tief
+        toward = p.n === 15 ? { x: L.x - dir * 30, y: (35 + L.y) / 2 } : { x: L.x - dir * 10, y: clamp(p.y, 3, 67) };
+      }
+      return [p, inField(stepToward(p, toward, p.spd * T * (offs.has(p.id) ? 0.5 : 0.95)))] as [PlayerState, Vec];
     });
     const shown = out ? { x: L.x, y: L.y < 0 ? -1.5 : H + 1.5 } : L;
     this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: o.grub ? 0.15 : 1.5 });
