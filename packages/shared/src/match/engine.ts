@@ -571,11 +571,11 @@ export class MatchEngine {
     if (!instant && this.deadBallClock()) return;
     // Der Gast wählt seine Kick-off-Aufstellung: meist aufgeteilt (Stürmer auf eine Seite), sonst gleichmäßig
     const r = this.rnd(), style: KickoffStyle = r < 0.35 ? 'splitTop' : r < 0.7 ? 'splitBottom' : 'even';
-    const f = kickoffFormation(style), k = this.P('g10');
+    const k = this.bestKicker('g'), f = this.kickerSlot(kickoffFormation(style), k);
     if (instant) {
       for (const p of this.s.players) { p.x = f[p.id].x; p.y = f[p.id].y; }
       this.ev.push({ type: 'anim', ms: 0, moves: this.s.players.map(p => ({ id: p.id, x: p.x, y: p.y })) });
-    } else this.anim(1000, this.formationMoves(f), { to: { x: f.g10.x + 0.9, y: f.g10.y - 0.9 }, h: 0 });
+    } else this.anim(1000, this.formationMoves(f), { to: { x: f[k.id].x + 0.9, y: f[k.id].y - 0.9 }, h: 0 });
     this.setLanes();
     this.hold(k.id);
     this.s.carrier = k.id;
@@ -618,8 +618,9 @@ export class MatchEngine {
     this.banner('PENALTY');
     this.log(`Penalty für ${this.s.teamNames.h} bei ${Math.round(x)} m. Grund: ${why}.`, 'ok');
     this.s.flags.penWhy = why;
-    const k = nearest(this.team('h'), { x, y });
-    this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
+    const k = this.bestKicker('h');
+    this.log(`Nr. ${k.n} ${k.name} führt aus (beste Kickwerte im Team).`);
+    this.anim(Math.max(600, (dist(k, { x, y }) / k.spd) * 600), [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
     this.hold(k.id);
     this.s.carrier = k.id;
     this.homeGains();
@@ -634,7 +635,7 @@ export class MatchEngine {
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.banner('PENALTY GAST');
     this.log(`Penalty für ${this.s.teamNames.g}. Grund: ${why}.`, 'bad');
-    const k = this.P('g10');
+    const k = this.bestKicker('g');
     if (x <= 45 && !k.off) {
       const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12);
       this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor.`, 'bad');
@@ -660,7 +661,7 @@ export class MatchEngine {
   goalKick(c: PlayerState, kind: 'pen' | 'drop'): void {
     let k = c;
     if (kind === 'pen') {
-      k = this.P('h10');
+      k = this.bestKicker('h');
       if (k !== c) {
         this.anim(500, [[k, { x: c.x - 0.5, y: c.y }], [c, inField({ x: c.x - 3, y: c.y + 3 })]]);
         this.hold(k.id);
@@ -800,12 +801,26 @@ export class MatchEngine {
     return this.turnover(c.x, c.y, 'Ruck verloren.');
   }
 
+  /** Bester Kicker eines Teams auf dem Feld (Kicken, Kicktechnik, Kraft). Er führt Standard-Kicks aus, außer nach einem Mark. */
+  bestKicker(team: TeamId): PlayerState {
+    const score = (p: PlayerState) => p.kck * 2 + (p.tec ?? 0) + p.str * 0.5;
+    const on = this.team(team).filter(p => !p.off);
+    return on.reduce((a, b) => (score(b) > score(a) ? b : a), on[0] ?? this.P(team + '10'));
+  }
+
+  /** Formation mit dem Kicker auf dem Platz der Nr. 10 (die 10 tauscht mit ihm). */
+  kickerSlot(f: Formation, k: PlayerState): Formation {
+    const slot = k.team + '10';
+    if (k.id === slot || !f[slot] || !f[k.id]) return f;
+    return { ...f, [slot]: f[k.id], [k.id]: f[slot] };
+  }
+
   /** Freitritt für Heim nach einem Vergehen des Gasts (Law 20): Die 9 führt aus, Gast geht 10 m zurück. */
   freeKickHome(x: number, y: number, why: string): void {
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
-    const k = this.P('h9').off ? nearest(this.team('h'), { x, y }) : this.P('h9');
-    this.anim(400, [[k, inField({ x, y })]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
+    const k = this.bestKicker('h');
+    this.anim(Math.max(400, (dist(k, { x, y }) / k.spd) * 600), [[k, inField({ x, y })]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
     this.hold(k.id);
     this.s.carrier = k.id;
     this.homeGains();
@@ -1710,7 +1725,7 @@ export class MatchEngine {
     this.banner('TRY GAST');
     this.log(`Try für ${this.s.teamNames.g}: Nr. ${c.n} ${c.name} legt ab. +5`, 'bad');
     this.wait(1000);
-    const k = this.P('g10'), gy = clamp(c.y, 5, 65), spot = { x: OWN_TRY + 15, y: gy };
+    const k = this.bestKicker('g'), gy = clamp(c.y, 5, 65), spot = { x: OWN_TRY + 15, y: gy };
     this.anim(900, [[k, spot]], { to: { x: spot.x - 0.9, y: spot.y }, h: 0 });
     const gw = goalWind(this.s.wind, spot), diff = 4 + Math.floor(Math.abs(gy - 35) / 9) + gw.pen;
     const roll = this.d6(), ok = roll + k.kck >= diff;
@@ -1724,7 +1739,7 @@ export class MatchEngine {
 
   /** Drop-Goal-Versuch des Gasts. */
   aiDropGoal(at: Vec): void {
-    const k = this.P('g10');
+    const k = this.bestKicker('g');
     this.anim(500, [[k, inField({ x: at.x + 6, y: at.y })]], { to: { x: at.x + 6.9, y: at.y - 0.9 }, h: 0.1 });
     this.hold(k.id);
     const d = dist(k, OWN_POSTS), diff = 3 + Math.floor(d / 10) + Math.floor(Math.abs(k.y - 35) / 12);
@@ -1779,9 +1794,9 @@ export class MatchEngine {
     if (team === 'h' && this.advBackGuest('Der Ball ist im Malfeld tot, Drop-out Heim.')) return;
     this.deadBall();
     if (this.deadBallClock()) return;
-    const k = this.P(team + '10'), x = team === 'h' ? MARK_LINE - 1 : OPP_22 + 1;
+    const k = this.bestKicker(team), x = team === 'h' ? MARK_LINE - 1 : OPP_22 + 1;
     this.banner('22 DROP-OUT');
-    const f = dropOutFormation(team, this.s.players);
+    const f = this.kickerSlot(dropOutFormation(team, this.s.players), k);
     this.anim(900, this.formationMoves(f), { to: { x: f[k.id].x + 0.9, y: f[k.id].y - 0.9 }, h: 0 });
     this.hold(k.id);
     this.s.carrier = k.id;
@@ -1804,8 +1819,8 @@ export class MatchEngine {
     this.deadBall();
     if (this.deadBallClock()) return;
     const style = this.s.tactics?.kickoff ?? 'splitTop';
-    const f = mirrorFormation(kickoffFormation(style)), k = this.P('h10');
-    this.anim(1000, this.formationMoves(f), { to: { x: f.h10.x + 0.9, y: f.h10.y - 0.9 }, h: 0 });
+    const k = this.bestKicker('h'), f = this.kickerSlot(mirrorFormation(kickoffFormation(style)), k);
+    this.anim(1000, this.formationMoves(f), { to: { x: f[k.id].x + 0.9, y: f[k.id].y - 0.9 }, h: 0 });
     this.setLanes();
     this.hold(k.id);
     this.s.carrier = k.id;
@@ -2066,7 +2081,7 @@ export class MatchEngine {
     this.banner('TRY!');
     this.log(`Try! Nr. ${c.n} ${c.name} legt ab. +5`, 'ok');
     this.wait(1200);
-    const gy = clamp(c.y, 5, 65), spot = { x: TRY - 15, y: gy }, k = this.P('h10');
+    const gy = clamp(c.y, 5, 65), spot = { x: TRY - 15, y: gy }, k = this.bestKicker('h');
     const f = conversionFormation(spot, k.id, this.team('h'), this.team('g'));
     this.anim(1100, this.formationMoves(f), { to: spot, h: 0 });
     const gw = goalWind(this.s.wind, spot), off = Math.abs(gy - 35), diff = 4 + Math.floor(off / 9) + gw.pen;

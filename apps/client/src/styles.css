@@ -22,7 +22,7 @@ button:disabled{opacity:.45;cursor:default}
 /* Spielbereich */
 .game{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;padding:18px clamp(12px,3vw,28px);max-width:1500px;margin:auto}
 @media(max-width:900px){.game{grid-template-columns:minmax(0,1fr)}}
-#wrap{position:relative;width:100%;aspect-ratio:124/74;border-radius:12px;overflow:hidden;background:#1f5a2b;box-shadow:0 10px 40px #0008}
+#wrap{position:relative;width:100%;aspect-ratio:124/84;border-radius:12px;overflow:hidden;background:#1f5a2b;box-shadow:0 10px 40px #0008}
 #wrap canvas{display:block;touch-action:none}
 .wind{position:absolute;right:10px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#0e1310b3;color:#fff;font:600 14px Inter,sans-serif;pointer-events:none}
 .toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;background:#0e1310ee;border:1px solid var(--ln);padding:8px 14px;border-radius:8px;font-size:14px;pointer-events:none;max-width:90%;text-align:center;animation:toast 2.8s ease forwards}

@@ -968,3 +968,17 @@ test('Eigener Kick-off und Drop-out: Ziel wählen, Drop-Kick mit Malus', () => {
   d.finish();
   assert.equal(d.s.flags.restart?.kind, 'dropout');
 });
+
+test('Standard-Kicks führt der beste Kicker aus, nach einem Mark der Fänger selbst', () => {
+  const e = new MatchEngine(structuredClone(started(6)));
+  const best = e.bestKicker('h');
+  e.act(() => e.penaltyHome(60, 30, 'Test'));
+  assert.equal(e.s.flags.pen, best.id);
+  // Mark: der Fänger führt den Free Kick aus
+  const m = new MatchEngine(structuredClone(started(6)));
+  const c = m.P('h14'); c.x = 20; c.y = 30;
+  m.act(() => { m.hold(c.id); m.s.carrier = c.id; m.s.flags.mark = c.id; });
+  m.s.flags.mark = c.id;
+  const r = applyCommand(m.s, { type: 'markset' });
+  assert.equal(r.state.flags.fk, 'h14');
+});

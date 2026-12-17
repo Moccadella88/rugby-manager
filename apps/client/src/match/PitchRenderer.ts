@@ -209,7 +209,8 @@ export class PitchRenderer {
   private layout(): void {
     const w = this.app.screen.width, h = this.app.screen.height;
     if (!w || !h) return;
-    this.S = Math.min(w / (W + 4), h / (H + 4));
+    // Seitlich mehr Platz hinter den Seitenlinien (je 7 m), damit Kicks ins Aus gut platziert werden können
+    this.S = Math.min(w / (W + 4), h / (H + 14));
     this.OX = (w - W * this.S) / 2;
     this.OY = (h - H * this.S) / 2;
     this.R = clamp(this.S * 1.15, 7, 16);
