@@ -686,6 +686,8 @@ export class MatchEngine {
       guess = cmd.target as LineoutTarget | 'none';
       const r = this.rnd();
       target = tg.includes('middle') ? (r < 0.45 ? 'front' : r < 0.8 ? 'middle' : 'back') : (r < 0.75 ? 'front' : 'back');
+      // Fehlen Spieler (Gelbe Karte), gibt es manche Gruppe nicht
+      if (!tg.includes(target)) target = tg[0];
     }
     return this.throwIn(ls, count, target, guess);
   }
