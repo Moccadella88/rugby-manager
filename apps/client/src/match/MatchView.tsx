@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
-  colorText, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
+  colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -10,13 +10,14 @@ import { PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 
-type Mode = 'idle' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo';
+type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo';
 
 /** Entwurf eines Spielzugs, während der Manager Partner und Option wählt */
 interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' }
 
 const HINT: Record<Mode, string> = {
   idle: 'Klicke einen roten Spieler an: Ballträger für Aktionen mit Ball, Mitspieler für Laufen ohne Ball (Shift-Klick für mehrere).',
+  restart: 'Klicke das Ziel im gelben Kreis an. Drop-Kick: etwas kürzer und ungenauer als aus der Hand, der Ball kann beim Aufsetzen verspringen. Achte auf den Wind!',
   run: 'Klicke aufs Feld: Laufrichtung. Er läuft so weit er kann, bis ein Gegner nah herankommt. Esc bricht ab.',
   step: 'Klicke aufs Feld: Richtung und Ziel des Side-Step-Laufs. Esc bricht ab.',
   pass: 'Klicke einen grün markierten Mitspieler an. Esc bricht ab.',
@@ -35,7 +36,7 @@ const HINT: Record<Mode, string> = {
 /** Modi, in denen ein grün markierter Mitspieler angeklickt wird */
 const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo';
 
-const aiming = (m: Mode) => m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
+const aiming = (m: Mode) => m === 'restart' || m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
 const kicking = (m: Mode) => m === 'kick' || m === 'mark' || m === 'touch';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? ms * 0.4 : ms));
 
@@ -49,6 +50,9 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const [sel, setSel] = useState<string[]>([]);
   const [hover, setHover] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('idle');
+  const restartPending = !!state?.flags.restart;
+  // Eigener Kick-off oder Drop-out: direkt in den Zielmodus mit Reichweitenkreis
+  useEffect(() => { if (restartPending && !busy) setMode('restart'); }, [restartPending, busy]);
   const [draft, setDraft] = useState<Draft>({});
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
@@ -143,6 +147,10 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     const { state: s, sel: sl, mode: m, orders: o } = ui.current;
     if (!s) return;
     const ps = sl.map(id => findPlayer(s, id));
+    if (m === 'restart') {
+      setMode('idle');
+      return send({ type: 'restart', x: w.x, y: w.y });
+    }
     if (kicking(m)) {
       const c = findPlayer(s, s.carrier);
       setOrder({ player: c.id, type: 'kick', x: w.x, y: w.y, free: m !== 'kick', pen: m === 'touch' });
@@ -154,7 +162,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       commit([...rest, ...ps.map(p => ({ player: p.id, type: 'run' as const, x: p.x + w.x - cx, y: p.y + w.y - cy }))]);
     }
     setMode('idle');
-  }, [commit, setOrder]);
+  }, [commit, setOrder, send]);
 
   const tapPlayer = useCallback((id: string, shift: boolean) => {
     const { state: s, busy: b, mode: m, sel: sl, draft: dr } = ui.current;
@@ -274,6 +282,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         }
       }
       // Kreis nur beim Kick (Reichweite); beim Laufen zählt nur die Richtung
+      if (mode === 'restart' && state.flags.restart) { const k = P(state.flags.restart.kicker); o.ranges.push({ at: k, r: dropKickRange(k) }); }
       if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kickRange(p) + (mode === 'kick' ? 0 : 15) }); }
       if (mode === 'pass' || mode === 'offload') {
         const c = P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
@@ -453,6 +462,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           <div className="acts" aria-live="polite">
             {busy ? <span className="mt">Aktion läuft …</span>
               : state?.flags.ruckDef ? defenseBar()
+              : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>
               : state?.flags.lineoutSet ? lineoutBar()
               : state?.flags.maulOpt ? maulBar()
               : mode === 'crossOpt' || mode === 'podOpt' ? playOptions()

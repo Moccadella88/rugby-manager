@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
-  normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
+  normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
-const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
+const started = (seed = 42): MatchState => {
+  const s = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
+  // Eigener Drop-out wartet auf ein Ziel: für die Tests direkt aus dem offenen Spiel weiter
+  s.flags.restart = null;
+  return s;
+};
 
 /** Wählt zufällige, regelkonforme Befehle aus dem Aktionsmenü (wie ein Spieler am Bildschirm). */
 function randomCommand(s: MatchState, r: Rng): Command {
@@ -18,6 +23,7 @@ function randomCommand(s: MatchState, r: Rng): Command {
     const tg = [...lineoutTargets(s.players, ls.thr, ls.count!), ...(ls.thr === 'g' ? ['none' as const] : [])];
     return { type: 'lineout', target: tg[Math.floor(r.next() * tg.length)] };
   }
+  if (s.flags.restart) { const k = findPlayer(s, s.flags.restart.kicker); return { type: 'restart', x: k.x + 20 + r.next() * 30, y: 5 + r.next() * 60 }; }
   if (s.flags.maulOpt) return { type: 'maul', push: r.next() < 0.6 };
   const c = findPlayer(s, s.carrier);
   if (c.team !== 'h' || s.ball.held !== c.id) return { type: 'turn', orders: [] };
@@ -935,4 +941,30 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
   }
   assert.ok(bound > 5, `${bound}`);
   assert.ok(fk >= 1, `${fk}`);
+});
+
+test('Eigener Kick-off und Drop-out: Ziel wählen, Drop-Kick mit Malus', () => {
+  const e = new MatchEngine(structuredClone(started(4)));
+  e.act(() => e.homeKickoff());
+  e.finish();
+  assert.equal(e.s.flags.restart?.kind, 'kickoff');
+  assert.throws(() => applyCommand(e.s, { type: 'turn', orders: [] }), RuleError);
+  const k = findPlayer(e.s, 'h10');
+  assert.ok(dropKickRange(k) < kickRange(k));
+  let hit = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const t = structuredClone(e.s); t.seed = seed;
+    const r = applyCommand(t, { type: 'restart', x: 80, y: 20 });
+    assert.equal(r.state.flags.restart ?? null, null);
+    const d = r.events.find(x => x.type === 'duel' && /Drop-Kick/.test(x.title));
+    assert.ok(d && d.type === 'duel' && d.a.stat?.includes('Drop-Kick'));
+    const fly = r.events.find(x => x.type === 'anim' && x.ball && x.ball.h >= 1.5);
+    if (fly && fly.type === 'anim' && fly.ball && dist(fly.ball, { x: 80, y: 20 }) < 12) hit++;
+  }
+  assert.ok(hit > 10, `${hit}`);
+  // Drop-out
+  const d = new MatchEngine(structuredClone(started(4)));
+  d.act(() => d.dropOut('h'));
+  d.finish();
+  assert.equal(d.s.flags.restart?.kind, 'dropout');
 });

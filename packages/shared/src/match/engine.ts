@@ -9,7 +9,7 @@ import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES,
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
-import { jumpBonus, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
+import { dropKickRange, jumpBonus, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
@@ -81,6 +81,8 @@ const FOUL = {
 const ADV_GAIN = 30;
 /** Wie weit (in Phasen Laufzeit) sich Spieler während eines Rucks neu formieren können */
 const REFORM_REACH = 1;
+/** Drop-Kick-Malus in der Kickprobe (Ball springt vor dem Treffen auf) */
+const DROP_MALUS = 1;
 /** Chance je Scrum, dass sich ein Flanker zu früh löst (Freitritt, Law 19) */
 const SCRUM_EARLY_BREAK = 0.06;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
@@ -132,6 +134,7 @@ export class MatchEngine {
       throw new RuleError(f.ruckDef.kind === 'ruck' ? 'Entscheide zuerst, wie viele Spieler in den Ruck gehen.' : 'Entscheide zuerst, wie viele Stürmer gegen den Maul binden.');
     if (f.lineoutSet && cmd.type !== 'lineout' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst über die Lineout.');
     if (f.maulOpt && cmd.type !== 'maul' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst: Maul schieben oder Ball zur Nr. 9.');
+    if (f.restart && cmd.type !== 'restart' && cmd.type !== 'tactic') throw new RuleError(f.restart.kind === 'kickoff' ? 'Wähle zuerst das Ziel des Kick-offs.' : 'Wähle zuerst das Ziel des Drop-outs.');
     switch (cmd.type) {
       case 'lineout': {
         const ls = f.lineoutSet;
@@ -163,6 +166,16 @@ export class MatchEngine {
         if (!['splitTop', 'splitBottom', 'even'].includes(cmd.kickoff)) throw new RuleError('Unbekannte Kick-off-Aufstellung.');
         this.s.tactics = { ...this.s.tactics, kickoff: cmd.kickoff };
         this.log(`Taktik: Kick-off-Aufstellung ${KICKOFF_TEXT[cmd.kickoff]}.`);
+        // Wartet Heim gerade auf den eigenen Kick-off, stellt sich das Team sofort um
+        if (f.restart?.kind === 'kickoff') this.anim(800, this.formationMoves(mirrorFormation(kickoffFormation(cmd.kickoff)), this.P(f.restart.kicker)));
+        return;
+      }
+      case 'restart': {
+        const rs = f.restart;
+        if (!rs) throw new RuleError('Gerade gibt es keinen eigenen Kick-off oder Drop-out.');
+        if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) throw new RuleError('Ungültiges Ziel.');
+        f.restart = null;
+        this.act(() => this.restartKick(rs, { x: cmd.x, y: cmd.y }));
         return;
       }
       case 'kickoff':
@@ -1773,7 +1786,12 @@ export class MatchEngine {
     this.hold(k.id);
     this.s.carrier = k.id;
     this.setLanes();
-    if (team === 'h') this.homeGains();
+    if (team === 'h') {
+      this.homeGains();
+      this.log(`22-m-Drop-out ${this.s.teamNames.h}: Nr. 10 ${k.name} tritt. Wähle das Ziel des Drop-Kicks.`);
+      this.s.flags.restart = { kind: 'dropout', kicker: k.id };
+      return;
+    }
     const dir = team === 'h' ? 1 : -1;
     const T = { x: x + dir * (28 + this.rnd() * 14), y: 35 + (this.rnd() - 0.5) * 36 };
     const wd = windDrift(this.s.wind, k, T);
@@ -1793,19 +1811,45 @@ export class MatchEngine {
     this.s.carrier = k.id;
     this.homeGains();
     this.banner('KICK-OFF');
-    this.log(`Kick-off durch ${this.s.teamNames.h}, Aufstellung ${KICKOFF_TEXT[style]}.`);
-    this.wait(600);
-    const aim = kickoffAim(style, this.rnd(), this.rnd());
-    const T = { x: HALFWAY + aim.depth, y: aim.y };
-    const wd = windDrift(this.s.wind, k, T), sc = (6 - this.d6()) * 1.5, a = this.rnd() * Math.PI * 2;
-    const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 1, 119), y: T.y + wd.y + Math.sin(a) * sc };
-    if (L.x < HALFWAY + 10) {
-      this.anim(1500, [], { to: L, h: 3 });
-      return this.scrum(HALFWAY, 35, 'g', 'Der Kick-off erreicht die 10-m-Linie nicht.');
+    this.log(`Kick-off durch ${this.s.teamNames.h}, Aufstellung ${KICKOFF_TEXT[style]}. Wähle das Ziel des Drop-Kicks.`);
+    this.s.flags.restart = { kind: 'kickoff', kicker: k.id };
+  }
+
+  /**
+   * Eigener Kick-off oder 22-m-Drop-out als Drop-Kick (Law 12): Der Ball springt vor dem Treffen auf.
+   * Malus gegenüber einem Kick aus der Hand: kürzere Reichweite, −1 in der Probe, größere Streuung,
+   * und bei einer natürlichen 1 verspringt der Ball beim Aufsetzen.
+   */
+  restartKick(rs: { kind: 'kickoff' | 'dropout'; kicker: string }, aim: Vec): void {
+    const k = this.P(rs.kicker), ko = rs.kind === 'kickoff';
+    const T = inField(stepToward(k, aim, dropKickRange(k)));
+    T.y = aim.y < 0 || aim.y > H ? clamp(aim.y, -2, H + 2) : T.y;
+    const dd = dist(k, T);
+    const r = this.duel({
+      title: ko ? 'Kick-off (Drop-Kick)' : '22-m-Drop-out (Drop-Kick)',
+      a: { who: `Nr. ${k.n} ${k.name}`, stat: 'Kicken−1 (Drop-Kick)', bonus: k.kck - DROP_MALUS },
+      b: { who: 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / 15) },
+      tie: 'a', win: 'Sauber getroffen!', lose: 'Der Drop-Kick verzieht.',
+    });
+    let sc = r.ta - r.tb >= 2 ? 2 : r.win ? 5 : 10;
+    if (r.ra === 1) {
+      sc += 8;
+      this.log('Der Ball verspringt beim Aufsetzen: Der Drop-Kick wird ungenau.', 'bad');
     }
-    if (L.y < 0 || L.y > H) {
+    const wd = windDrift(this.s.wind, k, T), a = this.rnd() * Math.PI * 2;
+    const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 1, 119), y: T.y + wd.y + Math.sin(a) * sc };
+    this.log(`Nr. ${k.n} tritt den ${ko ? 'Kick-off' : 'Drop-out'} ${Math.round(dd)} m${sc > 3 ? `, ${Math.round(sc)} m neben das Ziel` : ''}.`);
+    if (ko && L.x < HALFWAY + 10) {
+      this.anim(1500, [], { to: L, h: 3 });
+      return this.scrum(HALFWAY, 35, 'g', 'Der Kick-off erreicht die 10-m-Linie nicht (Law 12).');
+    }
+    if (!ko && L.x <= MARK_LINE) {
+      this.anim(1200, [], { to: L, h: 2 });
+      return this.scrum(MARK_LINE, 35, 'g', 'Der Drop-out überquert die 22-m-Linie nicht (Law 12).');
+    }
+    if (ko && (L.y < 0 || L.y > H)) {
       this.anim(1500, [], { to: { x: L.x, y: clamp(L.y, -1.5, H + 1.5) }, h: 3 });
-      return this.scrum(HALFWAY, 35, 'g', 'Der Kick-off geht direkt ins Aus.');
+      return this.scrum(HALFWAY, 35, 'g', 'Der Kick-off geht direkt ins Aus (Law 12).');
     }
     return this.flyAndLand(k, L, { restart: true });
   }

@@ -36,6 +36,8 @@ export interface MatchFlags {
   lineoutSet?: LineoutSetup | null;
   /** Heim hat die Gasse gewonnen und den Ball im Maul: weiter schieben oder Ball zur 9 */
   maulOpt?: MaulState | null;
+  /** Heim tritt Kick-off oder 22-m-Drop-out: wartet auf das Ziel */
+  restart?: { kind: 'kickoff' | 'dropout'; kicker: string } | null;
   /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
   seq?: number;
   /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
@@ -171,7 +173,9 @@ export type Command =
   /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */
   | { type: 'maul'; push: boolean }
   /** Taktik ändern (kostet keine Phase) */
-  | { type: 'tactic'; kickoff: KickoffStyle };
+  | { type: 'tactic'; kickoff: KickoffStyle }
+  /** Eigener Kick-off oder 22-m-Drop-out: Ziel des Drop-Kicks */
+  | { type: 'restart'; x: number; y: number };
 
 /* ---------- Ereignisse für die Darstellung ---------- */
 

@@ -182,6 +182,9 @@ export const SAMPLE_TEAMS: Record<TeamId, TeamInfo> = {
 export const passRange = (p: PlayerStats): number => Math.round(12 + p.pas * 5 + p.str * 2);
 /** Kickweite: 20 m + 6 × Kicken + Kraft + 5 × Kicktechnik (Boni 0–3; Frei- und Straftritte +15 m). */
 export const kickRange = (p: PlayerStats): number => Math.round(20 + p.kck * 6 + p.str + (p.tec ?? 0) * 5);
+/** Drop-Kick (Kick-off, 22-m-Drop-out, Drop-Goal): der Ball wird erst nach dem Aufspringen getroffen, etwas kürzer als aus der Hand */
+export const DROP_RANGE = 0.9;
+export const dropKickRange = (p: PlayerStats): number => Math.round(kickRange(p) * DROP_RANGE);
 
 /** Lineout: Größenbonus des Springers (ab 194 cm +1, ab 200 cm +2). */
 export const jumpBonus = (p: { ht: number }): number => (p.ht >= 200 ? 2 : p.ht >= 194 ? 1 : 0);
