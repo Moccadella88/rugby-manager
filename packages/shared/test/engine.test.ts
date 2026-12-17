@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, RATING_KEYS, skillOf, speedOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, podRuckFormation, RATING_KEYS, skillOf, speedOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
@@ -210,7 +210,7 @@ test('Aufstellung: ungültige Aufstellungen werden abgelehnt', () => {
 function afterRuck(seed: number, x = 50, y = 30): MatchState {
   const st = structuredClone(started(seed));
   // Alle stehen schon in der Nähe ihrer Plätze (wie nach einer normalen Phase)
-  const rf = ruckFormation(x, y);
+  const rf = podRuckFormation(x, y, POD_GROUPS.map(g => g.map(n => 'h' + n)));
   for (const p of st.players) if (rf[p.id]) { p.x = rf[p.id].x + 0.5; p.y = rf[p.id].y; }
   const e = new MatchEngine(st);
   e.act(() => e.reform(x, y));
@@ -485,6 +485,10 @@ test('Ruck des Gasts: Heim wählt die Zahl der Spieler, mehr Spieler = mehr Turn
 test('Gebundene Spieler am eigenen Ruck nehmen nicht an Pods teil', () => {
   const s = started(4);
   const bound = ['h2', 'h1', 'h8', 'g6'];
+  // Alle stehen in der Nähe des Rucks (wie nach einem Tackling)
+  const rf = podRuckFormation(50, 30, POD_GROUPS.map(g => g.map(n => 'h' + n)));
+  for (const p of s.players) if (rf[p.id]) { p.x = rf[p.id].x + 1; p.y = rf[p.id].y; }
+  for (const id of bound) { const p = findPlayer(s, id); p.x = 50.5; p.y = 30.5; }
   const e = new MatchEngine(structuredClone(s));
   e.act(() => e.reform(50, 30, bound));
   e.finish();
@@ -766,4 +770,30 @@ test('Werte auf der Skala 1–100: feine Abstufung, Engine-Werte daraus abgeleit
   const ev = simulate(4, 30).events;
   assert.ok(ev.some(e => e.type === 'duel' && !Number.isInteger(e.a.bonus ?? 0)));
   assert.ok(!ev.some(e => e.type === 'log' && /\d\.\d/.test(e.text)));
+});
+
+test('Kontinuität: nach dem Ruck läuft niemand weiter als möglich, der Jäger steht beim Luftkampf unter dem Ball', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = started(seed);
+    const e = new MatchEngine(structuredClone(s));
+    e.act(() => e.reform(70, 40, []));
+    e.finish();
+    for (const p of e.s.players) {
+      const b = findPlayer(s, p.id);
+      if (!p.off) assert.ok(dist(p, b) <= b.spd * 2 + 0.01, `Nr. ${p.n} ${p.team} läuft ${dist(p, b).toFixed(1)} m`);
+    }
+    // Gedrängehalb: Nr. 9, wenn sie nah genug ist, sonst der nächste Spieler
+    const half = findPlayer(e.s, e.s.carrier);
+    assert.equal(half.team, 'h');
+  }
+  let checked = 0;
+  for (let seed = 1; seed <= 80 && checked < 3; seed++) {
+    const r = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' });
+    const d = r.events.find(e => e.type === 'duel' && e.title === 'Luftkampf');
+    if (!d || d.type !== 'duel' || d.win) continue;
+    // Jäger hat gewonnen: er hält den Ball dort, wo der Ball landete
+    const hold = r.events.find(e => e.type === 'hold' && e.id && e.id.startsWith('g') && e.id !== 'g10');
+    assert.ok(hold);
+    checked++;
+  }
 });

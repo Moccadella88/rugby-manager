@@ -9,7 +9,7 @@ import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES,
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
-import { jumpBonus, packWeight, weightEdge, type PlayerState, type TeamId } from '../players.ts';
+import { jumpBonus, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
 import {
@@ -378,30 +378,50 @@ export class MatchEngine {
     return true;
   }
 
+  /** Gedrängehalb am Ruck: die Nr. 9, wenn sie nah genug ist (bis 15 m), sonst der nächste freie Spieler. */
+  halfback(team: TeamId, at: Vec, exclude: Set<string>): PlayerState {
+    const n9 = this.P(team + '9');
+    if (!n9.off && !exclude.has(n9.id) && dist(n9, at) <= 15) return n9;
+    const cand = this.team(team).filter(p => !p.off && !exclude.has(p.id));
+    return cand.length ? nearest(cand, at) : n9;
+  }
+
+  /** Bewegungen zur Aufstellung, aber nur so weit, wie jeder Spieler in reach Phasen laufen kann. */
+  reachMoves(f: Formation, reach = 1.2): [PlayerState, Vec][] {
+    return this.s.players.filter(p => f[p.id] && !p.off).map(p => [p, inField(stepToward(p, f[p.id], p.spd * reach))] as [PlayerState, Vec]);
+  }
+
   /** Neue Phase nach gewonnenem Ruck. */
   reform(bx: number, by: number, bound: string[] = []): void {
     const active = podSystem(this.s).active;
     const gBound = bound.filter(id => id[0] === 'g'), hBound = bound.filter(id => id[0] === 'h' && id !== 'h9');
     const all = POD_GROUPS.map(g => g.map(n => 'h' + n));
+    // Gedrängehalb ist die Nr. 9, wenn sie in der Nähe ist, sonst der nächste freie Spieler
+    const half = this.halfback('h', { x: bx, y: by }, new Set(hBound));
     // Vorlage mit allen Plätzen; gebundene Heim-Spieler stehen am Ruck, die anderen verteilen sich laufeffizient
     const t = active ? podRuckFormation(bx, by, all, gBound) : ruckFormation(bx, by, gBound);
     const f: Formation = { ...t, ...boundSpots(bx, by, hBound) };
-    const free = this.team('h').filter(p => !p.off && p.id !== 'h9' && !hBound.includes(p.id));
+    const free = this.team('h').filter(p => !p.off && p !== half && !hBound.includes(p.id));
     let slots = this.team('h').map(p => p.id).filter(id => id !== 'h9');
     for (const d of SLOT_DROP) if (slots.length > free.length) slots = slots.filter(x => x !== d);
     slots = slots.slice(0, free.length);
     const owner = this.assignSlots(t, free, slots);
     for (const [pid, sid] of owner) f[pid] = t[sid];
+    f[half.id] = t.h9;
     for (const p of this.team('h')) if (p.off) delete f[p.id];
     // Gast-Abwehrlinie: die freien Verteidiger nehmen die nächsten Plätze ein
     const gFree = this.team('g').filter(p => !p.off && !gBound.includes(p.id));
     for (const [pid, sid] of this.assignSlots(t, gFree, gFree.map(p => p.id))) f[pid] = t[sid];
     // Pods: wer auf den Pod-Plätzen steht, bildet den Pod (Führer zuerst)
+    // Kontinuität: jeder läuft nur so weit, wie er es schafft, solange der Ruck dauert (etwa 2 Phasen), niemand springt übers Feld
+    const mv = this.reachMoves(f, 2);
+    const at = new Map(mv.map(([p, v]) => [p.id, v]));
     const bySlot = new Map([...owner].map(([pid, sid]) => [sid, pid]));
-    const pods = active ? all.map(g => g.filter(sid => bySlot.has(sid)).map(sid => bySlot.get(sid)!)).filter(g => g.length >= 2) : [];
-    this.hold('h9');
-    this.s.carrier = 'h9';
-    this.anim(900, this.formationMoves(f));
+    // Pod: nur wer seinen Pod-Platz auch erreicht (bis 4 m), gehört dazu
+    const pods = active ? all.map(g => g.filter(sid => bySlot.has(sid) && dist(at.get(bySlot.get(sid)!) ?? t[sid], t[sid]) <= 4).map(sid => bySlot.get(sid)!)).filter(g => g.length >= 2) : [];
+    this.anim(900, mv);
+    this.hold(half.id);
+    this.s.carrier = half.id;
     this.setLanes();
     this.s.flags.bound = bound.length ? bound : null;
     if (active) {
@@ -784,7 +804,7 @@ export class MatchEngine {
 
   /** Ball aus Gasse oder Maul zur 9. Im Maul gebundene Spieler fehlen in der nächsten Phase. */
   maulOut(mo: MaulState): void {
-    const j = this.P(mo.jumper), n9 = this.P('h9');
+    const j = this.P(mo.jumper), n9 = this.halfback('h', j, new Set([j.id, ...mo.pack]));
     const depth = mo.drives ? 2.8 : 1.5;
     this.anim(400, [[n9, inField({ x: j.x - depth - 1, y: j.y + (j.y < 35 ? 1.5 : -1.5) })]], { to: { x: j.x - depth, y: j.y }, h: mo.drives ? 0 : 0.4 });
     this.hold(n9.id);
@@ -1172,7 +1192,7 @@ export class MatchEngine {
 
   /** Pod-Spielzug: Der Gedrängehalb passt auf den Pod-Führer; der Gegner weiß nicht, welche der Optionen kommt. */
   podPlay(pod: PlayerState[], option: PodOption, to: PlayerState | null): void {
-    const nine = this.P('h9'), lead = pod[0], mates = pod.slice(1).filter(p => !p.off);
+    const nine = this.P(this.s.carrier), lead = pod[0], mates = pod.slice(1).filter(p => !p.off);
     const label = pod.map(p => p.n).join('-');
     this.banner('POD');
     this.log(`Pod-Spielzug mit Pod ${label}: ${option === 'crash' ? 'Nr. ' + lead.n + ' rennt selbst rein' : option === 'pop' ? 'Pop-Pass im Pod' : 'Pass hinter den Pod'}.`);
@@ -1293,14 +1313,20 @@ export class MatchEngine {
   /** Gast stellt sich nach dem Ruck neu auf (gespiegelte Ruck-Aufstellung, Heim verteidigt). */
   aiReform(bx: number, by: number): void {
     const t = aiRuckFormation(bx, by, [...this.bound]), f: Formation = { ...t };
-    // Beide Teams verteilen sich laufeffizient auf die Plätze (der Gedrängehalb geht zum Ruck)
+    // Gedrängehalb: Nr. 9 in der Nähe, sonst der nächste Spieler am Ball
+    const half = this.halfback('g', { x: bx, y: by }, this.bound);
+    // Beide Teams verteilen sich laufeffizient auf die Plätze, die in der Nähe stehen, rücken nach
     for (const team of ['g', 'h'] as TeamId[]) {
-      const free = this.team(team).filter(p => !p.off && !this.bound.has(p.id) && p.id !== 'g9');
-      for (const [pid, sid] of this.assignSlots(t, free, free.map(p => p.id))) f[pid] = t[sid];
+      const free = this.team(team).filter(p => !p.off && !this.bound.has(p.id) && p !== half);
+      const slots = free.map(p => p.id);
+      // Der Platz der Nr. 9 (am Ruck) ist vergeben; ihr Spieler bekommt den freien Platz des Gedrängehalbs
+      if (team === 'g' && half.id !== 'g9') { const i = slots.indexOf('g9'); if (i >= 0) slots[i] = half.id; }
+      for (const [pid, sid] of this.assignSlots(t, free, slots)) f[pid] = t[sid];
     }
-    this.hold('g9');
-    this.s.carrier = 'g9';
-    this.anim(800, this.formationMoves(f));
+    f[half.id] = t.g9;
+    this.anim(800, this.reachMoves(f, 2));
+    this.hold(half.id);
+    this.s.carrier = half.id;
     this.setLanes();
   }
 
@@ -1310,12 +1336,15 @@ export class MatchEngine {
    */
   aiPhase(at: Vec, phase = 0): void {
     this.aiReform(at.x, at.y);
-    const nine = this.P('g9');
+    const nine = this.P(this.s.carrier);
     const r = this.rnd();
     const pool = r < 0.4 ? [1, 3, 4, 5, 6, 7, 8] : r < 0.7 ? [10, 12] : [12, 13, 11, 14, 15];
     // Gebundene Spieler (am letzten Ruck oder Maul) stehen für diese Phase nicht zur Verfügung
-    let cands = pool.map(n => this.P('g' + n)).filter(p => !p.off && !this.bound.has(p.id));
-    if (!cands.length) cands = [10, 12, 13, 15].map(n => this.P('g' + n)).filter(p => !p.off && !this.bound.has(p.id));
+    // Nur Spieler in Passweite des Gedrängehalbs kommen als Läufer in Frage (Kontinuität)
+    const ok = (p: PlayerState) => !p.off && !this.bound.has(p.id) && p !== nine && dist(p, nine) <= passRange(nine);
+    let cands = pool.map(n => this.P('g' + n)).filter(ok);
+    if (!cands.length) cands = this.team('g').filter(ok);
+    if (!cands.length) cands = this.team('g').filter(p => !p.off && p !== nine).sort((a, b) => dist(a, nine) - dist(b, nine)).slice(0, 1);
     const run = cands[Math.floor(this.rnd() * cands.length)] ?? this.P('g10');
     const kind = run.n <= 8 ? 'Pick-and-Go der Stürmer' : run.n <= 12 ? 'Angriff über die erste Linie' : 'Angriff über außen';
     // Pass: W6 + Passen + Ballsicherheit gegen Distanz
@@ -1606,8 +1635,10 @@ export class MatchEngine {
       best = rec;
     }
     const moves: [PlayerState, Vec][] = active.map(p => {
-      const toward = best === p ? L : { x: L.x - dir * (p.team === kt ? 4 : -2), y: L.y };
-      return [p, inField(stepToward(p, toward, p.spd * T * (offs.has(p.id) ? 0.5 : 0.95)))] as [PlayerState, Vec];
+      // Fänger und (beim Luftkampf) der Jäger laufen unter den Ball
+      const contest = o.restart && !!rec && p === chase;
+      const toward = best === p ? L : contest ? { x: L.x + dir * 0.7, y: L.y } : { x: L.x - dir * (p.team === kt ? 4 : -2), y: L.y };
+      return [p, inField(best === p || contest ? toward : stepToward(p, toward, p.spd * T * (offs.has(p.id) ? 0.5 : 0.95)))] as [PlayerState, Vec];
     });
     const shown = out ? { x: L.x, y: L.y < 0 ? -1.5 : H + 1.5 } : L;
     this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: o.grub ? 0.15 : 1.5 });

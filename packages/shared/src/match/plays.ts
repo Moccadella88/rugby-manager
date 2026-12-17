@@ -115,7 +115,7 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
     case 'pod': {
       const pods = activePods(s);
       if (!pods.length) throw new RuleError('Pod-Spielzüge gibt es direkt nach einem gewonnenen Ruck.');
-      if (s.carrier !== 'h9') throw new RuleError('Den Pod-Spielzug startet der Scrum-half.');
+      if (pods.some(g => g.includes(s.carrier))) throw new RuleError('Den Pod-Spielzug startet der Gedrängehalb am Ruck.');
       if (!Number.isInteger(sp.pod) || !pods[sp.pod]) throw new RuleError('Diesen Pod gibt es nicht.');
       if (sp.option === 'crash') return { play: 'pod', pod: sp.pod, option: 'crash' };
       if (sp.option !== 'pop' && sp.option !== 'back') throw new RuleError('Unbekannte Pod-Option.');
@@ -131,7 +131,7 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   if (ids.length !== 1 || ids[0] !== s.carrier || !canStartPlay(s)) return [];
   const out: MenuAction[] = [];
   const pods = activePods(s);
-  if (pods.length && s.carrier === 'h9') pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
+  if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   if (loopPartners(s).length) out.push({ id: 'play_loop', label: 'Spielzug: Loop' });
   if (crossPartners(s).length) out.push({ id: 'play_cross', label: 'Spielzug: Crosslauf' });
   return out;
