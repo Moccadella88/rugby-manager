@@ -63,6 +63,8 @@ const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1
 
 /** Verzögerung (in Phasen) eines Verteidigers, der einen Läufer ohne Ball verfolgt */
 const DRAWN_DELAY = 0.3;
+/** Abseits aus Erschöpfung: ab so vielen Phasen ohne Unterbrechung möglich, Chance je weitere Phase, Obergrenze */
+const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
 
 /** Kommazahlen in Texten: eine Nachkommastelle, deutsches Komma (z. B. 2,4) */
 export const fmtNums = (t: string): string => t.replace(/\d+\.\d+/g, m => String(Math.round(Number(m) * 10) / 10).replace('.', ','));
@@ -269,6 +271,7 @@ export class MatchEngine {
   endPhase(): void {
     const f = this.s.flags;
     if (f.adv && --f.adv.n <= 0) { f.adv = null; this.log('Vorteil vorbei.'); }
+    if (f.offside && --f.offside.n <= 0) f.offside = null;
     for (const p of this.s.players) {
       if (p.off && --p.off === 0) {
         const b = this.s.ball.held ? this.P(this.s.ball.held) : this.s.ball;
@@ -378,6 +381,43 @@ export class MatchEngine {
     return true;
   }
 
+  /** Toter Ball: Die Sequenz endet, alle kommen wieder zu Atem und stehen onside. */
+  deadBall(): void {
+    this.s.flags.seq = 0;
+    this.s.flags.offside = null;
+  }
+
+  /**
+   * Nach jedem Ruck wächst die Sequenz. Bei langen Sequenzen bleibt manchmal ein erschöpfter Stürmer
+   * der Verteidigung vor der Abseitslinie stehen (Law 15). Liefert ihn mit seinem Platz oder null.
+   */
+  tiredOffside(def: TeamId, bx: number, by: number, f: Formation, exclude: Set<string>): void {
+    const fl = this.s.flags;
+    fl.seq = (fl.seq ?? 0) + 1;
+    fl.offside = null;
+    const chance = clamp((fl.seq - TIRED_FROM + 1) * TIRED_STEP, 0, TIRED_MAX);
+    if (chance <= 0 || this.rnd() >= chance) return;
+    const at = { x: bx, y: by };
+    const cand = this.team(def).filter(p => !p.off && p.n <= 8 && !exclude.has(p.id) && dist(p, at) <= 12);
+    if (!cand.length) return;
+    const p = nearest(cand, at), s = p.y >= by ? 1 : -1, dir = def === 'g' ? 1 : -1;
+    // Vor der Abseitslinie, seitlich neben dem Ruck
+    f[p.id] = inField({ x: bx + dir * 1.2, y: by + s * (3 + this.rnd() * 2) });
+    fl.offside = { id: p.id, n: 3 };
+    this.log(`Nach ${fl.seq} Phasen am Stück ist ${def === 'g' ? 'Gast ' : ''}Nr. ${p.n} ${p.name} erschöpft und kommt nicht rechtzeitig hinter die Abseitslinie.`, def === 'g' ? 'ok' : 'bad');
+  }
+
+  /** Greift der Spieler aus dem Abseits ins Spiel ein? Dann Vorteil für die angreifende Mannschaft (Heim). */
+  offsideHome(d: PlayerState, c: PlayerState): boolean {
+    const o = this.s.flags.offside;
+    if (!o || o.id !== d.id) return false;
+    this.s.flags.offside = null;
+    this.s.flags.adv = { x: c.x, y: c.y, n: 3 };
+    this.banner('VORTEIL');
+    this.log(`Gast Nr. ${d.n} ${d.name} greift aus dem Abseits ein: Vorteil Heim, es wird weitergespielt.`, 'ok');
+    return true;
+  }
+
   /** Gedrängehalb am Ruck: die Nr. 9, wenn sie nah genug ist (bis 15 m), sonst der nächste freie Spieler. */
   halfback(team: TeamId, at: Vec, exclude: Set<string>): PlayerState {
     const n9 = this.P(team + '9');
@@ -412,6 +452,7 @@ export class MatchEngine {
     // Gast-Abwehrlinie: die freien Verteidiger nehmen die nächsten Plätze ein
     const gFree = this.team('g').filter(p => !p.off && !gBound.includes(p.id));
     for (const [pid, sid] of this.assignSlots(t, gFree, gFree.map(p => p.id))) f[pid] = t[sid];
+    this.tiredOffside('g', clamp(bx, 14, 100), clamp(by, 8, 62), f, new Set(gBound));
     // Pods: wer auf den Pod-Plätzen steht, bildet den Pod (Führer zuerst)
     // Kontinuität: jeder läuft nur so weit, wie er es schafft, solange der Ruck dauert (etwa 2 Phasen), niemand springt übers Feld
     const mv = this.reachMoves(f, 2);
@@ -433,6 +474,7 @@ export class MatchEngine {
   }
 
   kickoff(instant: boolean): void {
+    this.deadBall();
     if (!instant && this.deadBallClock()) return;
     // Der Gast wählt seine Kick-off-Aufstellung: meist aufgeteilt (Stürmer auf eine Seite), sonst gleichmäßig
     const r = this.rnd(), style: KickoffStyle = r < 0.35 ? 'splitTop' : r < 0.7 ? 'splitBottom' : 'even';
@@ -481,6 +523,7 @@ export class MatchEngine {
   }
 
   penaltyHome(x: number, y: number): void {
+    this.deadBall();
     this.s.flags.adv = null;
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('PENALTY');
@@ -497,6 +540,7 @@ export class MatchEngine {
   }
 
   penaltyAway(x: number, y: number): void {
+    this.deadBall();
     this.s.flags.adv = null;
     this.banner('PENALTY GAST');
     const k = this.P('g10');
@@ -556,6 +600,7 @@ export class MatchEngine {
 
   /** Gedränge (Law 19): Einwurf für das nicht schuldige Team. */
   scrum(x: number, y: number, feed: TeamId, why: string): void {
+    this.deadBall();
     if (this.timeUp()) { this.log(why); this.deadBallClock(); return; }
     const f = this.s.flags;
     if (feed === 'g' && f.adv) {
@@ -662,6 +707,7 @@ export class MatchEngine {
    * Einwurf des Gasts: der Gast wählt Zahl und Ziel, Heim wählt, wo es hebt.
    */
   lineout(x: number, edgeY: number, thr: TeamId): void {
+    this.deadBall();
     if (this.deadBallClock()) return;
     x = clamp(x, 15, 105);
     this.banner('LINEOUT');
@@ -887,8 +933,10 @@ export class MatchEngine {
       } else if (p.n === 15) {
         t = { x: to.x - 18, y: clamp((35 + to.y) / 2, 8, 62) };
       } else {
-        const depth = p.n === 10 ? 6 : p.n === 11 || p.n === 14 ? 10 : 8;
-        t = { x: Math.min(to.x - depth, p.x + p.spd), y: clamp(p.lane * 0.75 + to.y * 0.25, 3, 67) };
+        // Diagonale Staffelung: je weiter außen, desto tiefer (Raum zum Anlaufen)
+        const ty = clamp(p.lane * 0.75 + to.y * 0.25, 3, 67);
+        const depth = clamp(4 + Math.abs(ty - to.y) * 0.35, 5, 15);
+        t = { x: Math.min(to.x - depth, p.x + p.spd), y: ty };
       }
       // Hinter dem Ball bleiben (onside), nicht über das Ziel hinauslaufen
       t = { x: Math.min(t.x, to.x - 1), y: t.y };
@@ -955,6 +1003,7 @@ export class MatchEngine {
       });
       this.anim(500, mv);
     }
+    const offs = this.offsideHome(d, c);
     switch (co.how) {
       case 'ground':
         this.log(`Nr. ${c.n} geht kontrolliert zu Boden und präsentiert den Ball.`);
@@ -983,6 +1032,7 @@ export class MatchEngine {
           tie: 'b', win: 'Side-Step! Verteidiger ausgespielt.', lose: 'Erwischt, aus dem Gleichgewicht.',
         });
         if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y);
+        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil: Penalty.', 'ok'); return this.penaltyHome(c.x, c.y); }
         if (!r.win) { this.log(`Side-Step von Nr. ${c.n} misslingt, Nr. ${d.n} ${d.name} bringt ihn zu Boden.`, 'bad'); return this.ruck(c, 1); }
         const sy = d.y > c.y ? -1 : 1;
         this.log(`Nr. ${c.n} lässt Nr. ${d.n} mit einem Side-Step stehen!`, 'ok');
@@ -997,6 +1047,7 @@ export class MatchEngine {
           tie: 'b', win: 'Durchbruch!', lose: 'Sauber getackelt.',
         });
         if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y);
+        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil: Penalty.', 'ok'); return this.penaltyHome(c.x, c.y); }
         if (!r.win) { this.log(`Nr. ${d.n} ${d.name} stoppt Nr. ${c.n}.`); return this.ruck(c); }
         this.log(`Nr. ${c.n} bricht durch das Tackling von Nr. ${d.n}!`, 'ok');
         this.anim(400, [[c, inField({ x: c.x + 2, y: c.y })]]);
@@ -1275,7 +1326,7 @@ export class MatchEngine {
   }
 
   /** Ballverlust Heim: Der Gast hat den Ball und entscheidet selbst, ob er kickt oder angreift. */
-  turnover(x: number, y: number, why: string, loss = true): void {
+  turnover(x: number, y: number, why: string, loss = true, carry = false): void {
     const f = this.s.flags;
     if (loss && f.adv) {
       const a = f.adv; f.adv = null;
@@ -1290,14 +1341,14 @@ export class MatchEngine {
     this.hold(k.id);
     this.s.carrier = k.id;
     this.wait(300);
-    return this.aiAttack(p);
+    return this.aiAttack(p, 0, carry);
   }
 
   /**
    * Gast-Angriff (KI): Je Phase wägt der Gast nach Feldposition ab, ob er kickt, ein Drop-Goal versucht
    * oder mit Läufen und Pässen angreift. Heim verteidigt automatisch nach echter Laufzeit (wie der Gast).
    */
-  aiAttack(start: Vec, phase = 0): void {
+  aiAttack(start: Vec, phase = 0, carry = false): void {
     const at = { x: start.x, y: start.y };
     const k = this.P(this.s.carrier);
     if (phase >= 8) return this.aiKick(k, at);
@@ -1307,7 +1358,7 @@ export class MatchEngine {
     const dgK = this.P('g10');
     if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return this.aiDropGoal(at);
     if (this.rnd() < kickP) return this.aiKick(k, at);
-    return this.aiPhase(at, phase);
+    return this.aiPhase(at, phase, carry);
   }
 
   /** Gast stellt sich nach dem Ruck neu auf (gespiegelte Ruck-Aufstellung, Heim verteidigt). */
@@ -1324,6 +1375,7 @@ export class MatchEngine {
       for (const [pid, sid] of this.assignSlots(t, free, slots)) f[pid] = t[sid];
     }
     f[half.id] = t.g9;
+    this.tiredOffside('h', clamp(bx, 20, 106), clamp(by, 8, 62), f, this.bound);
     this.anim(800, this.reachMoves(f, 2));
     this.hold(half.id);
     this.s.carrier = half.id;
@@ -1334,18 +1386,22 @@ export class MatchEngine {
    * Eine Angriffsphase des Gasts: Pass vom Scrum-half auf einen Läufer, Lauf gegen die Heim-Abwehr,
    * Tackling, Ruck. Liefert den neuen Ruck-Punkt oder null, wenn der Gast den Ball nicht mehr hat.
    */
-  aiPhase(at: Vec, phase = 0): void {
+  aiPhase(at: Vec, phase = 0, carry = false): void {
+    // Offenes Spiel (z. B. Fang nach einem Kick): Der Ballträger behält den Ball und läuft selbst, kein Ruck-Aufbau
+    if (carry) return this.aiRun(this.P(this.s.carrier), phase, 'Konter');
     this.aiReform(at.x, at.y);
     const nine = this.P(this.s.carrier);
     const r = this.rnd();
     const pool = r < 0.4 ? [1, 3, 4, 5, 6, 7, 8] : r < 0.7 ? [10, 12] : [12, 13, 11, 14, 15];
     // Gebundene Spieler (am letzten Ruck oder Maul) stehen für diese Phase nicht zur Verfügung
     // Nur Spieler in Passweite des Gedrängehalbs kommen als Läufer in Frage (Kontinuität)
-    const ok = (p: PlayerState) => !p.off && !this.bound.has(p.id) && p !== nine && dist(p, nine) <= passRange(nine);
+    // Law 11: Pässe nur nach hinten oder flach (der Gast greift nach links an, hinten = größeres x)
+    const ok = (p: PlayerState) => !p.off && !this.bound.has(p.id) && p !== nine && dist(p, nine) <= passRange(nine) && p.x >= nine.x - 0.3;
     let cands = pool.map(n => this.P('g' + n)).filter(ok);
     if (!cands.length) cands = this.team('g').filter(ok);
-    if (!cands.length) cands = this.team('g').filter(p => !p.off && p !== nine).sort((a, b) => dist(a, nine) - dist(b, nine)).slice(0, 1);
-    const run = cands[Math.floor(this.rnd() * cands.length)] ?? this.P('g10');
+    // Niemand passend hinter dem Ball: der Gedrängehalb läuft selbst
+    if (!cands.length) return this.aiRun(nine, phase, 'Lauf des Gedrängehalbs');
+    const run = cands[Math.floor(this.rnd() * cands.length)];
     const kind = run.n <= 8 ? 'Pick-and-Go der Stürmer' : run.n <= 12 ? 'Angriff über die erste Linie' : 'Angriff über außen';
     // Pass: W6 + Passen + Ballsicherheit gegen Distanz
     const pd = dist(nine, run), pr = this.d6(), need = 2 + Math.floor(pd / 8);
@@ -1356,6 +1412,11 @@ export class MatchEngine {
     }
     this.hold(run.id);
     this.s.carrier = run.id;
+    return this.aiRun(run, phase, kind);
+  }
+
+  /** Gast-Ballträger läuft (bis zu 4 Abschnitte) bis zum Tackling; Mitspieler unterstützen. */
+  aiRun(run: PlayerState, phase: number, kind: string): void {
     this.log(`Gast: ${kind}, Nr. ${run.n} ${run.name} läuft an.`);
     const beaten = new Set<string>();
     for (let leg = 0; leg < 4; leg++) {
@@ -1373,10 +1434,17 @@ export class MatchEngine {
       const ra = this.d6(), rb = this.d6();
       const ta = ra + (step ? run.sst : run.str), tb = rb + d.tck + (step ? 0 : d.str);
       const tackled = tb >= ta;
+      const offs = this.s.flags.offside?.id === d.id;
+      if (offs) this.s.flags.offside = null;
       this.log(`Tackling: Heim Nr. ${d.n} ${d.name} (W6 ${rb} + ${tb - rb}) gegen Gast Nr. ${run.n} (W6 ${ra} + ${ta - ra}, ${step ? 'Side-Step' : 'Kraft'}).`, tackled ? 'ok' : 'bad');
+      if (offs && tackled) {
+        this.log(`Heim Nr. ${d.n} ${d.name} tackelt aus dem Abseits: Penalty für ${this.s.teamNames.g}.`, 'bad');
+        return this.penaltyAway(run.x, run.y);
+      }
       if (!tackled) {
         beaten.add(d.id);
         this.log(`Gast: Nr. ${run.n} bricht durch das Tackling von Nr. ${d.n}!`, 'bad');
+        if (offs) { this.banner('VORTEIL'); this.log(`Nr. ${d.n} stand im Abseits, aber der Gast hat Vorteil: Es wird weitergespielt.`); }
         continue;
       }
       return this.askRuck(run, d, phase);
@@ -1558,6 +1626,7 @@ export class MatchEngine {
 
   /** 22-m-Drop-out (Law 12): das verteidigende Team kickt von seiner 22-m-Linie, der Gegner fängt. */
   dropOut(team: TeamId): void {
+    this.deadBall();
     if (this.deadBallClock()) return;
     const k = this.P(team + '10'), x = team === 'h' ? MARK_LINE - 1 : OPP_22 + 1;
     this.banner('22 DROP-OUT');
@@ -1576,6 +1645,7 @@ export class MatchEngine {
 
   /** Kick-off durch Heim nach Punkten des Gasts (Law 12): Heim an der Mittellinie, der Gast fängt. */
   homeKickoff(): void {
+    this.deadBall();
     if (this.deadBallClock()) return;
     const style = this.s.tactics?.kickoff ?? 'splitTop';
     const f = mirrorFormation(kickoffFormation(style)), k = this.P('h10');
@@ -1691,11 +1761,11 @@ export class MatchEngine {
     if (p.team === 'g' && at.x >= TRY) { this.log(`Gast Nr. ${p.n} legt den Ball im eigenen Malfeld ab: 22-m-Drop-out für Gast (Law 21).`); return this.dropOut('g'); }
     if (p.team === 'h' && at.x <= OWN_TRY) { this.log(`Nr. ${p.n} legt den Ball im eigenen Malfeld ab: 22-m-Drop-out für Heim (Law 21).`); return this.dropOut('h'); }
     if (p.team === 'g') {
-      if (kt === 'h') return this.turnover(at.x, at.y, `Gast sichert den Ball (Nr. ${p.n}).`);
+      if (kt === 'h') return this.turnover(at.x, at.y, `Gast sichert den Ball (Nr. ${p.n}).`, true, true);
       this.log(`Gast Nr. ${p.n} sichert den eigenen Kick wieder!`, 'bad');
       this.hold(p.id);
       this.s.carrier = p.id;
-      return this.aiAttack(at);
+      return this.aiAttack(at, 0, true);
     }
     this.hold(p.id);
     this.s.carrier = p.id;

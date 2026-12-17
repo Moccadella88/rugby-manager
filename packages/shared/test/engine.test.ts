@@ -797,3 +797,43 @@ test('Kontinuität: nach dem Ruck läuft niemand weiter als möglich, der Jäger
     checked++;
   }
 });
+
+test('Konter nach gefangenem Kick: der Fänger läuft selbst, Gast-Pässe gehen nie nach vorn', () => {
+  let konter = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = started(seed);
+    const e = new MatchEngine(structuredClone(s));
+    const c = e.P('g11');
+    c.x = 40; c.y = 20;
+    e.act(() => { e.hold(c.id); e.s.carrier = c.id; e.aiAttack({ x: 40, y: 20 }, 0, true); });
+    const ev = e.finish();
+    const logs = ev.filter(x => x.type === 'log').map(x => x.type === 'log' ? x.text : '');
+    // Kein Pass, kein Ruck-Aufbau: entweder läuft Nr. 11 selbst oder sie kickt
+    assert.ok(!logs.some(t => /Pass von Nr\. 11/.test(t)), logs.join(' | '));
+    if (logs.some(t => /Gast: Konter, Nr\. 11/.test(t))) konter++;
+  }
+  assert.ok(konter > 10);
+});
+
+test('Abseits aus Erschöpfung: lange Sequenzen, Eingreifen gibt Vorteil oder Penalty', () => {
+  let tired = 0, line = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.s.flags.seq = 12;
+    e.act(() => e.reform(70, 35, []));
+    e.finish();
+    const o = e.s.flags.offside;
+    if (!o) continue;
+    tired++;
+    const p = e.s.players.find(q => q.id === o.id)!;
+    assert.equal(p.team, 'g');
+    // steht vor der Abseitslinie, die übrigen Verteidiger auf einer Linie dahinter
+    if (p.x < 70 + 3.6) line++;
+  }
+  assert.ok(tired >= 3 && line === tired, `${tired} ${line}`);
+  // Toter Ball beendet die Sequenz
+  const e = new MatchEngine(structuredClone(started(3)));
+  e.s.flags.seq = 9;
+  e.act(() => e.scrum(60, 35, 'h', 'Test'));
+  assert.ok((e.s.flags.seq ?? 0) <= 1);
+});

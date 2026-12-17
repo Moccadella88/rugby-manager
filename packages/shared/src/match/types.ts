@@ -32,6 +32,10 @@ export interface MatchFlags {
   lineoutSet?: LineoutSetup | null;
   /** Heim hat die Gasse gewonnen und den Ball im Maul: weiter schieben oder Ball zur 9 */
   maulOpt?: MaulState | null;
+  /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
+  seq?: number;
+  /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
+  offside?: { id: string; n: number } | null;
 }
 
 export interface LineoutSetup {

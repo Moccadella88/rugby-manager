@@ -132,6 +132,10 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 **Ruck (Law 15)**
 
 - Die Abseitslinie jedes Teams läuft durch den hintersten Fuß eines Ruck-Spielers. Hinzukommende Spieler müssen von hinten eintreten.
+- **Abwehrlinie:** Die Verteidiger stehen in einer geraden Linie direkt auf Höhe der Abseitslinie. Die angreifende Hintermannschaft steht diagonal gestaffelt: je weiter außen, desto tiefer, damit sie Raum zum Anlaufen hat.
+- **Abseits aus Erschöpfung:** Jeder Ruck verlängert die Sequenz; ein toter Ball (Gedränge, Gasse, Straftritt, Kick-off, Drop-out) beendet sie. Ab der 4. Phase am Stück kann ein müder Stürmer der Verteidigung vor der Abseitslinie stehen bleiben (5 % je weitere Phase, höchstens 30 %). Er ist orange markiert. Greift er ein (Tackling), gibt es Vorteil für die angreifende Mannschaft. Stoppt sein Tackling den Angriff, gibt es sofort den Straftritt. Bricht der Ballträger durch, läuft das Spiel weiter. Greift Heim an, geht es bei einem Ballverlust oder Regelverstoß innerhalb des Vorteils zurück zum Straftritt.
+- **Konter nach einem Kick:** Wer einen Kick fängt oder aufnimmt, behält den Ball und läuft selbst, bis er eine Aktion ausführt (Lauf bis zum Tackling, Kick). Erst danach entsteht ein Ruck.
+- **Vorpass:** Auch die KI passt nur nach hinten oder flach. Steht niemand in Passweite hinter dem Ball, läuft der Gedrängehalb selbst.
 - **Ruck-Probe:** W6 + Unterstützer im Umkreis von 5 m (höchstens +3) gegen dasselbe beim Gegner. Bei Gleichstand gewinnt das Team mit Ball.
 - **Neuformierung:** Nach dem Ruck laufen die Spieler laufeffizient auf die Plätze der neuen Aufstellung (kürzeste Wege, Rollenwechsel kosten etwas, Fly-half und Fullback bleiben möglichst auf ihren Plätzen). Pods bestehen aus den Spielern, die auf den Pod-Plätzen landen, dadurch wechseln die Pods.
 - **Gebundene Spieler:** Ballträger, Tackler und alle Ruck-Spieler bleiben nach dem Tackling in der Situation gebunden. In der folgenden Phase stehen sie am Ruck, nehmen nicht an Pods teil und können nicht tackeln.

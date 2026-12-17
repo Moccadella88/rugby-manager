@@ -16,6 +16,8 @@ const finish = (f: Formation): Formation => {
 
 /** Plätze am Ruck relativ zum Ball: Heim (greift nach rechts an) links davon, Gast rechts davon. */
 const RUCK_ATK: [number, number][] = [[0.6, 0], [0.9, -1.1], [0.9, 1.1], [0.1, -1.9], [0.1, 1.9]];
+/** Abstand der Abwehrlinie zur Ballposition am Ruck: die Abseitslinie verläuft durch den letzten Fuß der Verteidiger im Ruck */
+export const OFFSIDE_GAP = 3.6;
 const RUCK_DEF: [number, number][] = [[1.9, -0.9], [1.9, 0.9], [2.9, 0], [2.8, -2], [2.8, 2]];
 
 /** Plätze der gebundenen Spieler am Ruck (gleiche Begrenzung wie ruckFormation). */
@@ -55,7 +57,8 @@ export function ruckFormation(bx: number, by: number, bound?: readonly string[])
   const b = bound ?? ['g1', 'g2', 'g3'];
   const ys: number[] = [];
   for (let k = 1; k <= 13; k++) for (const sg of [1, -1]) { const y = by + sg * k * 5.2; if (y > 1.5 && y < 68.5) ys.push(y); }
-  LINE_ORDER.filter(n => !b.includes('g' + n)).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + 5.5, 112), y: ys[i] ?? 35 }; });
+  // Abwehrlinie gerade auf Höhe der Abseitslinie (letzter Fuß im Ruck, Law 15)
+  LINE_ORDER.filter(n => !b.includes('g' + n)).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + OFFSIDE_GAP, 112), y: ys[i] ?? 35 }; });
   f.g15 = { x: Math.min(bx + 24, 114), y: (35 + by) / 2 };
   placeBound(f, bx, by, b.filter(id => id !== 'h9'));
   return finish(f);

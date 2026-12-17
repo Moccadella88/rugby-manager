@@ -20,6 +20,8 @@ export interface Overlay {
   groups?: string[][];
   /** Am Ruck gebundene Spieler (grau gestrichelt) */
   bound?: string[];
+  /** Erschöpfter Spieler im Abseits (orange markiert) */
+  offside?: string | null;
 }
 
 export interface RendererCallbacks {
@@ -339,6 +341,10 @@ export class PitchRenderer {
       const [x, y] = this.toS(p.x, p.y), r = R + 4;
       g.lineStyle(2, 0xc8ccd2, 0.9);
       for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2; g.moveTo(x + r * Math.cos(a0), y + r * Math.sin(a0)); g.arc(x, y, r, a0, a0 + Math.PI / 8); }
+    }
+    if (o.offside) {
+      const p = this.posOf(o.offside);
+      if (p) { const [x, y] = this.toS(p.x, p.y); g.lineStyle(2.5, 0xff9a2e, 0.95); g.drawCircle(x, y, R + 6); }
     }
     if (o.contactDef) {
       const p = this.posOf(o.contactDef);
