@@ -73,6 +73,7 @@ const FOUL = {
   offsideTackle: (t: string, d: PlayerState) => `${who(t, d)} tackelt aus dem Abseits. Nach dem Ruck stand dieser Spieler noch vor dem letzten Fuß des Rucks und hätte erst dahinter zurücklaufen müssen (Law 15)`,
   hands: (t: string, p: PlayerState) => `${who(t, p)} greift im Ruck mit den Händen nach dem Ball. Sobald ein Ruck gebildet ist, darf der Ball nur noch mit den Füßen gespielt werden (Law 15)`,
   ruckOffside: (t: string, p: PlayerState) => `${who(t, p)} steht am Ruck vor der Abseitslinie und behindert den Gegner. Wer nicht im Ruck gebunden ist, muss hinter dem letzten Fuß seiner Mitspieler im Ruck stehen (Law 15)`,
+  earlyBreak: (t: string, p: PlayerState) => `${who(t, p)} löst sich zu früh aus dem Scrum, bevor die Nr. 9 den Ball gespielt hat. Alle Stürmer müssen gebunden bleiben, bis das Scrum endet (Law 19)`,
   scrum: (t: string) => `Die ${t}-Packung bricht unter dem Druck ein und lässt das Scrum zusammenfallen. Ein Scrum muss stabil gehalten werden, Einknicken oder Zusammenbrechen wird bestraft (Law 19)`,
 };
 
@@ -80,6 +81,8 @@ const FOUL = {
 const ADV_GAIN = 30;
 /** Wie weit (in Phasen Laufzeit) sich Spieler während eines Rucks neu formieren können */
 const REFORM_REACH = 1;
+/** Chance je Scrum, dass sich ein Flanker zu früh löst (Freitritt, Law 19) */
+const SCRUM_EARLY_BREAK = 0.06;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
 
 /** Kommazahlen in Texten: eine Nachkommastelle, deutsches Komma (z. B. 2,4) */
@@ -712,12 +715,29 @@ export class MatchEngine {
     this.anim(350, [[w9, { x: spot.x + back * 0.5, y: spot.y + (spot.y < 35 ? 0.8 : -0.8) }]]);
     this.hold(w9.id);
     this.log(`Der Ball kommt hinten bei Nr. ${n8.n} ${n8.name} heraus, Nr. 9 ${w9.name} nimmt auf.`);
+    const scrumPack = this.s.players.filter(p => p.n <= 8 && !p.off).map(p => p.id);
+    // Ein Flanker löst sich zu früh (Law 19): Freitritt für den Gegner
+    if (this.rnd() < SCRUM_EARLY_BREAK) {
+      const t: TeamId = this.rnd() < 0.5 ? 'h' : 'g';
+      const fl = this.team(t).filter(p => (p.n === 6 || p.n === 7) && !p.off);
+      if (fl.length) {
+        const p = fl[Math.floor(this.rnd() * fl.length)];
+        this.anim(400, [[p, inField({ x: p.x - (t === 'h' ? -2 : 2), y: p.y + (p.y < y ? -1.5 : 1.5) })]]);
+        const why = FOUL.earlyBreak(t === 'h' ? 'Heim' : 'Gast', p);
+        return t === 'g' ? this.freeKickHome(spot.x, spot.y, why) : this.freeKickAway(spot.x, spot.y, why);
+      }
+    }
     if (r.win) {
       this.s.carrier = 'h9';
       this.homeGains();
       this.log(feed === 'h' ? 'Heim sichert das eigene Scrum. Deine Entscheidung!' : 'Heim erobert den Ball im Scrum!', 'ok');
+      // Law 19: Das Scrum bleibt gebunden, bis die 9 den Ball gespielt hat
+      this.s.flags.bound = scrumPack;
+      this.log('Die Stürmer bleiben im Scrum gebunden, bis die Nr. 9 den Ball spielt.');
       return;
     }
+    // Law 19: Das Scrum bleibt gebunden, bis die 9 den Ball gespielt hat; die Stürmer fehlen in dieser Phase
+    this.bound = new Set(scrumPack);
     return this.turnover(w9.x, w9.y, feed === 'g' ? 'Gast sichert das eigene Scrum.' : 'Gast erobert den Ball im Scrum!', feed === 'h');
   }
 
@@ -765,6 +785,38 @@ export class MatchEngine {
     if (r.win) { this.log(`Ruck gewonnen (${sup.length} Unterstützer). Heim baut neu auf.`, 'ok'); return this.reform(c.x, c.y, bound); }
     this.bound = new Set(bound);
     return this.turnover(c.x, c.y, 'Ruck verloren.');
+  }
+
+  /** Freitritt für Heim nach einem Vergehen des Gasts (Law 20): Die 9 führt aus, Gast geht 10 m zurück. */
+  freeKickHome(x: number, y: number, why: string): void {
+    this.deadBall();
+    this.s.flags.adv = null; this.s.flags.gadv = null;
+    const k = this.P('h9').off ? nearest(this.team('h'), { x, y }) : this.P('h9');
+    this.anim(400, [[k, inField({ x, y })]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
+    this.hold(k.id);
+    this.s.carrier = k.id;
+    this.homeGains();
+    this.banner('FREE KICK');
+    this.log(`Free Kick für ${this.s.teamNames.h}. Grund: ${why}.`, 'ok');
+    this.anim(1000, this.formationMoves(freeKickFormation(k, this.team('h')), k));
+    this.setLanes();
+    this.s.flags.fk = k.id;
+    this.s.flags.penWhy = why;
+  }
+
+  /** Freitritt für Gast: die KI tippt schnell an und spielt weiter. */
+  freeKickAway(x: number, y: number, why: string): void {
+    this.deadBall();
+    this.s.flags.adv = null; this.s.flags.gadv = null;
+    this.banner('FREE KICK GAST');
+    this.log(`Free Kick für ${this.s.teamNames.g}. Grund: ${why}.`, 'bad');
+    const k = this.P('g9').off ? nearest(this.team('g'), { x, y }) : this.P('g9');
+    this.anim(400, [[k, inField({ x, y })]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
+    this.hold(k.id);
+    this.s.carrier = k.id;
+    this.newPossession = true;
+    this.log(`${this.s.teamNames.g} tippt den Free Kick schnell an.`);
+    return this.aiAttack({ x, y }, 0, true);
   }
 
   freeKickSetup(): void {
@@ -989,7 +1041,7 @@ export class MatchEngine {
     const mv: [PlayerState, Vec][] = [];
     for (const [id, o] of ord) {
       const p = this.P(id);
-      if (o.type === 'run' && p !== c && !p.off) mv.push([p, inField(stepToward(p, o, p.spd * E))]);
+      if (o.type === 'run' && p !== c && !p.off && !this.bound.has(p.id)) mv.push([p, inField(stepToward(p, o, p.spd * E))]);
     }
     // Spieler ohne Befehl laufen automatisch in taktisch kluge Positionen:
     // die drei nächsten Stürmer (und Pod-Partner, schneller) unterstützen den Ballträger,
@@ -1455,6 +1507,8 @@ export class MatchEngine {
       for (const [pid, sid] of this.assignSlots(t, free, slots)) f[pid] = t[sid];
     }
     f[half.id] = t.g9;
+    // Gebundene Spieler (Ruck, Maul, Scrum) bleiben dort, wo sie gerade gebunden sind
+    for (const id of this.bound) { const p = this.P(id); f[id] = { x: p.x, y: p.y }; }
     this.tiredOffside('h', clamp(bx, 20, 106), clamp(by, 8, 62), f, this.bound);
     this.anim(1000, this.reachMoves(f, REFORM_REACH));
     this.hold(half.id);
@@ -1505,7 +1559,7 @@ export class MatchEngine {
       const { plans, tk, E, stop } = this.defend(s0, e, run.spd, g => beaten.has(g.id), 'h');
       const mv: [PlayerState, Vec][] = [[run, stop]];
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
-      for (const g of this.team('g')) if (g !== run && g.n <= 8 && dist(g, stop) > 3) mv.push([g, inField(stepToward(g, { x: stop.x + 2.5, y: stop.y + (g.n % 2 ? -2.5 : 2.5) }, g.spd * E))]);
+      for (const g of this.team('g')) if (g !== run && g.n <= 8 && !this.bound.has(g.id) && dist(g, stop) > 3) mv.push([g, inField(stepToward(g, { x: stop.x + 2.5, y: stop.y + (g.n % 2 ? -2.5 : 2.5) }, g.spd * E))]);
       this.anim(Math.max(350, 900 * E), mv);
       if (run.x <= OWN_TRY) return this.aiTry(run);
       if (!tk) { this.log(`Gast: Nr. ${run.n} findet eine Lücke, ${Math.round(dist(s0, stop))} m Raumgewinn.`, 'bad'); continue; }

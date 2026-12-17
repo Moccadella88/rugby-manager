@@ -79,6 +79,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     } else if (f.fk === p.id) {
       title = `Free Kick · Nr. ${p.n} ${p.name}`;
       actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });
+      if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else {
       actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: 'Kicken' });
       if (dist(p, POSTS) <= 45 && p.x < TRY) actions.push({ id: 'drop', label: 'Drop-Goal' });

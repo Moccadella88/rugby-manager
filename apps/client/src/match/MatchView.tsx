@@ -180,6 +180,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         return setMode('idle');
       }
       if (p.team !== 'h' || p === c) return say('Wähle einen roten Mitspieler als Passempfänger.');
+      if (s.flags.bound?.includes(p.id)) return say(`Nr. ${p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann nicht angespielt werden.`);
       if (p.x > c.x + 0.5) return say('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');
       if (!canPass(c, p)) return say(`Zu weit: Nr. ${c.n} schafft höchstens ${passRange(c)} m.`);
       setOrder({ player: c.id, type: 'pass', to: p.id });
@@ -188,6 +189,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     }
     if (p.team === 'g') { setSel([]); return say('Die weiße Mannschaft steuert der Computer.'); }
     if (p.off) return;
+    if (s.flags.bound?.includes(p.id) && p.id !== s.carrier) { setSel([]); return say(`Nr. ${p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann in dieser Phase nichts tun.`); }
     setSel(shift ? (sl.includes(id) ? sl.filter(i => i !== id) : [...sl, id]) : [id]);
   }, [say, sendPlay, setOrder, target]);
 

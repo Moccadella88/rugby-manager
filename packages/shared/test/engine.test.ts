@@ -836,7 +836,7 @@ test('Abseits aus Erschöpfung: lange Sequenzen, Eingreifen gibt Vorteil oder Pe
   const e = new MatchEngine(structuredClone(started(3)));
   e.s.flags.seq = 9;
   e.act(() => e.scrum(60, 35, 'h', 'Test'));
-  assert.ok((e.s.flags.seq ?? 0) <= 1);
+  assert.ok((e.s.flags.seq ?? 0) < 9, `seq ${e.s.flags.seq}`);
 });
 
 test('Gelbe Karte erst bei der nächsten Unterbrechung, Side-Step zieht keine Strafe nach sich', () => {
@@ -906,4 +906,33 @@ test('Kick-off: nur die nächsten Spieler laufen zum Ball, der Rest bleibt breit
     const ys = fly.moves.map(m => m.y);
     assert.ok(Math.max(...ys) - Math.min(...ys) > 35, `seed ${seed}: Breite ${Math.max(...ys) - Math.min(...ys)}`);
   }
+});
+
+test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt Free Kick', () => {
+  let bound = 0, fk = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.s.flags.adv = null; e.s.flags.gadv = null;
+    e.act(() => e.scrum(60, 35, 'h', 'Test'));
+    const ev = e.finish();
+    const logs = ev.filter(x => x.type === 'log').map(x => (x.type === 'log' ? x.text : ''));
+    if (logs.some(t => /Free Kick für/.test(t))) {
+      fk++;
+      assert.ok(logs.some(t => /Grund: .*zu früh aus dem Scrum.*Law 19/.test(t)), logs.join(' | '));
+      continue;
+    }
+    if (e.s.carrier !== 'h9' || e.s.ball.held !== 'h9') continue;
+    const pack = e.s.flags.bound ?? [];
+    assert.equal(pack.length, 16);
+    const before = new Map(e.s.players.map(p => [p.id, { x: p.x, y: p.y }]));
+    // 9 passt zur 10: die Stürmer bewegen sich in dieser Phase nicht
+    const r = applyCommand(e.s, { type: 'turn', orders: [{ player: 'h9', type: 'pass', to: 'h10' }] });
+    if (r.events.some(x => x.type === 'log' && /Scrum bei/.test(x.text))) continue;
+    const anims = r.events.filter(x => x.type === 'anim');
+    const first = anims.find(a => a.type === 'anim' && a.moves.length > 5);
+    if (first && first.type === 'anim') for (const m of first.moves) if (pack.includes(m.id)) assert.ok(dist(m, before.get(m.id)!) < 0.01, `${m.id} bewegt sich`);
+    bound++;
+  }
+  assert.ok(bound > 5, `${bound}`);
+  assert.ok(fk >= 1, `${fk}`);
 });

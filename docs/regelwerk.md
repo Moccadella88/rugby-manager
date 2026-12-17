@@ -197,6 +197,8 @@ Nach einem Knock-on oder Vorpass wirft das nicht schuldige Team ins Gedränge ei
 
 - **Ort:** An der Stelle des Vergehens, im Spiel mindestens 5 m von Seiten- und Mallinie entfernt (Annahme, gegen Law 19 prüfen).
 - **Abseits:** Alle Nicht-Beteiligten stehen mindestens 5 m hinter dem hintersten Fuß ihres Gedränges.
+- **Gebunden bis zum Ende (Law 19):** Das Scrum bleibt zusammen, bis die Nr. 9 den Ball gespielt hat. In dieser Phase bewegen sich die 16 Stürmer nicht, können nicht angespielt werden und nicht verteidigen.
+- **Zu frühes Lösen:** In 6 % der Scrums löst sich ein Flanker (Nr. 6 oder 7) zu früh. Das ist ein Free Kick für den Gegner, mit Grund im Protokoll und in der Aktionsleiste.
 - **Scrum-Probe:** W6 + Packungskraft (Summe Kraft der Spieler 1–8 geteilt durch 4) + Gewichtsvorteil gegen dasselbe beim Gegner, +1 für das einwerfende Team. Gewichtsvorteil: Die schwerere Packung bekommt +1 je 30 kg Unterschied (gerundet), höchstens +2. Bei Gleichstand gewinnt das einwerfende Team.
 - **Dominanz:** Gewinnt ein Team mit 4 oder mehr Unterschied, gibt es einen Straftritt für dieses Team.
 - **Zusammenbruch:** Würfeln beide eine natürliche 1, wird das Gedränge neu aufgebaut. Wie im Law wirft dasselbe Team erneut ein.
