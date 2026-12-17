@@ -7,6 +7,8 @@ Grundlage des Spiels sind die Laws of the Game von World Rugby, Ausgabe 2026, mi
 
 **Teamnamen in Texten:** Im Spiel heißen die Teams nach ihren Trikotfarben: Rot (dein Team) und Weiß (Gegner). Intern und in dieser Beschreibung steht weiter Heim und Gast.
 
+**Angriff von Weiß:** Die KI wählt abwechselnd Pick-and-Go, Pod am Ruck, Pod weiter draußen (auch mit Pop-Pass im Pod), erste Linie, Innencenter oder außen. Pods bilden sich aus Stürmern, die nah beieinanderstehen, auch weit vom Ruck entfernt. Der Ball geht über höchstens zwei Stationen zum Läufer, und jeder Pass überspielt höchstens einen Mitspieler.
+
 **Echtzeit statt Beamen:** Nach einem Ruck oder Maul laufen alle nur so weit, wie sie in einer Phase schaffen. Wer zu weit weg steht, kann nicht angespielt werden und fehlt im Pod. In den Ruck darf nur eintreten, wer auf der eigenen Seite (onside) steht; wer im Abseits steht, hilft dort nicht mit.
 ## Grundprinzipien
 
@@ -64,6 +66,7 @@ Vorteil beim Straftritt läuft lange: erst nach 30 m erlaufenem Raumgewinn ist e
 - Der Vorteil ist erst vorbei, wenn das Team ab der Stelle des Fouls 30 m Raum erlaufen hat. Gekickte Meter zählen nicht.
 - Verliert das Team vorher den Ball, geht es zurück zum Straftritt an der Stelle des Fouls. Dazu zählt auch ein Kick, nach dem der Gegner den Ball bekommt (Fang, Lineout nach Kick ins Aus, Drop-out), sowie Ruck-Verlust und Knock-on.
 - Stoppt das Foul den Angriff sofort (das Tackling gelingt), gibt es direkt den Straftritt.
+- **Bestätigen:** Bekommt Weiß einen Penalty oder Free Kick, zeigt die Aktionsleiste den Grund. Das Spiel geht erst weiter, wenn du mit „Verstanden, weiter“ bestätigst.
 - **Grund:** Jeder Straftritt und jede Karte beschreibt, was passiert ist und welche Regel es verbietet. Der Grund steht im Spielprotokoll und beim Penalty oben in der Aktionsleiste, z. B. „Grund: Gast spielt den Ball im Ruck mit den Händen (Law 15)“.
 
 **Punkte (Law 8).**

@@ -38,6 +38,8 @@ export interface MatchFlags {
   maulOpt?: MaulState | null;
   /** Heim tritt Kick-off oder 22-m-Drop-out: wartet auf das Ziel */
   restart?: { kind: 'kickoff' | 'dropout'; kicker: string } | null;
+  /** Penalty oder Free Kick für Gast: Grund wird angezeigt und muss bestätigt werden */
+  notice?: { kind: 'pen' | 'fk'; x: number; y: number; why: string } | null;
   /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
   seq?: number;
   /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
@@ -175,7 +177,9 @@ export type Command =
   /** Taktik ändern (kostet keine Phase) */
   | { type: 'tactic'; kickoff: KickoffStyle }
   /** Eigener Kick-off oder 22-m-Drop-out: Ziel des Drop-Kicks */
-  | { type: 'restart'; x: number; y: number };
+  | { type: 'restart'; x: number; y: number }
+  /** Entscheidung des Schiedsrichters gegen Heim (Penalty oder Free Kick für Gast) gelesen und bestätigt */
+  | { type: 'ack' };
 
 /* ---------- Ereignisse für die Darstellung ---------- */
 

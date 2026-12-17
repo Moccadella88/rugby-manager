@@ -14,7 +14,7 @@ import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
 import {
-  aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, type Formation,
+  aiPodRuckFormation, aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, type Formation,
 } from './formations.ts';
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
@@ -110,6 +110,8 @@ export class MatchEngine {
   drawn = new Map<string, Vec>();
   /** Grund des letzten Fouls (für den Straftritt) */
   lastFoul = "";
+  /** Pods des Gasts in der aktuellen Phase (Spieler-IDs, Führer zuerst) */
+  aiPods: string[][] = [];
   /** Ballbesitz hat in diesem Befehl gewechselt (für die 22-Regel) */
   newPossession = false;
 
@@ -134,6 +136,7 @@ export class MatchEngine {
       throw new RuleError(f.ruckDef.kind === 'ruck' ? 'Entscheide zuerst, wie viele Spieler in den Ruck gehen.' : 'Entscheide zuerst, wie viele Stürmer gegen den Maul binden.');
     if (f.lineoutSet && cmd.type !== 'lineout' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst über die Lineout.');
     if (f.maulOpt && cmd.type !== 'maul' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst: Maul schieben oder Ball zur Nr. 9.');
+    if (f.notice && cmd.type !== 'ack' && cmd.type !== 'tactic') throw new RuleError('Bestätige zuerst die Entscheidung des Schiedsrichters.');
     if (f.restart && cmd.type !== 'restart' && cmd.type !== 'tactic') throw new RuleError(f.restart.kind === 'kickoff' ? 'Wähle zuerst das Ziel des Kick-offs.' : 'Wähle zuerst das Ziel des Drop-outs.');
     switch (cmd.type) {
       case 'lineout': {
@@ -168,6 +171,13 @@ export class MatchEngine {
         this.log(`Taktik: Kick-off-Aufstellung ${KICKOFF_TEXT[cmd.kickoff]}.`);
         // Wartet Heim gerade auf den eigenen Kick-off, stellt sich das Team sofort um
         if (f.restart?.kind === 'kickoff') this.anim(800, this.formationMoves(mirrorFormation(kickoffFormation(cmd.kickoff)), this.P(f.restart.kicker)));
+        return;
+      }
+      case 'ack': {
+        const n = f.notice;
+        if (!n) throw new RuleError('Es gibt nichts zu bestätigen.');
+        f.notice = null;
+        this.act(() => (n.kind === 'pen' ? this.penaltyAwayGo(n.x, n.y) : this.freeKickAwayGo(n.x, n.y)));
         return;
       }
       case 'restart': {
@@ -635,6 +645,12 @@ export class MatchEngine {
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.banner('PENALTY GAST');
     this.log(`Penalty für ${this.s.teamNames.g}. Grund: ${why}.`, 'bad');
+    // Der Manager liest erst, wofür es den Penalty gab, und bestätigt; dann führt Weiß aus
+    this.s.flags.notice = { kind: 'pen', x, y, why };
+  }
+
+  /** Penalty des Gasts nach der Bestätigung ausführen. */
+  penaltyAwayGo(x: number, y: number): void {
     const k = this.bestKicker('g');
     if (x <= 45 && !k.off) {
       const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12);
@@ -838,6 +854,11 @@ export class MatchEngine {
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.banner('FREE KICK GAST');
     this.log(`Free Kick für ${this.s.teamNames.g}. Grund: ${why}.`, 'bad');
+    this.s.flags.notice = { kind: 'fk', x, y, why };
+  }
+
+  /** Free Kick des Gasts nach der Bestätigung: schnell antippen und weiterspielen. */
+  freeKickAwayGo(x: number, y: number): void {
     const k = this.P('g9').off ? nearest(this.team('g'), { x, y }) : this.P('g9');
     this.anim(400, [[k, inField({ x, y })]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
     this.hold(k.id);
@@ -1538,7 +1559,10 @@ export class MatchEngine {
 
   /** Gast stellt sich nach dem Ruck neu auf (gespiegelte Ruck-Aufstellung, Heim verteidigt). */
   aiReform(bx: number, by: number): void {
-    const t = aiRuckFormation(bx, by, [...this.bound]), f: Formation = { ...t };
+    // Der Gast spielt mit Pods: am Ruck, in der Mitte und weit draußen (nicht nur direkt am Ruck)
+    const podIds = POD_GROUPS.map(g => g.map(n => 'g' + n));
+    const t = aiPodRuckFormation(bx, by, podIds, [...this.bound]), f: Formation = { ...t };
+    let owner = new Map<string, string>();
     // Gedrängehalb: Nr. 9 in der Nähe, sonst der nächste Spieler am Ball
     const half = this.halfback('g', { x: bx, y: by }, this.bound);
     // Beide Teams verteilen sich laufeffizient auf die Plätze, die in der Nähe stehen, rücken nach
@@ -1547,13 +1571,34 @@ export class MatchEngine {
       const slots = free.map(p => p.id);
       // Der Platz der Nr. 9 (am Ruck) ist vergeben; ihr Spieler bekommt den freien Platz des Gedrängehalbs
       if (team === 'g' && half.id !== 'g9') { const i = slots.indexOf('g9'); if (i >= 0) slots[i] = half.id; }
-      for (const [pid, sid] of this.assignSlots(t, free, slots)) f[pid] = t[sid];
+      const asg = this.assignSlots(t, free, slots);
+      if (team === 'g') owner = asg;
+      for (const [pid, sid] of asg) f[pid] = t[sid];
     }
     f[half.id] = t.g9;
     // Gebundene Spieler (Ruck, Maul, Scrum) bleiben dort, wo sie gerade gebunden sind
     for (const id of this.bound) { const p = this.P(id); f[id] = { x: p.x, y: p.y }; }
     this.tiredOffside('h', clamp(bx, 20, 106), clamp(by, 8, 62), f, this.bound);
-    this.anim(1000, this.reachMoves(f, REFORM_REACH));
+    const mv = this.reachMoves(f, REFORM_REACH);
+    this.anim(1000, mv);
+    // Pods des Gasts: wer seinen Pod-Platz wirklich erreicht hat (bis 4 m)
+    const at = new Map(mv.map(([p, v]) => [p.id, v]));
+    const bySlot = new Map([...owner].map(([pid, sid]) => [sid, pid]));
+    const planned = podIds.map(g => g.filter(sid => bySlot.has(sid) && dist(at.get(bySlot.get(sid)!) ?? t[sid], t[sid]) <= 4).map(sid => bySlot.get(sid)!)).filter(g => g.length >= 2);
+    // Dazu Pods aus Stürmern, die gerade nah beieinander stehen (wo auch immer auf dem Feld)
+    const used = new Set(planned.flat());
+    const fw = this.team('g').filter(p => p.n <= 8 && !p.off && !this.bound.has(p.id) && p !== half && !used.has(p.id)).sort((a, b) => dist(a, { x: bx, y: by }) - dist(b, { x: bx, y: by }));
+    const extra: string[][] = [];
+    for (const p of fw) {
+      if (used.has(p.id)) continue;
+      const mates = fw.filter(q => q !== p && !used.has(q.id) && dist(q, p) <= 4.5).slice(0, 2);
+      if (!mates.length) continue;
+      const g = [p, ...mates].map(q => q.id);
+      g.forEach(id => used.add(id));
+      extra.push(g);
+    }
+    const ruck = { x: bx, y: by };
+    this.aiPods = [...planned, ...extra].sort((a, b) => dist(this.P(a[0]), ruck) - dist(this.P(b[0]), ruck));
     this.hold(half.id);
     this.s.carrier = half.id;
     this.setLanes();
@@ -1568,28 +1613,52 @@ export class MatchEngine {
     if (carry) return this.aiRun(this.P(this.s.carrier), phase, 'Konter');
     this.aiReform(at.x, at.y);
     const nine = this.P(this.s.carrier);
-    const r = this.rnd();
-    const pool = r < 0.4 ? [1, 3, 4, 5, 6, 7, 8] : r < 0.7 ? [10, 12] : [12, 13, 11, 14, 15];
-    // Gebundene Spieler (am letzten Ruck oder Maul) stehen für diese Phase nicht zur Verfügung
-    // Nur Spieler in Passweite des Gedrängehalbs kommen als Läufer in Frage (Kontinuität)
-    // Law 11: Pässe nur nach hinten oder flach (der Gast greift nach links an, hinten = größeres x)
-    const ok = (p: PlayerState) => !p.off && !this.bound.has(p.id) && p !== nine && dist(p, nine) <= passRange(nine) && p.x >= nine.x - 0.3;
-    let cands = pool.map(n => this.P('g' + n)).filter(ok);
-    if (!cands.length) cands = this.team('g').filter(ok);
-    // Niemand passend hinter dem Ball: der Gedrängehalb läuft selbst
-    if (!cands.length) return this.aiRun(nine, phase, 'Lauf des Gedrängehalbs');
-    const run = cands[Math.floor(this.rnd() * cands.length)];
-    const kind = run.n <= 8 ? 'Pick-and-Go der Stürmer' : run.n <= 12 ? 'Angriff über die erste Linie' : 'Angriff über außen';
-    // Pass: W6 + Passen + Ballsicherheit gegen Distanz
-    const pd = dist(nine, run), pr = this.d6(), need = 2 + Math.floor(pd / 8);
-    this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: run.x + 0.9, y: run.y - 0.9 }, h: 0.1 }, 'lin');
-    if (pr !== 6 && pr + nine.pas + run.bsi < need) {
-      this.log(`Gast: Pass von Nr. ${nine.n} auf Nr. ${run.n} fällt herunter (W6 ${pr}).`, 'ok');
-      return this.scrum(run.x, run.y, 'h', 'Knock-on des Gasts.');
+    // Angriffslinie: freie Spieler hinter dem Ball (Law 11: Pässe nur nach hinten oder flach; Gast greift nach links an)
+    const free = (p: PlayerState) => !p.off && !this.bound.has(p.id) && p !== nine && p.x >= nine.x - 0.3;
+    const line = this.team('g').filter(free);
+    if (!line.length) return this.aiRun(nine, phase, 'Lauf des Gedrängehalbs');
+    // Zwischen zwei Spielern stehende Mitspieler (seitlich dazwischen): realistisch wird höchstens einer überspielt
+    const between = (a: PlayerState, b: PlayerState) => line.filter(q => q !== a && q !== b && (q.y - a.y) * (q.y - b.y) < 0 && Math.abs(q.x - (a.x + b.x) / 2) < 8).length;
+    const direct = (a: PlayerState, b: PlayerState) => dist(a, b) <= passRange(a) && between(a, b) <= 1 && b.x >= a.x - 0.3;
+    // Weg zum Läufer: direkt oder über eine Station (höchstens zwei Pässe)
+    const route = (run: PlayerState): PlayerState[] | null => {
+      if (direct(nine, run)) return [run];
+      const links = line.filter(l => l !== run && direct(nine, l) && direct(l, run)).sort((a, b) => Math.abs(b.y - nine.y) - Math.abs(a.y - nine.y));
+      return links.length ? [links[0], run] : null;
+    };
+    // Abwechslungsreiche Spielzüge: Pick-and-Go, Pod am Ruck, Pod weiter draußen (auch Pop-Pass im Pod), erste Linie, außen
+    const pods = this.aiPods.map(g => g.map(id => this.P(id)).filter(free)).filter(g => g.length);
+    const near = (n: number) => line.filter(p => p.n <= 8).sort((a, b) => dist(a, nine) - dist(b, nine))[n];
+    const opts: { kind: string; run: PlayerState | undefined; w: number }[] = [
+      { kind: 'Pick-and-Go der Stürmer', run: near(0), w: 0.18 },
+      { kind: 'Pod am Ruck', run: pods[0]?.[0], w: 0.2 },
+      { kind: 'Pop-Pass im Pod am Ruck', run: pods[0]?.[1], w: 0.08 },
+      { kind: 'Pod weiter draußen', run: pods.slice(1).find(g => dist(g[0], nine) > 8)?.[0], w: 0.26 },
+      { kind: 'Pop-Pass im äußeren Pod', run: pods.slice(1).find(g => dist(g[0], nine) > 8)?.[1], w: 0.06 },
+      { kind: 'Angriff über die erste Linie', run: line.find(p => p.n === 10) ?? line.find(p => p.n === 12), w: 0.14 },
+      { kind: 'Angriff über die Innencenter', run: line.find(p => p.n === 12), w: 0.08 },
+      { kind: 'Angriff über außen', run: [13, 11, 14, 15].map(n => line.find(p => p.n === n)).filter(Boolean)[Math.floor(this.rnd() * 3)], w: 0.1 },
+    ];
+    const valid = opts.filter(o => o.run && route(o.run));
+    if (!valid.length) return this.aiRun(nine, phase, 'Lauf des Gedrängehalbs');
+    let pick = this.rnd() * valid.reduce((a, o) => a + o.w, 0), choice = valid[0];
+    for (const o of valid) { pick -= o.w; if (pick <= 0) { choice = o; break; } }
+    const run = choice.run!, path = route(run)!;
+    // Pässe: W6 + Passen + Ballsicherheit gegen Distanz, je Station
+    let from = nine;
+    for (const to of path) {
+      const pd = dist(from, to), pr = this.d6(), need = 2 + Math.floor(pd / 8);
+      this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: to.x + 0.9, y: to.y - 0.9 }, h: 0.1 }, 'lin');
+      if (pr !== 6 && pr + from.pas + to.bsi < need) {
+        this.log(`Gast: Pass von Nr. ${from.n} auf Nr. ${to.n} fällt herunter (W6 ${pr}).`, 'ok');
+        return this.scrum(to.x, to.y, 'h', 'Knock-on des Gasts.');
+      }
+      this.hold(to.id);
+      from = to;
     }
-    this.hold(run.id);
+    if (path.length > 1) this.log(`Gast: Nr. ${nine.n} → Nr. ${path[0].n} → Nr. ${run.n}.`);
     this.s.carrier = run.id;
-    return this.aiRun(run, phase, kind);
+    return this.aiRun(run, phase, choice.kind);
   }
 
   /** Gast-Ballträger läuft (bis zu 4 Abschnitte) bis zum Tackling; Mitspieler unterstützen. */

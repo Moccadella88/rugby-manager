@@ -23,6 +23,7 @@ function randomCommand(s: MatchState, r: Rng): Command {
     const tg = [...lineoutTargets(s.players, ls.thr, ls.count!), ...(ls.thr === 'g' ? ['none' as const] : [])];
     return { type: 'lineout', target: tg[Math.floor(r.next() * tg.length)] };
   }
+  if (s.flags.notice) return { type: 'ack' };
   if (s.flags.restart) { const k = findPlayer(s, s.flags.restart.kicker); return { type: 'restart', x: k.x + 20 + r.next() * 30, y: 5 + r.next() * 60 }; }
   if (s.flags.maulOpt) return { type: 'maul', push: r.next() < 0.6 };
   const c = findPlayer(s, s.carrier);
@@ -933,7 +934,7 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
     const before = new Map(e.s.players.map(p => [p.id, { x: p.x, y: p.y }]));
     // 9 passt zur 10: die Stürmer bewegen sich in dieser Phase nicht
     const r = applyCommand(e.s, { type: 'turn', orders: [{ player: 'h9', type: 'pass', to: 'h10' }] });
-    if (r.events.some(x => x.type === 'log' && /Scrum bei/.test(x.text))) continue;
+    if (r.events.some(x => x.type === 'log' && /Scrum bei|Penalty für/.test(x.text))) continue;
     const anims = r.events.filter(x => x.type === 'anim');
     const first = anims.find(a => a.type === 'anim' && a.moves.length > 5);
     if (first && first.type === 'anim') for (const m of first.moves) if (pack.includes(m.id)) assert.ok(dist(m, before.get(m.id)!) < 0.01, `${m.id} bewegt sich`);
@@ -1001,4 +1002,30 @@ test('Pass im Stand fangen: Empfänger hat Zeit, kann direkt kicken', () => {
   }
   assert.ok(standing >= 5 && kicks >= 5, `${standing} ${kicks}`);
   assert.throws(() => normalizeOrders(tenAt(1, 50, 35), [{ player: 'h12', type: 'kick', x: 90, y: 20 }]), RuleError);
+});
+
+test('Penalty für Weiß: Grund anzeigen und bestätigen; Gast-Pässe über höchstens zwei Stationen', () => {
+  const e = new MatchEngine(structuredClone(started(2)));
+  e.act(() => e.penaltyAway(40, 30, 'Test-Grund (Law 15)'));
+  e.finish();
+  assert.equal(e.s.flags.notice?.kind, 'pen');
+  assert.throws(() => applyCommand(e.s, { type: 'turn', orders: [] }), RuleError);
+  const r = applyCommand(e.s, { type: 'ack' });
+  assert.equal(r.state.flags.notice ?? null, null);
+  assert.ok(r.events.some(x => x.type === 'log' && /Penalty für .* Kick/.test(x.text)));
+  // Nach einem Scrum: höchstens zwei Pässe bis zum Läufer
+  let phases = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = new MatchEngine(structuredClone(started(seed)));
+    g.s.flags.adv = null; g.s.flags.gadv = null;
+    g.act(() => g.scrum(60, 35, 'g', 'Test'));
+    const ev = g.finish();
+    const logs = ev.filter(x => x.type === 'log').map(x => (x.type === 'log' ? x.text : ''));
+    const i = logs.findIndex(t => /Weiß sichert das eigene Scrum/.test(t));
+    if (i < 0) continue;
+    const passes = logs.slice(i).filter(t => /^Weiß: Nr\. \d+ → /.test(t));
+    for (const p of passes) assert.ok((p.match(/→/g) ?? []).length <= 2, p);
+    phases++;
+  }
+  assert.ok(phases > 5);
 });

@@ -215,6 +215,12 @@ export function mirrorFormation(f: Formation): Formation {
   return finish(out);
 }
 
+/** Neue Phase des Gasts mit Pods (gespiegelte Pod-Aufstellung): Pods am Ruck, in der Mitte und weit draußen. */
+export function aiPodRuckFormation(bx: number, by: number, pods: readonly (readonly string[])[], bound: readonly string[] = []): Formation {
+  const sw = (id: string) => (id[0] === 'h' ? 'g' : 'h') + id.slice(1);
+  return mirrorFormation(podRuckFormation(W - bx, by, pods.map(g => g.map(sw)), bound.map(sw)));
+}
+
 /** Neue Phase nach einem Ruck des Gasts: der Gast greift nach links an, Heim stellt die Abwehrlinie. */
 export function aiRuckFormation(bx: number, by: number, bound?: readonly string[]): Formation {
   const swap = bound?.map(id => (id[0] === 'h' ? 'g' : 'h') + id.slice(1));

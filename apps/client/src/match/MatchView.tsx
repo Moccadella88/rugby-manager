@@ -465,6 +465,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           <div className="acts" aria-live="polite">
             {busy ? <span className="mt">Aktion läuft …</span>
               : state?.flags.ruckDef ? defenseBar()
+              : state?.flags.notice ? <><b>{state.flags.notice.kind === 'pen' ? 'Penalty für Weiß' : 'Free Kick für Weiß'}</b><span className="mt why">{colorText(`Grund: ${state.flags.notice.why}.`)}</span><button className="go-inline" onClick={() => send({ type: 'ack' })}>Verstanden, weiter ▸</button></>
               : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>
               : state?.flags.lineoutSet ? lineoutBar()
               : state?.flags.maulOpt ? maulBar()
