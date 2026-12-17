@@ -111,8 +111,8 @@ Alle Neustarts sind Drop-Kicks. Der Gegner steht hinter seiner 10-m-Linie, und d
 
 | Neustart | Wann bei World Rugby | Umsetzung im Spiel |
 | --- | --- | --- |
-| Anstoß | Spielbeginn, zweite Halbzeit, nach Punkten | Kickprobe auf Weite; der Fang läuft über die Fangprobe (geplant, bisher vereinfacht) |
-| 22-m-Drop-out | Verteidiger legt einen erfolglosen Straftritt oder ein Drop-Goal im Malfeld ab; ein Kick geht durchs Malfeld ins Aus | Nach misslungenem Torkick kickt der Gegner von seiner 22 |
+| Anstoß (Kick-off) | Spielbeginn, zweite Halbzeit, nach Punkten | Das Team, das Punkte kassiert hat, stößt an. Kickprobe auf Weite, danach Flug und Landung wie bei jedem Kick |
+| 22-m-Drop-out | Verteidiger legt einen vom Gegner ins Malfeld gekickten Ball ab; ein Kick geht durchs Malfeld ins Aus; erfolgloser Torkick oder Drop-Goal | Umgesetzt für beide Teams. Law 21.11 lässt dem Verteidiger die Wahl zwischen 22-m-Drop-out und Scrum an der Kickstelle; das Spiel wählt immer den Drop-out |
 | Try-Line-Drop-out | Angreifer trägt den Ball ins Malfeld und punktet nicht, oder er macht dort einen Knock-on | Geplant |
 
 Seit Juli 2026 enden einige Malfeld-Situationen ohne Versuch mit einem Try-Line-Drop-out statt einem 22-m-Drop-out. Das Regelmodul muss deshalb prüfen, wie der Ball ins Malfeld kam.
@@ -159,7 +159,10 @@ Wer den Ball ins Aus spielt, gibt den Einwurf ab. Ausnahmen sind der Straftritt 
 | Straftritt aufs Tor geht ins Aus | Gegner | Wo der Ball über die Seitenlinie ging |
 | 50:22 | Kickendes Team | Wo der Ball über die Seitenlinie ging |
 
-- **50:22:** Kick aus der eigenen Hälfte, der indirekt (nach Aufsprung) in der gegnerischen 22 ins Aus geht. Gilt nicht bei Anstoß und Neustarts. Im Spiel vereinfacht: Jeder Kick ins Aus aus der eigenen Hälfte, der in der gegnerischen 22 landet, zählt.
+- **50:22 (Law 18.8a):** Kick aus der eigenen Hälfte, der nach Aufsprung im Feld in der gegnerischen 22 ins Aus geht. Einwurf für das kickende Team. Gilt nicht bei Anstoß und Neustarts und nicht, wenn das Team den Ball selbst in die eigene Hälfte gebracht hat (außer nach Tackling oder Ruck dort).
+- **Kick direkt ins Aus von außerhalb der eigenen 22 (Law 18.8e):** Kein Raumgewinn. Lineout auf Höhe des Kicks oder wo der Ball ins Aus ging, je nachdem was näher an der Mallinie des Kickers liegt. Einwurf für den Gegner.
+- **Kick direkt ins Aus aus der eigenen 22 (Law 18.8d):** Raumgewinn, Lineout wo der Ball ins Aus ging. Ausnahme: Das Team hat den Ball selbst in die 22 gebracht (getragen oder zurückgepasst) und dort gab es kein Tackling, keinen Ruck und keine Ballberührung des Gegners. Dann gilt die Regel ohne Raumgewinn.
+- **Kick springt ins Aus:** Lineout, wo der Ball ins Aus ging, Einwurf für das nicht kickende Team.
 - **Aufstellung:** Gasse zwischen 5- und 15-m-Linie, nie näher als 5 m an der Mallinie, mindestens zwei Spieler je Team.
 - **Lineout-Probe:** W6 + Wurf des Hookers (Passen) + Fangen und Größenbonus des Springers gegen W6 + Fangen und Größenbonus des Gegenspringers. Größenbonus: ab 194 cm +1, ab 200 cm +2. Springer ist der Spieler aus Nr. 4, 5, 6 und 8 mit dem besten Wert aus Fangen und Größenbonus. Bei Gleichstand gewinnt das einwerfende Team.
 - **Quick Throw (geplant):** Einwurf vor dem Bilden der Gasse durch das einwerfende Team.
@@ -198,7 +201,24 @@ Ein Versuch zählt, wenn ein Angreifer den Ball im gegnerischen Malfeld ablegt. 
 
 - **Ablage:** Ball halten und den Boden berühren oder ihn mit Händen, Armen oder Oberkörper auf den Boden drücken. Im Spiel zählt jede Position des Ballträgers im Malfeld als Ablage.
 - **Gehalten im Malfeld (geplant):** Der Ball ist tot. Neustart je nach Lage mit Try-Line-Drop-out oder 5-m-Gedränge. Umsetzung als Ablage-Probe, wenn ein Verteidiger in Reichweite ist.
-- **Kick durchs Malfeld ins Aus (geplant):** Das verteidigende Team wählt 22-m-Drop-out oder Gedränge an der Kickstelle. Nach erfolglosem Torkick oder Drop-Goal immer 22-m-Drop-out.
+- **Kick durchs Malfeld ins Aus:** Das verteidigende Team bekommt den 22-m-Drop-out (Law 21.11, die Alternative Scrum an der Kickstelle wird noch nicht angeboten). Nach erfolglosem Torkick oder Drop-Goal immer 22-m-Drop-out.
+- **Ablage durch den Verteidiger:** Fängt oder nimmt ein Verteidiger einen vom Gegner ins Malfeld gekickten Ball auf, legt er ab: 22-m-Drop-out für sein Team.
+
+## Kicks: Flug, Aufsprung und Rollen
+
+- **Flugzeit:** 0,7 Phasen + Kickweite/40 m, höchstens 2,2 Phasen. Ein Grubber ist flach und kurz in der Luft.
+- **Fang:** Wer den Landepunkt mit Reaktionszeit und Tempo innerhalb der Flugzeit erreicht, fängt (Fangprobe). Abseits stehende Mitspieler des Kickers zählen nicht (Law 10).
+- **Aufsprung:** Erreicht niemand den Landepunkt, springt der ovale Ball auf. W6: 1–2 bleibt fast liegen, 3–4 springt flach weiter nach vorn, 5 springt zur Seite, 6 springt zurück. Die Rollweite hängt von Kickweite und Kicken ab.
+- **Aufnehmen:** Der erste Spieler, der den rollenden Ball erreicht, nimmt ihn auf: W6 + Ballsicherheit gegen 4. Scheitert er, ist es ein Knock-on.
+- **Rollen ins Aus oder Malfeld:** Seitenaus nach Law 18, Malfeld und Tot-Linie nach Law 21.
+
+## Gast-Angriff (KI)
+
+Der Gast entscheidet je Phase nach Feldposition: in der eigenen 22 meist Befreiungskick, im Mittelfeld gemischt, in der Heim-Hälfte meist Angriff. Kick-Arten: zur Seitenlinie, Box-Kick, Grubber, langer Kick in den freien Raum. Angriff: Pick-and-Go der Stürmer, erste Linie über Nr. 10 und 12 oder über außen. Gelegentlich Drop-Goal in Reichweite.
+
+- **Tackling:** W6 + Tackletechnik (+ Kraft) des Heim-Verteidigers gegen W6 + Kraft oder Side-Step des Läufers. Gleichstand: Tackling gelingt.
+- **Ruck:** W6 + Unterstützer (bis 3) + 2 für den Ballbesitz gegen W6 + Heim-Spieler direkt am Ball (bis 2) + 1 für einen Jackal mit Tackletechnik 3. Gewinnt Heim, erobert es den Ball.
+- **Heim verteidigt automatisch** nach echter Laufzeit. Eine spielbare Verteidigung ist der nächste Schritt.
 
 ## Spielzüge und Pod-System
 

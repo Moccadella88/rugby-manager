@@ -333,3 +333,76 @@ test('Scrum und Lineout zeigen Gewicht und Größe in der Würfelprobe', () => {
   }
   assert.ok(scrum && lineout);
 });
+
+/* ---------- Gast-Angriff, Aufsprung, Seitenaus (Law 18, 21) ---------- */
+
+/** Heim-Nr. 10 hat den Ball bei x/y, alle Gast-Spieler weit weg im eigenen Malfeld. */
+function tenAt(seed: number, x: number, y: number): MatchState {
+  const s = tenHasBall(seed);
+  const p = findPlayer(s, 'h10');
+  p.x = x; p.y = y;
+  for (const g of s.players) if (g.team === 'g') { g.x = 116; g.y = 5 + (g.n * 4); }
+  for (const h of s.players) if (h.team === 'h' && h.id !== 'h10') { h.x = Math.max(2, x - 15); h.y = 5 + h.n * 4; }
+  s.ball = { x: x + 0.9, y: y - 0.9, held: 'h10' };
+  s.flags.taken22 = false; s.flags.takenHalf = false;
+  return s;
+}
+const logs = (ev: { type: string; text?: string }[]) => ev.filter(e => e.type === 'log').map(e => e.text!);
+
+test('Direkt ins Aus von außerhalb der 22: Lineout auf Höhe des Kicks', () => {
+  const s = tenAt(1, 50, 20);
+  s.wind = { a: 0, s: 0 };
+  const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 75, y: -8 }] });
+  const l = logs(res.events);
+  if (l.some(t => t.includes('springt ins Seitenaus') || t.includes('Ball kommt auf'))) return; // Kick landete im Feld (Streuung)
+  assert.ok(l.some(t => t.includes('kein Raumgewinn')), l.join(' / '));
+  assert.ok(l.some(t => /Lineout bei 50 m/.test(t)), l.join(' / '));
+});
+
+test('Direkt ins Aus aus der eigenen 22: Raumgewinn, außer der Ball wurde selbst in die 22 getragen', () => {
+  let gain = 0, back = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    const a = tenAt(seed, 25, 20);
+    a.wind = { a: 0, s: 0 };
+    const ra = applyCommand(a, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 50, y: -8 }] });
+    if (logs(ra.events).some(t => t.includes('Raumgewinn zählt'))) gain++;
+    // Ball selbst aus 36 m in die 22 getragen, dann gekickt
+    const b = tenAt(seed, 36, 20);
+    b.wind = { a: 0, s: 0 };
+    const rb1 = applyCommand(b, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 28, y: 20 }] }).state;
+    assert.equal(rb1.flags.taken22, true);
+    const rb = applyCommand(rb1, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 55, y: -8 }] });
+    if (logs(rb.events).some(t => t.includes('selbst in die eigene 22'))) back++;
+  }
+  assert.ok(gain >= 5 && back >= 5, `gain ${gain}, back ${back}`);
+});
+
+test('Kick in den freien Raum: Ball springt auf und rollt, jemand nimmt ihn auf oder er geht ins Aus', () => {
+  let bounced = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = tenAt(seed, 40, 35);
+    for (const g of s.players) if (g.team === 'g') { g.x = 112 + (g.n % 3); g.y = 10 + g.n * 3; }
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 80, y: 35 }] });
+    const l = logs(res.events);
+    if (l.some(t => t.includes('Ball kommt auf'))) {
+      bounced++;
+      assert.ok(l.some(t => /nimmt den springenden Ball auf|Seitenaus|Malfeld|50:22/.test(t)), l.join(' / '));
+    }
+  }
+  assert.ok(bounced > 20, `Aufsprünge: ${bounced}/30`);
+});
+
+test('Gast-Angriff variiert: Kicks, Phasen mit Läufen und Pässen', () => {
+  const kinds = new Set<string>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.act(() => e.turnover(60 + (seed % 5) * 8, 35, 'Test.'));
+    for (const t of logs(e.finish())) {
+      if (/^Gast Nr\. \d+ .*(kickt|schlägt|setzt)/.test(t)) kinds.add('kick');
+      if (/Pick-and-Go/.test(t)) kinds.add('forwards');
+      if (/erste Linie|über außen/.test(t)) kinds.add('backs');
+      if (/Heim erobert den Ball am Ruck/.test(t)) kinds.add('turnover');
+    }
+  }
+  for (const k of ['kick', 'forwards', 'backs', 'turnover']) assert.ok(kinds.has(k), `fehlt: ${k}`);
+});

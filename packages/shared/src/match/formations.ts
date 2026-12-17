@@ -2,7 +2,7 @@
  * Aufstellungen für Standardsituationen. Alle Funktionen sind rein:
  * Sie bekommen Lagedaten und liefern Zielpositionen je Spieler-ID.
  */
-import { H, TRY } from '../constants.ts';
+import { H, TRY, W } from '../constants.ts';
 import { clamp, inField, type Vec } from '../geometry.ts';
 import { kickRange, type PlayerState, type TeamId } from '../players.ts';
 
@@ -150,5 +150,30 @@ export function conversionFormation(spot: Vec, kickerId: string, home: PlayerSta
   const others = home.filter(p => p.id !== kickerId);
   others.forEach((p, i) => { f[p.id] = { x: spot.x - 16 - (i % 3) * 3, y: 10 + i * (50 / Math.max(1, others.length - 1)) }; });
   f[kickerId] = { x: spot.x - 4.5, y: spot.y - 2.5 };
+  return finish(f);
+}
+
+/** Spiegelt eine Aufstellung: Seiten tauschen (x → 120 − x) und Teams tauschen (h ↔ g). */
+export function mirrorFormation(f: Formation): Formation {
+  const out: Formation = {};
+  for (const id in f) out[(id[0] === 'h' ? 'g' : 'h') + id.slice(1)] = { x: W - f[id].x, y: f[id].y };
+  return finish(out);
+}
+
+/** Neue Phase nach einem Ruck des Gasts: der Gast greift nach links an, Heim stellt die Abwehrlinie. */
+export function aiRuckFormation(bx: number, by: number): Formation {
+  return mirrorFormation(ruckFormation(W - bx, by));
+}
+
+/**
+ * 22-m-Drop-out (Law 12): Kicker an der eigenen 22-m-Linie, Mitspieler dahinter,
+ * Gegner gestaffelt vor der Linie, um den Ball zu fangen.
+ */
+export function dropOutFormation(team: TeamId, players: PlayerState[]): Formation {
+  const dir = team === 'h' ? 1 : -1, line = team === 'h' ? 31 : W - 31, f: Formation = {};
+  const own = players.filter(p => p.team === team && p.n !== 10), opp = players.filter(p => p.team !== team);
+  f[team + '10'] = { x: line, y: 35 };
+  own.forEach((p, i) => { f[p.id] = { x: line - dir * (2 + (i % 3) * 3), y: 5 + i * (60 / Math.max(1, own.length - 1)) }; });
+  opp.forEach((p, i) => { f[p.id] = { x: line + dir * (12 + (p.n >= 9 ? 18 + (i % 3) * 6 : (i % 2) * 4)), y: 5 + i * (60 / Math.max(1, opp.length - 1)) }; });
   return finish(f);
 }

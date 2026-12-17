@@ -17,6 +17,10 @@ export interface MatchFlags {
   pods?: string[][] | null;
   /** Nach gelungener Täuschung im Spielzug: Bonus des Ballträgers im folgenden Kontakt */
   edge?: number;
+  /** Heim hat den Ball selbst in die eigene 22 gebracht (Law 18: Kick direkt ins Aus ohne Raumgewinn) */
+  taken22?: boolean;
+  /** Heim hat den Ball selbst in die eigene Hälfte gebracht (kein 50:22) */
+  takenHalf?: boolean;
 }
 
 export interface MatchState {

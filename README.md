@@ -8,9 +8,10 @@ Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die
 
 | Bereich | Stand |
 | --- | --- |
-| Match-Engine (`packages/shared`) | Fertig portiert, 22 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
+| Match-Engine (`packages/shared`) | Fertig portiert, 26 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
 | Server (`apps/server`) | Fastify + Socket.IO, Matches im Speicher, Server führt alle Befehle aus |
 | Spielzüge und Pods | Loop (10-12-10), Crosslauf mit Dummy-Option, Pod-System 1-3-3-1 nach dem Ruck mit Crash, Pop-Pass und Pass hinter den Pod. Gelungene Täuschungen binden Verteidiger und geben +1 im nächsten Kontakt. Pods hängen später am Teamskill, in der Demo immer aktiv |
+| Gast-KI und Kicks | Der Gast wechselt zwischen Kicks (Seitenlinie, Box-Kick, Grubber, Raumkick), Angriffsphasen und Drop-Goals. Kicks in den freien Raum springen auf und rollen; Seitenaus, 22, 50:22 und Malfeld nach Law 18 und 21 |
 | Größe und Gewicht | Je Spieler; Größe zählt für den Lineout-Springer, das Gesamtgewicht der Packung im Scrum |
 | Spielmenü (`apps/client/src/lineup`) | Aufstellung vor dem Anstoß: 23er-Kader (15 Starter + 8 Ersatzspieler), zwei Spieler vergleichen (Werte und aktuelle Form) und beliebig tauschen, auch über Positionen und mit der Bank. Die Aufstellung wird im Browser gespeichert und vom Server geprüft |
 | Client (`apps/client`) | React + PixiJS, spielt die Ereignisse der Engine als Animation ab |
@@ -78,7 +79,7 @@ Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exak
 
 ## Fahrplan
 
-1. Gast greift selbst an, Verteidigung wird spielbar.
+1. Verteidigung wird spielbar (der Gast greift bereits selbst an, Heim verteidigt noch automatisch).
 2. Try-Line-Drop-out, Ball gehalten im Malfeld, Maul nach der Gasse.
 3. Spieluhr, Rote Karte, Wechsel; Liga-Einstellung Profi oder Breitensport.
 4. Managerteil: Konten, Verein, Kader und Aufstellung aus der Datenbank, Spielplan und Tabelle, Finanzen.
@@ -87,7 +88,7 @@ Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exak
 
 ## Hinweis zur Entstehung
 
-Engine, Server und Client wurden nach `pnpm install` geprüft: 22 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
+Engine, Server und Client wurden nach `pnpm install` geprüft: 26 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
 
 ## Begriffe
 
