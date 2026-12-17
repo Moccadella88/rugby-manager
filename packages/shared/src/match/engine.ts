@@ -1130,6 +1130,21 @@ export class MatchEngine {
       this.s.carrier = r.id;
       this.log(`Nr. ${c.n} passt ${Math.round(dd)} m ${inRun ? 'in den Lauf von' : 'auf'} Nr. ${r.n}.`, 'ok');
       c = r;
+      if (!inRun) {
+        // Im Stand gefangen: Die Abwehr rückt nur während des Passflugs heran; danach entscheidet der Empfänger
+        const rk = ord.get(r.id), Ep = clamp(0.25 + dd / 40, 0.25, 0.6);
+        const mv: [PlayerState, Vec][] = this.team('g').filter(g => !g.off && !this.bound.has(g.id)).map(g => {
+          const d = dist(g, r);
+          return [g, inField(stepToward(g, d > 1.5 ? r : g, Math.max(0, Math.min(g.spd * Ep, d - 1.5))))] as [PlayerState, Vec];
+        });
+        mv.push(...this.homeMoves(ord, r, r, Ep));
+        this.anim(Math.max(300, 600 * Ep), mv);
+        if (rk?.type === 'kick') { this.log(`Nr. ${r.n} fängt im Stand und kickt sofort.`); return this.doKick(r, rk); }
+        const pr = this.team('g').filter(g => !g.off && dist(g, r) <= 2).sort((a, b) => dist(a, r) - dist(b, r))[0];
+        if (pr) { this.s.flags.contact = { carrier: r.id, def: pr.id }; this.log(`Nr. ${r.n} fängt im Stand, Gast Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`); return; }
+        this.log(`Nr. ${r.n} ${r.name} fängt im Stand und hat Zeit. Deine Entscheidung!`, 'ok');
+        return;
+      }
     }
     const ro = ord.get(c.id), isStep = ro?.type === 'step';
     const start = { x: c.x, y: c.y }, near0 = this.within3(c);

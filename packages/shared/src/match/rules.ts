@@ -86,7 +86,9 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Free Kick)' });
     }
   } else if (recv) {
-    actions.push({ id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
+    actions.push({ id: 'catch', label: 'Im Stand fangen' }, { id: 'kick', label: 'Im Stand fangen und kicken' }, { id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
+    const ro = orders.find(o => o.player === single!.id);
+    note = ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : 'Ohne Wahl: fängt im Stand';
   } else {
     actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });
   }
@@ -140,7 +142,10 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         break;
       }
       case 'kick': {
-        if (!isCarrier) throw new RuleError('Nur der Ballträger kann kicken.');
+        // Auch der Passempfänger darf kicken: Er fängt im Stand und kickt sofort (mehr Zeit als im Lauf)
+        const recvKick = !isCarrier && isReceiver(input, p.id);
+        if (recvKick && (o.free || o.pen)) throw new RuleError('Nach einem Pass ist nur ein Kick aus dem Spiel möglich.');
+        if (!isCarrier && !recvKick) throw new RuleError('Nur der Ballträger oder der Passempfänger kann kicken.');
         if (inContact) throw new RuleError('Im Kontakt ist kein Kick möglich.');
         const pen = !!o.pen, free = !!o.free || pen;
         if (pen && f.pen !== p.id) throw new RuleError('Kein Penalty.');

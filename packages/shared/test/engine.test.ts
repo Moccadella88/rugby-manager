@@ -982,3 +982,23 @@ test('Standard-Kicks führt der beste Kicker aus, nach einem Mark der Fänger se
   const r = applyCommand(m.s, { type: 'markset' });
   assert.equal(r.state.flags.fk, 'h14');
 });
+
+test('Pass im Stand fangen: Empfänger hat Zeit, kann direkt kicken', () => {
+  let kicks = 0, standing = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = tenAt(seed, 50, 35);
+    const r15 = findPlayer(s, 'h15'); r15.x = 44; r15.y = 40;
+    // Im Stand fangen: Phase endet beim Empfänger, ohne Laufweg
+    const a = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'pass', to: 'h15' }] });
+    if (a.state.carrier === 'h15' && a.state.ball.held === 'h15') {
+      const p = findPlayer(a.state, 'h15');
+      assert.ok(dist(p, { x: 44, y: 40 }) < 0.01, 'bleibt stehen');
+      standing++;
+    }
+    // Im Stand fangen und kicken
+    const b = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'pass', to: 'h15' }, { player: 'h15', type: 'kick', x: 90, y: 20 }] });
+    if (b.events.some(e => e.type === 'log' && /fängt im Stand und kickt/.test(e.text))) kicks++;
+  }
+  assert.ok(standing >= 5 && kicks >= 5, `${standing} ${kicks}`);
+  assert.throws(() => normalizeOrders(tenAt(1, 50, 35), [{ player: 'h12', type: 'kick', x: 90, y: 20 }]), RuleError);
+});

@@ -152,7 +152,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       return send({ type: 'restart', x: w.x, y: w.y });
     }
     if (kicking(m)) {
-      const c = findPlayer(s, s.carrier);
+      // Kicker: der Ballträger, oder der ausgewählte Passempfänger (fängt im Stand und kickt)
+      const c = ps.length === 1 && ps[0].id !== s.carrier && m === 'kick' ? ps[0] : findPlayer(s, s.carrier);
       setOrder({ player: c.id, type: 'kick', x: w.x, y: w.y, free: m !== 'kick', pen: m === 'touch' });
     } else if (ps.length === 1) {
       setOrder({ player: ps[0].id, type: m === 'step' ? 'step' : 'run', x: w.x, y: w.y });
@@ -320,6 +321,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       case 'goal': case 'drop': case 'pscrum': case 'markset': return send({ type: id });
       case 'c_power': case 'c_step': case 'c_ground': return setOrder({ player: c, type: 'contact', how: id.slice(2) as 'power' | 'step' | 'ground' });
       case 'c_offload': return setMode('offload');
+      // Passempfänger fängt im Stand: kein Laufweg
+      case 'catch': return setOrders(orders.filter(o => !sel.includes(o.player)));
       case 'play_loop': return setMode('loop');
       case 'play_cross': return setMode('cross');
       case 'pass':
