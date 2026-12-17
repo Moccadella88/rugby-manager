@@ -406,3 +406,20 @@ test('Gast-Angriff variiert: Kicks, Phasen mit Läufen und Pässen', () => {
   }
   for (const k of ['kick', 'forwards', 'backs', 'turnover']) assert.ok(kinds.has(k), `fehlt: ${k}`);
 });
+
+test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 3 m herankommt oder tackelt', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = tenAt(seed, 40, 35);
+    const g = findPlayer(s, 'g7');
+    g.x = 80; g.y = 35;
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 48, y: 35 }] });
+    const c = findPlayer(res.state, 'h10'), l = logs(res.events);
+    assert.ok(c.x > 55, `weitergelaufen bis ${c.x.toFixed(1)}`);
+    assert.ok(l.some(t => /läuft weiter/.test(t)));
+    assert.ok(res.state.flags.contact || l.some(t => /kommt auf 3 m|Try!/.test(t)), l.slice(-3).join(' / '));
+  }
+  // Lauf zurück wird nicht fortgesetzt
+  const b = tenAt(1, 40, 35);
+  const rb = applyCommand(b, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 33, y: 35 }] });
+  assert.ok(Math.abs(findPlayer(rb.state, 'h10').x - 33) < 0.01);
+});

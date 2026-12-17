@@ -556,7 +556,7 @@ export class MatchEngine {
       c = r;
     }
     const ro = ord.get(c.id), isStep = ro?.type === 'step';
-    const start = { x: c.x, y: c.y };
+    const start = { x: c.x, y: c.y }, near0 = this.within3(c);
     const end = ro && (ro.type === 'run' || ro.type === 'step') ? { x: ro.x, y: ro.y } : { ...start };
     const { plans, tk, E, stop } = this.defend(start, end, c.spd), ms = Math.max(350, 1000 * E);
     const moves = this.homeMoves(ord, c, stop, E);
@@ -565,8 +565,9 @@ export class MatchEngine {
     this.anim(ms, moves);
     if (c.x >= TRY) return this.tryScored(c);
     if (!tk) {
-      if (dist(start, end) > 0.5) this.log(`Nr. ${c.n} läuft durch: ${Math.round(dist(start, end))} m ohne Gegnerkontakt.`, 'ok');
-      return;
+      if (dist(start, end) <= 0.5) return;
+      this.log(`Nr. ${c.n} läuft durch: ${Math.round(dist(start, end))} m ohne Gegnerkontakt.`, 'ok');
+      return this.autoRun(c, { x: end.x - start.x, y: end.y - start.y }, new Set(), near0);
     }
     const d = tk.def;
     if (isStep) return this.contact(c, d, { player: c.id, type: 'contact', how: 'step' }, ord, true);
@@ -639,13 +640,40 @@ export class MatchEngine {
 
   /** Nach einem Durchbruch läuft der Ballträger selbstständig weiter, bis ihn ein Verteidiger wirklich erreicht. */
   breakRun(c: PlayerState, beaten: Set<string>): void {
-    for (let i = 0; i < 10; i++) {
+    return this.autoRun(c, { x: 1, y: 0 }, beaten, this.within3(c));
+  }
+
+  /** Gast-Spieler im Umkreis von 3 m um den Ballträger. */
+  within3(c: Vec): Set<string> {
+    return new Set(this.team('g').filter(g => dist(g, c) <= 3).map(g => g.id));
+  }
+
+  /**
+   * Weiterlaufen mit Ball: Solange kein Gegner neu in den Umkreis von 3 m kommt und niemand tackelt,
+   * läuft der Ballträger automatisch in Richtung seines Laufs weiter (nur bei Läufen nach vorn).
+   * Kommt ein Gegner neu auf 3 m heran, entscheidet der Manager wieder.
+   */
+  autoRun(c: PlayerState, head: Vec, beaten: Set<string>, near: Set<string>): void {
+    const n = Math.hypot(head.x, head.y) || 1;
+    let hx = head.x / n, hy = head.y / n;
+    // Nur Läufe nach vorn werden fortgesetzt; wer quer oder zurück läuft (z. B. um zu kicken), bleibt stehen
+    if (hx <= 0.2) { this.log(`Nr. ${c.n} hat seinen Laufweg beendet. Deine Entscheidung!`); return; }
+    // Wer schon beim Losrennen nah dran war, löst keine neue Entscheidung aus
+    let inside = new Set([...near, ...this.within3(c)]);
+    for (let i = 0; i < 12; i++) {
       if (c.x >= TRY) return this.tryScored(c);
-      const s = { x: c.x, y: c.y }, e = inField({ x: Math.min(c.x + c.spd, 116), y: c.y });
-      const { plans, tk, E, stop } = this.defend(s, e, c.spd, g => beaten.has(g.id) || g.x < c.x - 0.5);
+      // An der Seitenlinie geradeaus weiter
+      if ((c.y < 3 && hy < 0) || (c.y > H - 3 && hy > 0)) { hx = 1; hy = 0; }
+      const s = { x: c.x, y: c.y }, e = inField({ x: Math.min(c.x + hx * c.spd, 116), y: c.y + hy * c.spd });
+      const { plans, tk, E, stop } = this.defend(s, e, c.spd, g => beaten.has(g.id));
       const mv: [PlayerState, Vec][] = [[c, stop]];
-      for (const g of this.team('g')) mv.push([g, plans.get(g.id)!]);
-      for (const p of this.team('h')) if (p !== c && p.n <= 8 && dist(p, stop) > 3) mv.push([p, inField(stepToward(p, { x: stop.x - 2.5, y: stop.y + (p.n % 2 ? -2.5 : 2.5) }, p.spd * E))]);
+      for (const g of this.team('g')) mv.push([g, beaten.has(g.id) ? inField(stepToward(g, stop, g.spd * E * 0.5)) : plans.get(g.id)!]);
+      for (const p of this.team('h')) {
+        if (p === c) continue;
+        // Stürmer unterstützen, die Backs folgen mit Tiefe
+        if (p.n <= 8 && dist(p, stop) > 3) mv.push([p, inField(stepToward(p, { x: stop.x - 2.5, y: stop.y + (p.n % 2 ? -2.5 : 2.5) }, p.spd * E))]);
+        else if (p.n > 8 && p.x < stop.x - 6) mv.push([p, inField(stepToward(p, { x: stop.x - 6, y: p.y }, p.spd * E * 0.8))]);
+      }
       this.anim(Math.max(350, 800 * E), mv);
       if (c.x >= TRY) return this.tryScored(c);
       if (tk) {
@@ -653,8 +681,17 @@ export class MatchEngine {
         this.log(`Nr. ${tk.def.n} ${tk.def.name} stellt Nr. ${c.n}. Kontakt: deine Entscheidung!`);
         return;
       }
-      this.log(`Nr. ${c.n} sprintet weiter (${Math.round(dist(s, stop))} m).`, 'ok');
+      this.log(`Nr. ${c.n} läuft weiter (${Math.round(dist(s, stop))} m).`, 'ok');
+      const now = this.within3(c), fresh = [...now].filter(id => !inside.has(id));
+      if (fresh.length) {
+        const g = this.P(fresh[0]);
+        this.log(`Gast Nr. ${g.n} ${g.name} kommt auf 3 m an Nr. ${c.n} heran. Deine Entscheidung!`);
+        return;
+      }
+      if (dist(s, stop) < 1) return;
+      inside = now;
     }
+    this.log(`Nr. ${c.n} ist frei durch. Deine Entscheidung!`, 'ok');
   }
 
   /* ---------- Spielzüge (Set-Plays) und Pods ---------- */
@@ -712,7 +749,7 @@ export class MatchEngine {
 
   /** Lauf des Ballträgers am Ende eines Spielzugs; ausgespielte Verteidiger können nicht tackeln. */
   carryRun(c: PlayerState, end: Vec, beaten: Set<string>, decoys: [PlayerState, Vec][] = []): void {
-    const start = { x: c.x, y: c.y };
+    const start = { x: c.x, y: c.y }, near0 = this.within3(c);
     // Gelungene Täuschung: Der Ballträger zielt in die Lücke, die die ausgespielten Verteidiger hinterlassen
     if (beaten.size && this.hole !== null) end = inField(stepToward(c, { x: c.x + 30, y: clamp(this.hole, c.y - c.spd * 0.7, c.y + c.spd * 0.7) }, c.spd));
     const { plans, tk, E, stop } = this.defend(start, end, c.spd, g => beaten.has(g.id));
@@ -724,8 +761,9 @@ export class MatchEngine {
     this.anim(Math.max(350, 1000 * E), moves);
     if (c.x >= TRY) return this.tryScored(c);
     if (!tk) {
-      if (dist(start, end) > 0.5) this.log(`Nr. ${c.n} läuft durch die Lücke: ${Math.round(dist(start, stop))} m ohne Gegnerkontakt.`, 'ok');
-      return;
+      if (dist(start, end) <= 0.5) return;
+      this.log(`Nr. ${c.n} läuft durch die Lücke: ${Math.round(dist(start, stop))} m ohne Gegnerkontakt.`, 'ok');
+      return this.autoRun(c, { x: end.x - start.x, y: end.y - start.y }, beaten, near0);
     }
     this.s.flags.contact = { carrier: c.id, def: tk.def.id };
     this.log(`Nr. ${tk.def.n} ${tk.def.name} stellt Nr. ${c.n} nach ${Math.round(dist(start, stop))} m. Kontakt: deine Entscheidung!`);

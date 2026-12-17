@@ -204,6 +204,10 @@ Ein Versuch zählt, wenn ein Angreifer den Ball im gegnerischen Malfeld ablegt. 
 - **Kick durchs Malfeld ins Aus:** Das verteidigende Team bekommt den 22-m-Drop-out (Law 21.11, die Alternative Scrum an der Kickstelle wird noch nicht angeboten). Nach erfolglosem Torkick oder Drop-Goal immer 22-m-Drop-out.
 - **Ablage durch den Verteidiger:** Fängt oder nimmt ein Verteidiger einen vom Gegner ins Malfeld gekickten Ball auf, legt er ab: 22-m-Drop-out für sein Team.
 
+## Weiterlaufen mit Ball
+
+Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er automatisch in derselben Richtung weiter (je Abschnitt eine Phase Tempo). Er stoppt erst, wenn ein Gegner neu in den Umkreis von 3 m kommt (der Manager entscheidet), ein Verteidiger ihn stellt (Kontakt) oder er ablegt. An der Seitenlinie läuft er geradeaus weiter. Läufe quer oder nach hinten werden nicht fortgesetzt.
+
 ## Kicks: Flug, Aufsprung und Rollen
 
 - **Flugzeit:** 0,7 Phasen + Kickweite/40 m, höchstens 2,2 Phasen. Ein Grubber ist flach und kurz in der Luft.
