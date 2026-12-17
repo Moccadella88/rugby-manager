@@ -36,6 +36,8 @@ export interface MatchFlags {
   seq?: number;
   /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
   offside?: { id: string; n: number } | null;
+  /** Gelbe Karte, die der Schiedsrichter bei der nächsten Unterbrechung zeigt (Spieler-ID) */
+  card?: string | null;
 }
 
 export interface LineoutSetup {

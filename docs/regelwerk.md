@@ -78,6 +78,8 @@ Fouls entstehen über Disziplin-Proben in Tackling und Ruck. Die Folge ist ein S
 
 - **Ruck:** Pro Ruck hat jedes Team eine Foul-Chance von 1 zu 16 (Abseits, Hände im Ruck). Später senkt der Wert Disziplin diese Chance.
 - **Tackling:** Würfelt der Verteidiger eine natürliche 1, prüft der Schiedsrichter auf ein zu hohes Tackling (Foul in 40 % dieser Fälle, davon 35 % mit Gelber Karte). Laut Law 14 müssen Tacklings unter der Sanktionslinie bleiben: Schulter im Profibereich, Brustbein oder Taille im Breitensport.
+- **Nur bei echten Tacklings:** Ein Side-Step-Duell entscheidet nur, ob der Ballträger vorbeikommt. Daraus folgt keine Strafe. Geprüft wird nur das Tackling im Kraft-Duell.
+- **Karte erst bei Unterbrechung (Law 8):** Läuft nach dem Foul Vorteil, zeigt der Schiedsrichter die Gelbe Karte erst beim nächsten toten Ball (Straftritt, Gedränge, Gasse, Kick-off, Drop-out), nie während einer laufenden Aktion.
 - **Absichtlicher Knock-on (geplant):** Straftritt statt Gedränge.
 
 **Karten**

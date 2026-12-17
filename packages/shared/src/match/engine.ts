@@ -385,6 +385,21 @@ export class MatchEngine {
   deadBall(): void {
     this.s.flags.seq = 0;
     this.s.flags.offside = null;
+    this.showCard();
+  }
+
+  /** Gelbe Karte bei der ersten Unterbrechung nach dem Foul. */
+  showCard(): void {
+    const id = this.s.flags.card;
+    if (!id) return;
+    this.s.flags.card = null;
+    const d = this.P(id);
+    if (d.off) return;
+    d.off = YELLOW_PHASES;
+    this.ev.push({ type: 'off', id: d.id, off: YELLOW_PHASES });
+    this.banner('GELBE KARTE');
+    this.log(`Unterbrechung: Gelbe Karte für Gast Nr. ${d.n} ${d.name} wegen des hohen Tacklings, ${YELLOW_PHASES} Phasen vom Feld.`, 'bad');
+    this.wait(900);
   }
 
   /**
@@ -508,17 +523,12 @@ export class MatchEngine {
   tackleFoul(r: DuelResult, d: PlayerState, c: PlayerState): 'pen' | 'adv' | null {
     if (r.rb !== 1 || this.rnd() >= HIGH_TACKLE_CHANCE) return null;
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
-    if (this.rnd() < YELLOW_CHANCE) {
-      d.off = YELLOW_PHASES;
-      this.ev.push({ type: 'off', id: d.id, off: YELLOW_PHASES });
-      this.banner('GELBE KARTE');
-      this.log(`Gelbe Karte für Nr. ${d.n} ${d.name}: ${YELLOW_PHASES} Phasen vom Feld.`, 'bad');
-      this.wait(900);
-    }
+    // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 8: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
+    if (this.rnd() < YELLOW_CHANCE) this.s.flags.card = d.id;
     if (!r.win) return 'pen';
     this.s.flags.adv = { x: c.x, y: c.y, n: 3 };
     this.banner('VORTEIL');
-    this.log('Vorteil Heim: Es wird weitergespielt.', 'ok');
+    this.log(`Vorteil Heim: Es wird weitergespielt.${this.s.flags.card ? ' Der Schiedsrichter merkt sich das Foul für die nächste Unterbrechung.' : ''}`, 'ok');
     return 'adv';
   }
 
@@ -1031,7 +1041,7 @@ export class MatchEngine {
           b: { who: `Nr. ${d.n} ${d.name}`, stat: 'Tackletechnik', bonus: d.tck },
           tie: 'b', win: 'Side-Step! Verteidiger ausgespielt.', lose: 'Erwischt, aus dem Gleichgewicht.',
         });
-        if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y);
+        // Side-Step (Law 9): Das Duell entscheidet nur, ob der Ballträger vorbeikommt; daraus folgt keine Strafe
         if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil: Penalty.', 'ok'); return this.penaltyHome(c.x, c.y); }
         if (!r.win) { this.log(`Side-Step von Nr. ${c.n} misslingt, Nr. ${d.n} ${d.name} bringt ihn zu Boden.`, 'bad'); return this.ruck(c, 1); }
         const sy = d.y > c.y ? -1 : 1;

@@ -13,7 +13,7 @@ const RULES = [
   'Abwehr: Tackelt dein Spieler, entscheidest du, wie viele Spieler in den Ruck gehen (beim Maul: wie viele Stürmer binden). Mehr Spieler erhöhen die Chance auf Ballgewinn, fehlen aber in der nächsten Abwehrlinie.',
   'Abseits: Nach langen Sequenzen bleibt manchmal ein müder Verteidiger im Abseits (orange Ring). Greift er ein, gibt es Vorteil, stoppt er den Angriff, gibt es Penalty.',
   'Spielzüge: Loop (z. B. 10-12-10) und Crosslauf mit Ball, Dummy oder Dummy mit Pass nach außen. Nach einem Ruck: Pod-Spielzüge (Crash, Pop-Pass, hinter den Pod).',
-  'Penalty: Seitenlinie (eigener Einwurf), Tor (3), Antippen oder Scrum. Fouls bringen eventuell Gelb (6 Phasen) und Vorteil.',
+  'Penalty: Seitenlinie (eigener Einwurf), Tor (3), Antippen oder Scrum. Fouls bringen Vorteil; eine Gelbe Karte (6 Phasen) zeigt der Schiedsrichter erst bei der nächsten Unterbrechung.',
 ];
 
 export function HowTo() {

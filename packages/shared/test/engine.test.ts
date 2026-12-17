@@ -837,3 +837,34 @@ test('Abseits aus Erschöpfung: lange Sequenzen, Eingreifen gibt Vorteil oder Pe
   e.act(() => e.scrum(60, 35, 'h', 'Test'));
   assert.ok((e.s.flags.seq ?? 0) <= 1);
 });
+
+test('Gelbe Karte erst bei der nächsten Unterbrechung, Side-Step zieht keine Strafe nach sich', () => {
+  const e = new MatchEngine(structuredClone(started(5)));
+  const d = e.P('g6'), c = e.P(e.s.carrier);
+  // Hohes Tackling, Ballträger kommt durch: Vorteil, Karte wartet
+  let res: unknown = null;
+  for (let i = 0; i < 200 && !e.s.flags.card; i++) {
+    e.s.flags.adv = null;
+    res = e.tackleFoul({ win: true, ra: 6, rb: 1, ta: 9, tb: 3 }, d, c);
+  }
+  assert.equal(res, 'adv');
+  assert.equal(e.s.flags.card, 'g6');
+  assert.equal(d.off ?? 0, 0, 'keine Karte während der laufenden Aktion');
+  e.act(() => e.scrum(60, 35, 'h', 'Unterbrechung'));
+  const ev = e.finish();
+  assert.ok(e.P('g6').off > 0);
+  assert.ok(ev.some(x => x.type === 'off' && x.id === 'g6'));
+  // Im Side-Step gibt es kein hohes Tackling
+  for (let seed = 1; seed <= 60; seed++) {
+    let s = started(seed);
+    const r = new Rng(seed);
+    for (let i = 0; i < 60; i++) {
+      const cmd = s.flags.contact ? { type: 'turn' as const, orders: [{ player: s.flags.contact.carrier, type: 'contact' as const, how: 'step' as const }] } : randomCommand(s, r);
+      let out;
+      try { out = applyCommand(s, cmd); } catch { break; }
+      const logs = out.events.map(x => (x.type === 'log' ? x.text : '')).join('\n');
+      if (/Side-Step/.test(logs)) assert.ok(!/Hohes Tackling/.test(logs.split('Side-Step').slice(1).join('')) || /Tackling: /.test(logs), logs);
+      s = out.state;
+    }
+  }
+});
