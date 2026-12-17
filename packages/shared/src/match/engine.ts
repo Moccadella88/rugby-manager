@@ -567,7 +567,9 @@ export class MatchEngine {
     // Die 9 nur, wenn sie den Ball in einer Phase erreicht; sonst übernimmt der nächste Spieler
     if (!n9.off && !exclude.has(n9.id) && dist(n9, at) <= n9.spd * REFORM_REACH + 1.5) return n9;
     const cand = this.team(team).filter(p => !p.off && !exclude.has(p.id));
-    return cand.length ? nearest(cand, at) : n9;
+    const k = cand.length ? nearest(cand, at) : n9;
+    if (k !== n9) this.log(`${team === 'g' ? 'Gast-' : ''}Nr. 9 ${n9.name} ${n9.off ? 'ist nicht auf dem Feld' : exclude.has(n9.id) ? 'liegt selbst im Ruck' : `ist ${Math.round(dist(n9, at))} m entfernt und schafft es nicht rechtzeitig`}: Nr. ${k.n} ${k.name} spielt den Ball.`);
+    return k;
   }
 
   /** Bewegungen zur Aufstellung, aber nur so weit, wie jeder Spieler in reach Phasen laufen kann. */
@@ -1740,6 +1742,9 @@ export class MatchEngine {
       const mv: [PlayerState, Vec][] = [[run, stop]];
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
       for (const g of this.team('g')) if (g !== run && g.n <= 8 && !this.bound.has(g.id) && dist(g, stop) > 3) mv.push([g, inField(stepToward(g, { x: stop.x + 2.5, y: stop.y + (g.n % 2 ? -2.5 : 2.5) }, g.spd * E))]);
+      // Die 9 folgt dem Ball, um am nächsten Kontakt wieder den Ball zu spielen
+      const g9 = this.P('g9');
+      if (g9 !== run && !g9.off && !this.bound.has(g9.id) && dist(g9, stop) > 2) mv.push([g9, inField(stepToward(g9, { x: stop.x + 2, y: stop.y }, g9.spd * E))]);
       this.anim(Math.max(350, 900 * E), mv);
       if (run.x <= OWN_TRY) return this.aiTry(run);
       if (!tk) { this.log(`Gast: Nr. ${run.n} findet eine Lücke, ${Math.round(dist(s0, stop))} m Raumgewinn.`, 'bad'); continue; }
@@ -2088,6 +2093,8 @@ export class MatchEngine {
       let toward: Vec;
       const side = p.y >= L.y ? 1 : -1;
       if (helpers.has(p.id)) toward = { x: L.x + dir * 2.5, y: L.y + side * 2.5 };
+      // Die 9 des fangenden Teams läuft zum Fänger, um nach dem nächsten Kontakt den Ball zu spielen
+      else if (p.team === recTeam && p.n === 9 && !offs.has(p.id)) toward = { x: L.x + dir * 3, y: L.y };
       else if (chasers.has(p.id)) toward = { x: L.x - dir * 4, y: L.y + side * 3 };
       else if (p.team === recTeam) {
         // Fangendes Team: breit aufgestellt, Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten

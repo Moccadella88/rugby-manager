@@ -1142,3 +1142,14 @@ test('Vorteil zeigt die Art: nach Knock-on des Gegners Scrum-Vorteil, ohne Vorte
   assert.notEqual(e.s.flags.adv?.kind, 'scrum');
   assert.ok(e.finish().some(ev => ev.type === 'log' && /zurück zum Scrum/.test(ev.text)));
 });
+
+test('Die 9 will nach jedem Kontakt den Ball spielen, schafft es aber nur, wenn der Weg nicht zu weit ist', () => {
+  const e = new MatchEngine(tenAt(1, 50, 35));
+  const h9 = findPlayer(e.s, 'h9'), at = { x: 60, y: 30 };
+  h9.x = 55; h9.y = 30;
+  assert.equal(e.halfback('h', at, new Set()).id, 'h9');
+  h9.x = 20; h9.y = 60;
+  const k = e.halfback('h', at, new Set());
+  assert.notEqual(k.id, 'h9');
+  assert.ok(e.finish().some(ev => ev.type === 'log' && /Nr\. 9 .* schafft es nicht rechtzeitig/.test(ev.text)));
+});
