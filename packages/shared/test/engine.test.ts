@@ -1099,3 +1099,23 @@ test('Abseits nach dem Kick (Law 10): Spieler vor dem Kicker greifen nicht ein, 
   const r2 = applyCommand(s2, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 82, y: -5 }] });
   assert.equal(r2.state.flags.kickOff ?? null, null);
 });
+
+test('Gast im offenen Spiel: Der Ballträger kickt selbst, die 10 nur, wenn sie anspielbar ist und angespielt wird', () => {
+  const s = tenAt(1, 50, 35);
+  const e = new MatchEngine(s);
+  const g11 = findPlayer(e.s, 'g11'), g10 = findPlayer(e.s, 'g10'), g15 = findPlayer(e.s, 'g15');
+  g11.x = 30; g11.y = 10; e.s.carrier = 'g11'; e.s.ball = { x: 30, y: 10, held: 'g11' };
+  // 10 und 15 weit weg: Die 11 ist auf sich allein gestellt
+  g10.x = 90; g10.y = 50; g15.x = 100; g15.y = 60;
+  assert.equal(e.aiKickerByPass(g11, ['g10', 'g15']).id, 'g11');
+  assert.equal(e.s.carrier, 'g11');
+  // 10 vor dem Ball (Richtung Heim-Mallinie): kein Pass möglich (Vorpass)
+  g10.x = 25; g10.y = 14;
+  assert.equal(e.aiKickerByPass(g11, ['g10', 'g15']).id, 'g11');
+  // 10 hinter dem Ball in Passreichweite: Pass und die 10 kickt, ohne zu "beamen"
+  g10.x = 40; g10.y = 24;
+  const k = e.aiKickerByPass(g11, ['g10', 'g15']);
+  assert.equal(k.id, 'g10');
+  assert.equal(e.s.carrier, 'g10');
+  assert.ok(dist(k, { x: 40, y: 24 }) < 0.01, 'die 10 kickt von ihrem eigenen Platz');
+});

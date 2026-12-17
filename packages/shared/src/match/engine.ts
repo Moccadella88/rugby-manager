@@ -1601,14 +1601,16 @@ export class MatchEngine {
    */
   aiAttack(start: Vec, phase = 0, carry = false): void {
     const at = { x: start.x, y: start.y };
-    const k = this.P(this.s.carrier);
-    if (phase >= 8) return this.aiKick(k, at);
+    // Nach einem Ruck nimmt erst der Gedrängehalb den Ball auf (Aufstellung nur so weit, wie jeder laufen kann);
+    // im offenen Spiel (Fang, Konter) behält ihn der Ballträger
+    const kickNow = (fn: () => void) => { if (!carry) this.aiReform(at.x, at.y); return fn(); };
+    if (phase >= 8) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
     // Eigene 22: meist befreien; Mittelfeld: gemischt; in der Heim-Hälfte: angreifen
     let kickP = at.x >= OPP_22 ? 0.65 : at.x >= HALFWAY ? 0.3 : at.x >= 35 ? 0.12 : 0.05;
     kickP += phase * 0.08;
     const dgK = this.P('g10');
-    if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return this.aiDropGoal(at);
-    if (this.rnd() < kickP) return this.aiKick(k, at);
+    if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return kickNow(() => this.aiDropGoal(at, phase));
+    if (this.rnd() < kickP) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
     return this.aiPhase(at, phase, carry);
   }
 
@@ -1878,13 +1880,13 @@ export class MatchEngine {
   }
 
   /** Drop-Goal-Versuch des Gasts. */
-  aiDropGoal(at: Vec): void {
-    const k = this.bestKicker('g');
-    this.anim(500, [[k, inField({ x: at.x + 6, y: at.y })]], { to: { x: at.x + 6.9, y: at.y - 0.9 }, h: 0.1 });
-    this.hold(k.id);
+  aiDropGoal(at: Vec, phase = 1): void {
+    const c = this.P(this.s.carrier), k = this.aiKickerByPass(c, ['g10']);
+    // Ohne anspielbaren Kicker versucht der Ballträger es nur selbst, wenn er gut kicken kann
+    if (k === c && c.n !== 10 && c.kck < 2.5) return this.aiRun(c, phase, 'Lauf statt Drop-Goal');
     const d = dist(k, OWN_POSTS), diff = 3 + Math.floor(d / 10) + Math.floor(Math.abs(k.y - 35) / 12);
     const roll = this.d6(), ok = roll + k.kck >= diff;
-    this.log(`Drop-Goal-Versuch von Gast Nr. 10 ${k.name}: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}.`, 'bad');
+    this.log(`Drop-Goal-Versuch von Gast Nr. ${k.n} ${k.name}: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}.`, 'bad');
     this.anim(800 + d * 12, [], { to: { x: OWN_TRY - 1.5, y: ok ? 35 : 42 }, h: 2 });
     if (ok) {
       this.s.score.g += 3; this.scoreEv();
@@ -1897,16 +1899,28 @@ export class MatchEngine {
     return this.dropOut('h');
   }
 
+  /**
+   * Gast will kicken: Ein bevorzugter Kicker übernimmt nur per Pass, wenn er anspielbar ist
+   * (nicht vor dem Ball, in Passreichweite, nicht gebunden, nicht im Abseits). Sonst kickt der Ballträger selbst.
+   */
+  aiKickerByPass(c: PlayerState, prefer: string[]): PlayerState {
+    if (prefer.includes(c.id)) return c;
+    const ok = (p: PlayerState) => !p.off && p !== c && !this.bound.has(p.id) && !this.kickOffside(p) && p.x >= c.x - 0.3 && dist(c, p) <= passRange(c)
+      && this.team('h').every(h => dist(h, p) > 3);
+    const k = prefer.map(id => this.P(id)).find(ok);
+    if (!k) return c;
+    const dd = dist(c, k);
+    this.anim(300 + dd * 22, [], { to: { x: k.x + 0.9, y: k.y - 0.9 }, h: 0.12 });
+    this.hold(k.id);
+    this.s.carrier = k.id;
+    this.log(`Gast Nr. ${c.n} passt ${Math.round(dd)} m auf Nr. ${k.n} ${k.name}, der kicken soll.`);
+    return k;
+  }
+
   /** Kick des Gasts aus dem Spiel: Befreiung zur Seitenlinie, hoher Kick zum Erobern oder langer Raumkick. */
   aiKick(k: PlayerState, at: Vec): void {
-    // Der Kicker (meist Nr. 9 oder 10) übernimmt den Ball am Ruck
-    const kicker = [this.P('g10'), this.P('g9'), this.P('g15')].find(p => !p.off) ?? k;
-    const spot = inField({ x: at.x + 3, y: at.y });
-    if (kicker !== this.P(this.s.carrier)) {
-      this.anim(450, [[kicker, spot]], { to: { x: spot.x + 0.9, y: spot.y - 0.9 }, h: 0.1 });
-      this.hold(kicker.id);
-      this.s.carrier = kicker.id;
-    }
+    // Im offenen Spiel kickt, wer den Ball hat. Ein Kicker (10 oder 15) übernimmt nur, wenn er anspielbar steht und angespielt wird
+    const kicker = this.aiKickerByPass(k, ['g10', 'g15']);
     const own22 = kicker.x >= OPP_22, r = this.rnd();
     let T: Vec, what: string;
     if (own22 && r < 0.6) { T = { x: kicker.x - 30 - this.rnd() * 15, y: kicker.y < 35 ? -3 : H + 3 }; what = 'kickt zur Seitenlinie'; }
