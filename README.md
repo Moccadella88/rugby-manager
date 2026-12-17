@@ -29,6 +29,8 @@ pnpm dev            # Server auf :3001 und Client auf :5173
 
 Dann http://localhost:5173 öffnen. Zuerst erscheint das Spielmenü mit der Aufstellung, „Zum Kick-off“ startet das Match. Ohne laufenden Server: http://localhost:5173/?lokal (die Engine läuft dann im Browser; mit `&seed=123` reproduzierbar).
 
+Demo ohne Server (statische Seite, Engine im Browser): `pnpm --filter @rugby/client build:demo`, Ergebnis in `apps/client/dist-demo`.
+
 Weitere Befehle:
 
 ```bash

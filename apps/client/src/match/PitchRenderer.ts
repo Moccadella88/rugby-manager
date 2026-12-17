@@ -1,4 +1,6 @@
 import * as PIXI from 'pixi.js';
+// Ohne eval/new Function: Pixi läuft auch unter strenger Content Security Policy (z. B. als gehostete Demo)
+import '@pixi/unsafe-eval';
 import { H, W, clamp, type MatchEvent, type MatchState, type Vec } from '@rugby/shared';
 
 /** Was über dem Spielfeld eingezeichnet wird (Befehle, Reichweiten, Markierungen). */

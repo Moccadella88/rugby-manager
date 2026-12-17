@@ -27,12 +27,12 @@ export function App() {
 
   const save = (l: Lineup) => {
     setLineup(l);
-    localStorage.setItem(STORE_KEY, JSON.stringify(l));
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(l)); } catch { /* Speicher nicht verfügbar: Aufstellung gilt nur für diese Sitzung */ }
   };
 
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung
   const start = () => {
-    const client = new URLSearchParams(location.search).has('lokal') ? new LocalMatchClient(lineup) : new SocketMatchClient(lineup);
+    const client = import.meta.env.VITE_DEMO || new URLSearchParams(location.search).has('lokal') ? new LocalMatchClient(lineup) : new SocketMatchClient(lineup);
     setMatch(m => ({ no: (m?.no ?? 0) + 1, client }));
   };
 

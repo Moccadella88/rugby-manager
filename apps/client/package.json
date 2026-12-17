@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
+    "build:demo": "tsc -p tsconfig.json && VITE_DEMO=1 vite build --base ./ --outDir dist-demo",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@pixi/unsafe-eval": "7.4.3",
     "@rugby/shared": "workspace:*",
     "pixi.js": "^7.4.2",
     "react": "^19.0.0",
