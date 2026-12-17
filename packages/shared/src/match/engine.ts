@@ -20,7 +20,7 @@ import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
 } from './plays.ts';
 import { MAX_CHAIN, RuleError, passDifficulty, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
-import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
+import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, LineoutSetup, MatchEvent, MatchState, MaulState, Order, PodOption, RuckDefense } from './types.ts';
 
 interface DuelSpec {
@@ -1023,25 +1023,15 @@ export class MatchEngine {
     if (tr === 'miss') {
       // Gerade, aber zu kurz oder zu lang: Der Fänger kommt nicht ran, der Ball fällt in die Gasse und wird erkämpft
       this.log(`Der Einwurf von Nr. ${hooker.n} ist gerade, aber ${roll <= 2 ? 'zu kurz' : 'zu lang'} (W6 ${roll} + Passen ${pas} + 1 gegen ${THROW_NEED[target]}): Nr. ${catcher.n} erreicht den Ball nicht!`, thr === 'h' ? 'bad' : 'ok');
-      const spot = { x: ls.x, y: jy + sd * (roll <= 2 ? -2 : 3) };
-      this.anim(350, [], { to: spot, h: 0 });
-      const scramble = this.d6(), own = scramble >= 4;
-      const team: TeamId = own ? thr : opp;
-      const fw = this.team(team).filter(p => !p.off && p.n <= 8);
-      const p = fw.length ? nearest(fw, spot) : nearest(this.team(team).filter(q => !q.off), spot);
-      this.anim(350, [[p, inField(spot)]], { to: { x: spot.x + 0.6, y: spot.y }, h: 0 });
-      this.log(`Gerangel um den freien Ball (W6 ${scramble}): ${team === 'h' ? 'Rot' : 'Weiß'} Nr. ${p.n} ${p.name} sichert ihn${own ? '' : ', Ballverlust für das einwerfende Team'}.`, team === 'h' ? 'ok' : 'bad');
-      if (team === 'h') {
-        this.hold(p.id);
-        this.s.carrier = p.id;
-        this.homeGains();
-        this.setLanes();
-        this.log(`Kein Maul möglich, der Ball ist frei gespielt. Deine Entscheidung!`);
-        return;
-      }
-      this.hold(p.id);
-      this.s.carrier = p.id;
-      return this.turnover(p.x, p.y, thr === 'g' ? 'Gast sichert den verunglückten Einwurf.' : 'Gast schnappt sich den verunglückten Einwurf!', thr === 'h');
+      return this.lineoutScramble(thr, { x: ls.x, y: jy + sd * (roll <= 2 ? -2 : 3) }, 4);
+    }
+    // Abstimmung der Gruppe (Fänger und Lifter): Ein guter Einwurf hilft nichts, wenn das Timing in der Gruppe nicht passt
+    const sync = groupSync(this.s.players, ga), sr = this.d6();
+    if (sr + sync < SYNC_NEED) {
+      this.log(`Abstimmung in der Gruppe passt nicht (W6 ${sr} + Abstimmung ${sync} gegen ${SYNC_NEED}): ${ga.lifters.length ? `Nr. ${catcher.n} wird ${sr <= 2 ? 'zu früh' : 'zu spät'} gehoben` : `Nr. ${catcher.n} springt ${sr <= 2 ? 'zu früh' : 'zu spät'}`} und bekommt den Ball nicht sauber.`, thr === 'h' ? 'bad' : 'ok');
+      this.explain('Abstimmung in der Gasse: Fänger und Lifter müssen genau im Moment des Einwurfs gemeinsam hochgehen. Das hängt vom Fangen des Fängers und von der Kraft der Lifter ab (zwei Lifter sind sicherer als einer), nicht vom Haker. Klappt es nicht, fällt der Ball frei in die Gasse.');
+      // Hebt der Gegner an derselben Stelle, ist er näher am freien Ball
+      return this.lineoutScramble(thr, { x: ls.x, y: jy + sd * 0.5 }, gd && guess === target ? 5 : 4);
     }
     let win = true;
     if (gd && guess === target) {
@@ -1072,6 +1062,29 @@ export class MatchEngine {
     this.anim(400, [], { to: { x: w9.x + 0.9, y: w9.y - 0.9 }, h: 0.2 });
     this.hold(w9.id);
     return this.turnover(w9.x, w9.y, thr === 'g' ? 'Gast gewinnt die eigene Lineout.' : 'Gast klaut die Heim-Lineout!', thr === 'h');
+  }
+
+  /** Freier Ball in der Gasse (Wurf verfehlt oder Abstimmung misslungen): Gerangel, ab W6 own sichert das einwerfende Team. */
+  lineoutScramble(thr: TeamId, spot: Vec, ownNeed: number): void {
+    const opp: TeamId = thr === 'h' ? 'g' : 'h';
+    this.anim(350, [], { to: spot, h: 0 });
+    const scramble = this.d6(), own = scramble >= ownNeed;
+    const team: TeamId = own ? thr : opp;
+    const fw = this.team(team).filter(p => !p.off && p.n <= 8);
+    const p = fw.length ? nearest(fw, spot) : nearest(this.team(team).filter(q => !q.off), spot);
+    this.anim(350, [[p, inField(spot)]], { to: { x: spot.x + 0.6, y: spot.y }, h: 0 });
+    this.log(`Gerangel um den freien Ball (W6 ${scramble}, einwerfendes Team braucht ${ownNeed}): ${team === 'h' ? 'Rot' : 'Weiß'} Nr. ${p.n} ${p.name} sichert ihn${own ? '' : ', Ballverlust für das einwerfende Team'}.`, team === 'h' ? 'ok' : 'bad');
+    if (team === 'h') {
+      this.hold(p.id);
+      this.s.carrier = p.id;
+      this.homeGains();
+      this.setLanes();
+      this.log(`Kein Maul möglich, der Ball ist frei gespielt. Deine Entscheidung!`);
+      return;
+    }
+    this.hold(p.id);
+    this.s.carrier = p.id;
+    return this.turnover(p.x, p.y, thr === 'g' ? 'Gast sichert den verunglückten Einwurf.' : 'Gast schnappt sich den verunglückten Einwurf!', thr === 'h');
   }
 
   /** Eigener Maul nach gewonnener Gasse (Law 16): ein Schub, danach weiter schieben oder Ball raus. */

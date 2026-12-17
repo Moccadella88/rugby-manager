@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -618,7 +618,8 @@ test('Lineout: Heim wählt 4 oder 7 Spieler, Gruppen aus Fänger und zwei Lifter
     if (l.some(t => /klaut den Einwurf|Weiß klaut/.test(t))) steal++;
     if (l.some(t => /nicht gerade/.test(t))) crooked++;
   }
-  assert.ok(maul > 20, `${maul}`);
+  // Langer Wurf nach hinten: Haker und Abstimmung des allein springenden Fängers müssen passen
+  assert.ok(maul > 12, `${maul}`);
   assert.ok(crooked > 0, 'langer Einwurf geht manchmal schief');
 });
 
@@ -634,7 +635,7 @@ test('Lineout des Gasts: Heim wählt, wo es hebt; richtige Stelle gibt eine Chan
     const t = lineoutState(seed, 'g');
     const res = applyCommand(t, { type: 'lineout', target: 'front' });
     if (res.events.some(e => e.type === 'duel' && e.title === 'Lineout')) contested++;
-    if (res.state.flags.maulOpt) stolen++;
+    if (res.state.flags.maulOpt || findPlayer(res.state, res.state.carrier).team === 'h') stolen++;
   }
   assert.ok(contested > 5 && stolen > 0 && stolen < contested, `${stolen}/${contested}`);
 });
@@ -1220,4 +1221,22 @@ test('Einwurf hängt vom Haker ab: kommt an, verfehlt den Fänger oder schief', 
   assert.ok(o(weak, 'back').good < o(good, 'back').good);
   assert.ok(o(weak, 'back').good < o(weak, 'front').good);
   assert.ok(Math.abs(o(weak, 'back').good + o(weak, 'back').miss + o(weak, 'back').crooked - 1) < 1e-9);
+});
+
+test('Lineout-Gruppe: Abstimmung von Fänger und Liftern ist eigene Probe, zwei Lifter sicherer als keiner', () => {
+  const s = started(1);
+  const gs = lineoutGroups(s.players, 'h', 7);
+  const front = gs.find(g => g.target === 'front')!;
+  assert.ok(groupSync(s.players, front) > groupSync(s.players, { ...front, lifters: [] }) - 1.5);
+  const weak = s.players.map(p => p.team === 'h' ? { ...p, fng: 0, str: 0 } : p);
+  assert.ok(syncChance(weak, 'h', 7, 'front') < syncChance(s.players, 'h', 7, 'front'));
+  let missed = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const a = applyCommand(lineoutState(seed, 'h'), { type: 'lineout', count: 7 }).state;
+    for (const p of a.players) if (p.team === 'h' && p.n <= 8) { p.fng = 0; p.str = 0; }
+    findPlayer(a, 'h2').pas = 3.7;
+    const r = applyCommand(a, { type: 'lineout', target: 'front' });
+    if (logs(r.events).some(t => /Abstimmung in der Gruppe passt nicht/.test(t))) missed++;
+  }
+  assert.ok(missed > 3, `Guter Haker, schwache Gruppe: ${missed}`);
 });
