@@ -1,0 +1,87 @@
+import type { Vec } from '../geometry.ts';
+import type { PlayerState, TeamId } from '../players.ts';
+import type { Wind } from '../wind.ts';
+
+export interface MatchFlags {
+  /** Spieler darf Mark (Freitritt) wählen */
+  mark: string | null;
+  /** Spieler führt einen Freitritt aus */
+  fk: string | null;
+  /** Spieler führt einen Straftritt aus */
+  pen: string | null;
+  /** Laufender Vorteil für Heim: Ort des Fouls und verbleibende Phasen */
+  adv: { x: number; y: number; n: number } | null;
+  /** Kontaktsituation: Ballträger gegen Verteidiger */
+  contact: { carrier: string; def: string } | null;
+}
+
+export interface MatchState {
+  id: string;
+  seed: number;
+  rngState: number;
+  phase: number;
+  score: Record<TeamId, number>;
+  teamNames: Record<TeamId, string>;
+  players: PlayerState[];
+  ball: { x: number; y: number; held: string | null };
+  /** Ballträger von Heim (oder zuletzt beteiligter Spieler) */
+  carrier: string;
+  wind: Wind;
+  flags: MatchFlags;
+}
+
+/* ---------- Befehle des Managers (Heim) ---------- */
+
+export type ContactHow = 'power' | 'step' | 'ground' | 'offload';
+
+export type Order =
+  | { player: string; type: 'run'; x: number; y: number }
+  /** Lauf mit geplantem Side-Step beim Kontakt */
+  | { player: string; type: 'step'; x: number; y: number }
+  | { player: string; type: 'pass'; to: string }
+  /** free = Frei- oder Straftritt (ohne Druck, +15 m), pen = Straftritt zur Seitenlinie */
+  | { player: string; type: 'kick'; x: number; y: number; free?: boolean; pen?: boolean }
+  | { player: string; type: 'contact'; how: ContactHow; to?: string };
+
+export type Command =
+  | { type: 'kickoff' }
+  | { type: 'turn'; orders: Order[] }
+  /** Straftritt aufs Tor */
+  | { type: 'goal' }
+  | { type: 'drop' }
+  /** Gedränge statt Straftritt */
+  | { type: 'pscrum' }
+  /** Mark ausrufen: Freitritt-Aufstellung */
+  | { type: 'markset' };
+
+/* ---------- Ereignisse für die Darstellung ---------- */
+
+export interface DuelSide {
+  who: string;
+  stat?: string;
+  bonus?: number;
+  roll?: number;
+  /** Fester Mindestwert statt Würfel */
+  fixed?: number;
+  total: number;
+}
+
+export type Ease = 'io' | 'lin' | 'in' | 'out';
+
+export type MatchEvent =
+  /** Spieler und/oder Ball gleichzeitig bewegen; h = Flughöhe des Balls (0 = flach) */
+  | { type: 'anim'; ms: number; moves: { id: string; x: number; y: number }[]; ball?: Vec & { h: number }; ease?: Ease }
+  /** Ballbesitz wechselt; id null = Ball liegt frei an x/y */
+  | { type: 'hold'; id: string | null; x?: number; y?: number }
+  | { type: 'duel'; title: string; a: DuelSide; b: DuelSide; win: boolean; text: string }
+  | { type: 'log'; text: string; tone?: 'ok' | 'bad'; phase: number }
+  | { type: 'banner'; text: string }
+  | { type: 'wait'; ms: number }
+  | { type: 'score'; h: number; g: number }
+  /** Strafbank: off > 0 = vom Feld, 0 = zurück an Position x/y */
+  | { type: 'off'; id: string; off: number; x?: number; y?: number };
+
+export interface CommandResult {
+  state: MatchState;
+  events: MatchEvent[];
+}

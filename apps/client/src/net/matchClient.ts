@@ -1,0 +1,74 @@
+import { io, type Socket } from 'socket.io-client';
+import {
+  RuleError, applyCommand, createMatch, type ClientToServer, type Command, type MatchEvent, type MatchState, type ServerToClient,
+} from '@rugby/shared';
+
+export interface MatchUpdate {
+  state: MatchState;
+  events: MatchEvent[];
+}
+
+/** Verbindung zu einem Match: Befehle hin, Spielstand + Ereignisse zurück. */
+export interface MatchClient {
+  start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void>;
+  send(cmd: Command): void;
+  close(): void;
+}
+
+/** Normalbetrieb: Der Server führt die Engine aus und würfelt. */
+export class SocketMatchClient implements MatchClient {
+  private socket: Socket<ServerToClient, ClientToServer> | null = null;
+  private matchId = '';
+
+  async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
+    const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] });
+    this.socket = socket;
+    socket.on('match:update', onUpdate);
+    socket.on('match:error', e => onError(e.message));
+    socket.on('connect_error', () => onError('Keine Verbindung zum Server. Läuft „pnpm dev“? Alternativ ?lokal an die Adresse hängen.'));
+    await new Promise<void>((resolve, reject) => {
+      socket.emit('match:create', {}, res => {
+        if (res.ok) { this.matchId = res.matchId; resolve(); }
+        else { onError(res.message); reject(new Error(res.message)); }
+      });
+    });
+  }
+
+  send(cmd: Command): void {
+    this.socket?.emit('match:command', { matchId: this.matchId, command: cmd });
+  }
+
+  close(): void {
+    this.socket?.disconnect();
+  }
+}
+
+/** Entwicklungsmodus ohne Server (?lokal): dieselbe Engine läuft im Browser. */
+export class LocalMatchClient implements MatchClient {
+  private state: MatchState | null = null;
+  private onUpdate: (u: MatchUpdate) => void = () => {};
+  private onError: (msg: string) => void = () => {};
+
+  async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
+    this.onUpdate = onUpdate;
+    this.onError = onError;
+    const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
+    this.state = createMatch({ id: 'lokal', seed });
+    this.send({ type: 'kickoff' });
+  }
+
+  send(cmd: Command): void {
+    if (!this.state) return;
+    try {
+      const res = applyCommand(this.state, cmd);
+      this.state = res.state;
+      // asynchron wie beim Server
+      queueMicrotask(() => this.onUpdate(res));
+    } catch (err) {
+      this.onError(err instanceof RuleError ? err.message : 'Interner Fehler');
+      if (!(err instanceof RuleError)) console.error(err);
+    }
+  }
+
+  close(): void {}
+}

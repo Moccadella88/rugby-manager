@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rugby-Manager Match-Prototyp</title>
+<meta name="claude:search" content="Klickbarer Prototyp der Match-Ansicht eines Rugby-Managerspiels. Man wählt rote Spielerkreise mit Rückennummern per Maus aus, gibt Lauf-, Side-Step-, Pass- und Kick-Befehle und sieht, wie Tacklings, Rucks und Kicks mit animierten Würfeln entschieden werden. Dunkles Stadion-Design mit grünem Rugbyfeld, gebaut mit PixiJS. Ähnlich einem rundenbasierten Sport-Taktikspiel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1310;--pn:#171f1a;--ln:#28342c;--ink:#eef3ef;--mu:#9fb0a5;--acc:#ffd23f;--home:#d62839;--away:#2f62d8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.score,.phase{font-family:'Barlow Condensed','Arial Narrow',sans-serif}
+button{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:14px clamp(12px,3vw,28px);background:#0a0f0c;border-bottom:1px solid var(--ln)}
+.ttl h1{margin:0;font-size:34px;line-height:1.05;font-weight:700}
+.ttl p{margin:2px 0 0;color:var(--mu);font-size:14px}
+.score{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:30px;font-weight:700}
+.tm{font:600 17px 'Barlow Condensed',sans-serif;padding:4px 10px;border-radius:6px}
+.tm.h{background:var(--home)}.tm.g{background:#f3f5f8;color:#1d3b7a}
+.score b{min-width:1.2ch;text-align:center}
+.phase{font-size:19px;color:var(--acc);font-weight:600}
+</style>
+<header class="top">
+  <div class="ttl"><h1>Match-Ansicht</h1><p>Prototyp für dein Rugby-Managerspiel · gebaut mit PixiJS</p></div>
+  <div class="score" aria-live="polite"><span class="tm h">RC Rheintal</span><b id="hs">0</b><span>:</span><b id="gs">0</b><span class="tm g">Hafen Wanderers</span></div>
+  <span id="phase" class="phase">Phase 1</span>
+</header>
+
+<style>
+.game{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;padding:18px clamp(12px,3vw,28px);max-width:1500px;margin:auto}
+@media(max-width:900px){.game{grid-template-columns:minmax(0,1fr)}}
+#wrap{position:relative;width:100%;aspect-ratio:124/74;border-radius:12px;overflow:hidden;background:#1f5a2b;box-shadow:0 10px 40px #0008}
+#wrap canvas{display:block;touch-action:none}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;min-height:66px}
+.acts b{color:var(--acc);margin-right:6px;font-size:15px}
+.acts .mt{color:var(--mu);font-size:14px}
+.acts button{font-size:14px}
+.acts button:hover{background:#243028}
+#wind{position:absolute;right:10px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#0e1310b3;color:#fff;font:600 14px Inter,sans-serif;pointer-events:none}
+#warr{transition:transform .4s}
+.dir{gap:10px;flex-wrap:wrap}#wdesc{color:var(--ink);text-align:center}
+#toast{position:absolute;left:50%;top:10px;transform:translate(-50%,-8px);z-index:4;background:#0e1310ee;border:1px solid var(--ln);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;max-width:90%;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#banner{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none;font:700 clamp(36px,8vw,88px)/1 'Barlow Condensed',sans-serif;color:var(--acc);text-shadow:0 4px 30px #000a;opacity:0}
+#banner.on{animation:pop 1.6s ease forwards}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.05)}70%{opacity:1;transform:scale(1)}100%{opacity:0}}
+#duel{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,94%);background:#0e1310d4;border:1px solid var(--ln);border-radius:14px;padding:12px 16px;text-align:center;box-shadow:0 12px 40px #000a;cursor:pointer}
+#duel h3{margin:0 0 8px;font-size:24px;font-weight:700;color:var(--acc)}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.side{display:grid;justify-items:center;gap:6px;padding-top:6px;border-top:3px solid var(--home)}
+.side.g{border-color:var(--away)}
+.side span{font-size:13px;font-weight:600}
+.side small{font-size:13px;color:var(--mu)}
+.vs{color:var(--mu);font-size:13px}
+.die{width:48px;height:48px;border-radius:9px;background:#fff;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px;gap:2px;box-shadow:inset 0 -3px 0 #0003}
+.die i{border-radius:50%}
+.die i.on{background:#151515}
+.die.tgt{display:flex;align-items:center;justify-content:center;padding:0;font:700 28px 'Barlow Condensed',sans-serif;color:#151515;background:var(--acc)}
+#dR{margin:10px 0 0;font-weight:700;min-height:1.5em}
+#dR.ok{color:#9be564}#dR.bad{color:#ff6b6b}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.hintbox{display:grid}
+#hint{font-weight:600}
+#cnt{color:var(--mu);font-size:13px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.go{background:var(--acc);color:#1a1400;border-color:var(--acc)}
+.go:hover:not(:disabled){filter:brightness(1.07)}
+.ghost:hover:not(:disabled){background:#202a23}
+.dir{display:flex;justify-content:space-between;color:var(--mu);font-size:13px;margin:8px 2px 0}
+aside{display:grid;gap:14px;align-content:start}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px}
+.panel h2{margin:0 0 8px;font-size:22px;font-weight:700}
+.muted{color:var(--mu);margin:0;font-size:14px}
+.ph{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.num{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 22px 'Barlow Condensed',sans-serif;flex:none}
+.num.h{background:var(--home);color:#fff}.num.g{background:#f3f5f8;color:#1d3b7a}
+.ph strong{display:block;font-size:17px}.ph small{color:var(--mu);font-size:13px}
+.st{display:grid;grid-template-columns:100px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:13px;margin:5px 0}
+.st i{height:7px;background:#26302a;border-radius:4px;overflow:hidden}
+.st em{display:block;height:100%;background:var(--acc)}
+.st b{text-align:right}
+.how ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14px;color:#d5ddd7}
+#log{list-style:none;margin:0;padding:0;max-height:280px;overflow:auto;display:grid;gap:6px;font-size:14px}
+#log li{padding-left:10px;border-left:3px solid var(--ln)}
+#log li.ok{border-color:#9be564}#log li.bad{border-color:#ff6b6b}
+#log li span{color:var(--mu);font-size:12px;margin-right:6px}
+.wide{width:100%}
+.err{padding:24px;margin:0}
+</style>
+<main class="game">
+  <section>
+    <div id="wrap">
+      <div id="wind" class="wind" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path id="warr" d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round" style="transform-origin:12px 12px"/></svg><span id="wtxt"></span></div>
+      <div id="toast"></div>
+      <div id="banner"></div>
+      <div id="duel" hidden>
+        <h3 id="dT">Duell</h3>
+        <div class="sides">
+          <div class="side h"><span id="wA"></span><div class="die" id="dA"></div><small id="cA"></small></div>
+          <span class="vs">gegen</span>
+          <div class="side g"><span id="wB"></span><div class="die" id="dB"></div><small id="cB"></small></div>
+        </div>
+        <p id="dR"></p>
+      </div>
+    </div>
+    <div id="menu" class="acts" aria-live="polite"></div>
+    <div class="bar">
+      <div class="hintbox"><span id="hint">Lade Spielfeld …</span><small id="cnt"></small></div>
+      <div class="btns"><button id="clr" class="ghost">Befehle löschen</button><button id="go" class="go">Zug ausführen ▸</button></div>
+    </div>
+    <p class="dir"><span>← Malfeld Heim</span><span id="wdesc"></span><span>Angriffsrichtung Heim →</span></p>
+  </section>
+  <aside>
+    <div id="card" class="panel"><p class="muted">Fahre über einen Spieler oder klicke ihn an, um seine Werte zu sehen.</p></div>
+    <div class="panel how">
+      <h2>So funktioniert's</h2>
+      <ol>
+        <li>Rote Spieler anklicken. Shift-Klick oder einen Rahmen ziehen wählt mehrere.</li>
+        <li>Im Menü Laufen, Passen oder Kicken wählen, dann das Ziel anklicken. Der gelbe Kreis zeigt die Reichweite.</li>
+        <li>Tackling: W6 + Kraft des Ballträgers gegen W6 + Tackletechnik + Kraft des Verteidigers. Bei Gleichstand gewinnt der Verteidiger.</li>
+        <li>Knock-on oder fallen gelassener Pass: Gedränge, der Gegner wirft ein. W6 + Packungskraft (+1 Einwurf). Gewinnt eine Packung mit 4 oder mehr Unterschied, gibt es einen Straftritt.</li>
+        <li>Fouls: Würfelt der Verteidiger beim Tackling eine 1, kann es ein hohes Tackling sein (eventuell Gelbe Karte, 6 Phasen). Bricht der Ballträger trotzdem durch, läuft 2 Phasen Vorteil. Am Ruck kann jedes Team foulen.</li>
+        <li>Straftritt für Heim: Kick zur Seitenlinie (eigener Einwurf), Kick aufs Tor (3), Antippen & laufen oder Gedränge. Bis 45 m vor dem Tor gibt es im offenen Spiel auch das Drop-Goal.</li>
+        <li>Kicks: Mitspieler vor dem Kicker stehen im Abseits. Direkt ins Aus von außerhalb der eigenen 22 heißt kein Raumgewinn. 50:22 bringt den eigenen Einwurf.</li>
+        <li>Geht der Ball ins Aus, gibt es eine Gasse: W6 + Wurf des Haklers + Fangen des Springers gegen W6 + Fangen des Gegenspringers. Bei Gleichstand gewinnt die einwerfende Mannschaft.</li>
+        <li>Side-Step (Ballträger, Zickzack-Pfeil): Beim Kontakt würfelt W6 + Side-Step gegen W6 + Tackletechnik, die Kraft des Verteidigers zählt hier nicht. Gelingt er, ist der Verteidiger ausgespielt und es gibt 2 m extra. Misslingt er, bekommt der Gast +1 im Ruck.</li>
+        <li>Pässe gehen nur seitlich oder nach hinten (grün markiert). Die Passweite hängt von Passen und Kraft ab (12 m + 5 × Passen + 2 × Kraft). Die Passprobe nutzt Passen des Werfers + Ballsicherheit des Empfängers.</li>
+        <li>Pass in den Lauf: Nach dem Pass ist der Empfänger ausgewählt. Gib ihm einen Laufweg (+3 m Anlauf). Er fängt den Ball unterwegs am gelben Punkt, nie vor dem Passgeber, und läuft weiter. Das ist schwieriger (+1), bringt aber Raumgewinn.</li>
+        <li>Das Spiel beginnt mit dem Anstoß des Gasts. Der Fänger muss den Ball sicher fangen, die Gegner setzen nach.</li>
+        <li>Laufen nach echter Geschwindigkeit: Ein Verteidiger stellt den Ballträger nur, wenn er einen Punkt des Laufwegs (mit kurzer Reaktionszeit) früher erreicht. Kommt keiner rechtzeitig, läuft der Spieler durch.</li>
+        <li>Kontakt (rot markierter Verteidiger): Du wählst Durchbrechen (Kraft), Side-Step, Offload auf einen Mitspieler bis 6 m, kontrolliert zu Boden gehen (+1 im Ruck) oder Passen. Dann „Zug ausführen“, Unterstützer kannst du vorher noch schicken.</li>
+        <li>Nach einem Durchbruch sprintet der Ballträger selbstständig weiter, bis ihn ein Verteidiger wirklich erreicht. Dann entscheidest du.</li>
+        <li>Wind (Anzeige oben rechts am Feld) versetzt jeden Kick, abhängig von Stärke und Kickweite: bei 30 km/h auf 40 m etwa 10 m. Ziele entsprechend vor. Bei Tor- und Erhöhungskicks erschweren Seiten- und Gegenwind den Mindestwert.</li>
+        <li>Hohe Bälle: W6 + Fangen gegen die Kickhöhe. Misslingt das, rettet eventuell W6 + Ballsicherheit (Mindestwert 5), sonst Knock-on. Wer einen gegnerischen Kick in der eigenen 22 sauber fängt, darf „Mark“ wählen.</li>
+        <li>Mark ist eine Standardsituation. Beide Teams stellen sich neu auf: Heim steht hinter dem Ball, der Gast geht 10 m zurück und stellt Schlussmann, Außen und Verbindungshalb tief, um den Kick abzudecken. Danach wählst du: Freitritt kicken (+15 m, ohne Druck), Antippen & laufen oder Passen.</li>
+        <li>„Zug ausführen“ oder Enter: Der Gegner reagiert, Duelle entscheidet W6 + Spielerwert.</li>
+        <li>Im Ruck zählt jeder Mitspieler bis 5 m Abstand +1 (max. +3). Stürmer ohne Befehl laufen automatisch nach.</li>
+        <li>Gleichstand: beim Tackling gewinnt der Verteidiger, sonst der Angreifer. Esc bricht ab.</li>
+      </ol>
+    </div>
+    <div class="panel"><h2>Spielbericht</h2><ul id="log"></ul></div>
+    <button id="reset" class="ghost wide">Neu starten</button>
+    <p class="muted">Erfundene Teams und Spielerwerte. Die Würfel nutzen einen festen Startwert (Seed 20261217): gleiche Befehle ergeben denselben Spielverlauf.</p>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.2/pixi.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const W=120,H=70,TRY=110,SEED=20261217;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let rs=SEED;
+const rnd=()=>{rs|=0;rs=rs+0x6D2B79F5|0;let t=Math.imul(rs^rs>>>15,1|rs);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const d6=()=>1+Math.floor(rnd()*6);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const wait=ms=>new Promise(r=>setTimeout(r,reduce?ms*0.4:ms));
+const lin=t=>t,eio=t=>t<.5?2*t*t:1-((-2*t+2)**2)/2,eOut=t=>1-((1-t)**2),eIn=t=>t*t;
+
+const POS=['Pfeiler','Hakler','Pfeiler','2. Reihe','2. Reihe','Flanker','Flanker','Nr. 8','Gedrängehalb','Verbindungshalb','Außen','Innen','Innen','Außen','Schlussmann'];
+// [Tempo, Kraft, Tackling, Passen, Kicken, Side-Step, Ballsicherheit, Fangen]
+const BASE={1:[6,3,2,0,0,0,1,0],2:[6,2,2,1,0,0,2,1],3:[6,3,2,0,0,0,1,0],4:[6,2,2,0,0,0,2,2],5:[6,2,2,0,0,0,2,2],6:[7,2,3,1,0,1,2,1],7:[7,2,3,1,0,1,2,1],8:[7,3,2,1,0,1,2,2],9:[8,1,1,3,1,2,3,1],10:[8,1,1,3,3,2,2,2],11:[10,1,1,1,0,3,2,2],12:[8,2,2,2,1,1,2,1],13:[9,2,2,2,1,2,2,2],14:[10,1,1,1,0,3,2,2],15:[9,1,2,2,2,3,3,3]};
+const NAMES={h:['Becker','Wolf','Krüger','Hahn','Lorenz','Vogel','Brandt','Kaiser','Seidel','Frank','Roth','Busch','Lange','Peters','Winter'],g:['Moreau','Kelly','Dubois','Walsh','Ruiz','Fontaine','Byrne','Martin','Navarro','Keane','Lefèvre','Doyle','Garnier','Ryan','Costa']};
+const TEAM={h:'RC Rheintal',g:'Hafen Wanderers'};
+const players=[];
+for(const t of['h','g'])for(let n=1;n<=15;n++){const b=BASE[n];players.push({id:t+n,team:t,n,name:NAMES[t][n-1],pos:POS[n-1],spd:b[0],str:b[1],tck:b[2],pas:b[3],kck:b[4],sst:b[5],bsi:b[6],fng:b[7],x:60,y:35,lane:35})}
+const P=id=>players.find(p=>p.id===id);
+const team=t=>players.filter(p=>p.team===t&&!p.off);
+const nearest=(list,pt)=>list.reduce((a,p)=>dist(p,pt)<dist(a,pt)?p:a);
+const stepToward=(p,t,max)=>{const d=dist(p,t);if(d<=max)return{x:t.x,y:t.y};return{x:p.x+(t.x-p.x)/d*max,y:p.y+(t.y-p.y)/d*max}};
+const inField=pt=>({x:clamp(pt.x,0.5,W-0.5),y:clamp(pt.y,0.5,H-0.5)});
+const kickRange=p=>18+p.kck*10;
+const aiming=()=>mode==='run'||mode==='step'||mode==='kick'||mode==='mark'||mode==='touch';
+const kicking=()=>mode==='kick'||mode==='mark'||mode==='touch';
+const POSTS={x:110,y:35};
+const MARK_LINE=32; // 22-m-Linie der Heimmannschaft (Malfeld 0–10 m + 22 m)
+// Passweite: Technik (Passen) und Kraft des Werfers
+const passRange=p=>12+p.pas*5+p.str*2;
+const canPass=(c,r)=>r.team==='h'&&r!==c&&r.x<=c.x+0.5&&dist(c,r)<=passRange(c);
+// Offload im Kontakt: Mitspieler bis 6 m, nicht vor dem Ballträger
+const canOffload=(c,r)=>r.team==='h'&&r!==c&&!r.off&&r.x<=c.x+0.5&&dist(c,r)<=6;
+/* ---------- Wind: pro Spiel Stärke und Richtung, versetzt jeden Kick ---------- */
+let wind={a:0,s:0};
+function rollWind(){wind={a:rnd()*Math.PI*2,s:Math.round(4+rnd()*30)}}
+// Versatz in Metern: wächst mit Windstärke und Kickweite (30 km/h auf 40 m ≈ 10 m)
+function windDrift(from,to){const k=wind.s/10*dist(from,to)/10*0.8;return{x:Math.cos(wind.a)*k,y:Math.sin(wind.a)*k}}
+function windText(){
+  const names=['rechts','rechts unten','unten','links unten','links','links oben','oben','rechts oben'];
+  const a=((wind.a%(2*Math.PI))+2*Math.PI)%(2*Math.PI),i=Math.round(a/(Math.PI/4))%8,cx=Math.cos(wind.a);
+  return`Wind ${wind.s} km/h, weht nach ${names[i]} (${cx>0.3?'Rückenwind':cx<-0.3?'Gegenwind':'Seitenwind'} für Heim).`;
+}
+function windUI(){const w=$('wind');if(!w)return;$('warr').style.transform=`rotate(${wind.a}rad)`;$('wtxt').textContent=`${wind.s} km/h`;$('wdesc').textContent=windText()}
+// Windeinfluss auf Torkicks: Seitenwind und Gegenwind erschweren
+function goalWind(from){const wd=windDrift(from,POSTS);return{wd,pen:Math.round(Math.abs(wd.y)/2.5)+Math.max(0,Math.round(-wd.x/4))}}
+const isRecv=id=>[...orders.values()].some(o=>o.type==='pass'&&o.to===id);
+// Wer einen Pass in den Lauf bekommt, darf 3 m weiter laufen (Anlauf)
+const runRange=p=>p.spd+(isRecv(p.id)?3:0);
+// Fangpunkt beim Pass in den Lauf: unterwegs, aber nie vor dem Passgeber (kein Vorpass)
+function catchPoint(c,r,o){
+  let t=0.6;
+  if(o.x>c.x+0.5)t=Math.min(t,Math.max(0,(c.x+0.5-r.x)/((o.x-r.x)||1)));
+  return{x:r.x+(o.x-r.x)*t,y:r.y+(o.y-r.y)*t};
+}
+
+let st={hs:0,gs:0,phase:1,carrier:'h9',mark:null,fk:null,pen:null,adv:null};
+const ball={x:0,y:0,z:0,held:'h9'};
+const orders=new Map();
+let sel=[],mode='idle',busy=false,hoverId=null,drag=null;
+let app,pitch,og,layer,ballG,S=1,OX=0,OY=0,R=10;
+const toS=(x,y)=>[OX+x*S,OY+y*S];
+const toW=(sx,sy)=>({x:(sx-OX)/S,y:(sy-OY)/S});
+
+/* ---------- Aufstellung nach einem Ruck ---------- */
+function formation(bx,by){
+  bx=clamp(bx,14,100);by=clamp(by,8,62);
+  const s=by<35?1:-1,f={};
+  const Hm={9:[-1.5,0],1:[-2,-3.2],3:[-2,3.2],2:[-4.5,-0.4],4:[-5.5,-4.5],5:[-5.5,4.5],6:[-3,-6.8],7:[-3,6.8],8:[-8,0.5],10:[-7,s*9],12:[-9,s*15],13:[-11,s*21],14:[-13,s*27],11:[-14,-s*10],15:[-20,s*8]};
+  for(const n in Hm)f['h'+n]=inField({x:bx+Hm[n][0],y:by+Hm[n][1]});
+  f.g1={x:bx+1.6,y:by-1.8};f.g2={x:bx+1.6,y:by+1.8};f.g3={x:bx+3.4,y:by};
+  const ys=[];for(let k=1;k<=13;k++)for(const sg of[1,-1]){const y=by+sg*k*5.2;if(y>1.5&&y<68.5)ys.push(y)}
+  [6,7,8,4,5,9,10,12,13,11,14].forEach((n,i)=>{f['g'+n]={x:Math.min(bx+5.5,112),y:ys[i]??35}});
+  f.g15={x:Math.min(bx+24,114),y:(35+by)/2};
+  return f;
+}
+async function reform(bx,by){
+  const f=formation(bx,by);ball.held='h9';ball.z=0;st.carrier='h9';
+  await Promise.all(players.map(p=>tween(p,f[p.id],900)));
+  for(const g of team('g'))g.lane=g.y;
+}
+function place(f){for(const p of players)Object.assign(p,f[p.id]);for(const g of team('g'))g.lane=g.y}
+
+/* ---------- Tweens ---------- */
+const tweens=[];
+function tween(o,to,ms,ease=eio){ms*=reduce?0.35:1;return new Promise(res=>{const from={};for(const k in to)from[k]=o[k];tweens.push({o,from,to,ms:Math.max(1,ms),t:0,ease,res})})}
+function tick(){
+  const dt=app.ticker.deltaMS;
+  for(let i=tweens.length-1;i>=0;i--){const w=tweens[i];w.t=Math.min(1,w.t+dt/w.ms);const k=w.ease(w.t);for(const key in w.to)w.o[key]=w.from[key]+(w.to[key]-w.from[key])*k;if(w.t>=1){tweens.splice(i,1);w.res()}}
+  render();
+}
+
+/* ---------- Zeichnen ---------- */
+function drawPitch(){
+  const g=pitch;g.clear();
+  g.beginFill(0x1f5a2b);g.drawRect(0,0,app.screen.width,app.screen.height);g.endFill();
+  for(let i=0;i<12;i++){g.beginFill(i%2?0x2f7f3c:0x358b43);g.drawRect(OX+i*10*S,OY,10*S,H*S);g.endFill()}
+  g.beginFill(0x0b2a12,0.2);g.drawRect(OX,OY,10*S,H*S);g.drawRect(OX+110*S,OY,10*S,H*S);g.endFill();
+  const L=(x1,y1,x2,y2,a=0.9,w=2)=>{g.lineStyle(w,0xffffff,a);const p=toS(x1,y1),q=toS(x2,y2);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])};
+  const D=(x1,y1,x2,y2,a=0.55)=>{const len=Math.hypot(x2-x1,y2-y1);for(let k=0;k<len;k+=2.6){const e=Math.min(k+1.4,len);L(x1+(x2-x1)*k/len,y1+(y2-y1)*k/len,x1+(x2-x1)*e/len,y1+(y2-y1)*e/len,a,1.5)}};
+  L(0,0,W,0);L(0,H,W,H);L(0,0,0,H);L(W,0,W,H);
+  for(const x of[10,110])L(x,0,x,H,0.95,2.5);
+  for(const x of[32,60,88])L(x,0,x,H);
+  for(const x of[50,70])D(x,0,x,H);
+  for(const x of[15,105])D(x,0,x,H,0.35);
+  for(const y of[5,15,55,65])D(10,y,110,y,0.25);
+  for(const x of[10,110]){L(x,32.2,x,37.8,1,4);g.lineStyle(0);g.beginFill(0xffffff);for(const y of[32.2,37.8]){const p=toS(x,y);g.drawCircle(p[0],p[1],3.5)}g.endFill()}
+  g.lineStyle(0);
+}
+function drawPlayer(p){
+  if(!p.c){
+    const c=new PIXI.Container();p.ring=new PIXI.Graphics();p.body=new PIXI.Graphics();
+    p.txt=new PIXI.Text(String(p.n),{fontFamily:'Barlow Condensed, Arial Narrow, Arial',fontWeight:'700',fontSize:12,fill:0xffffff});
+    p.txt.anchor.set(0.5,0.52);c.addChild(p.ring,p.body,p.txt);
+    c.eventMode='static';c.cursor='pointer';
+    c.on('pointertap',e=>tapPlayer(p,e));
+    c.on('pointerover',()=>{hoverId=p.id;card()});
+    c.on('pointerout',()=>{if(hoverId===p.id){hoverId=null;card()}});
+    layer.addChild(c);p.c=c;
+  }
+  const home=p.team==='h',b=p.body;
+  b.clear();b.beginFill(0x000000,0.28);b.drawEllipse(R*0.15,R*0.3,R,R*0.85);b.endFill();
+  b.lineStyle(2,home?0x7a0c18:0x1d3b7a,1);b.beginFill(home?0xd62839:0xf3f5f8);b.drawCircle(0,0,R);b.endFill();
+  p.ring.clear();p.ring.lineStyle(3,0xffd23f,1);p.ring.drawCircle(0,0,R+4.5);
+  p.txt.style.fontSize=Math.round(R*1.25);p.txt.style.fill=home?0xffffff:0x1d3b7a;
+  p.c.hitArea=new PIXI.Circle(0,0,R+6);
+}
+function drawBall(){const g=ballG;g.clear();g.lineStyle(1.5,0x3b2412,1);g.beginFill(0xd08a45);g.drawEllipse(0,0,R*0.62,R*0.42);g.endFill();g.lineStyle(1.2,0xffffff,0.9);g.moveTo(-R*0.28,0);g.lineTo(R*0.28,0)}
+function layout(){
+  const w=app.screen.width,h=app.screen.height;if(!w||!h)return;
+  S=Math.min(w/(W+4),h/(H+4));OX=(w-W*S)/2;OY=(h-H*S)/2;R=clamp(S*1.15,7,16);
+  drawPitch();for(const p of players)drawPlayer(p);drawBall();
+  app.stage.hitArea=new PIXI.Rectangle(0,0,w,h);showMenu();
+}
+function arrow(x1,y1,x2,y2,col,dashed,pad=0){
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);if(len<R+12)return;
+  const ux=dx/len,uy=dy/len,ex=x2-ux*pad,ey=y2-uy*pad,L=len-pad;
+  og.lineStyle(2.5,col,0.95);
+  if(dashed){for(let k=R+2;k<L-10;k+=11){const e=Math.min(k+6,L-10);og.moveTo(x1+ux*k,y1+uy*k);og.lineTo(x1+ux*e,y1+uy*e)}}
+  else{og.moveTo(x1+ux*(R+2),y1+uy*(R+2));og.lineTo(ex-ux*9,ey-uy*9)}
+  og.lineStyle(0);og.beginFill(col,0.95);og.drawPolygon([ex,ey,ex-ux*12-uy*6,ey-uy*12+ux*6,ex-ux*12+uy*6,ey-uy*12-ux*6]);og.endFill();
+}
+function zig(x1,y1,x2,y2,col){
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);if(len<R+14)return;
+  const ux=dx/len,uy=dy/len,nx=-uy,ny=ux,s0=R+2,e0=len-12;
+  og.lineStyle(2.5,col,0.95);og.moveTo(x1+ux*s0,y1+uy*s0);
+  let i=0;for(let k=s0+9;k<e0;k+=9){const o=(i++%2?-1:1)*5;og.lineTo(x1+ux*k+nx*o,y1+uy*k+ny*o)}
+  og.lineTo(x1+ux*e0,y1+uy*e0);
+  og.lineStyle(0);og.beginFill(col,0.95);og.drawPolygon([x2,y2,x2-ux*12-uy*6,y2-uy*12+ux*6,x2-ux*12+uy*6,y2-uy*12-ux*6]);og.endFill();
+}
+function overlay(){
+  og.clear();
+  for(const[id,o]of orders){
+    const p=P(id),[x1,y1]=toS(p.x,p.y);
+    if(o.type==='step'){const[x2,y2]=toS(o.x,o.y);zig(x1,y1,x2,y2,0x5ce1e6)}
+    else if(o.type==='run'){const[x2,y2]=toS(o.x,o.y);arrow(x1,y1,x2,y2,id===st.carrier?0xffd23f:0xffffff,id!==st.carrier)}
+    else if(o.type==='pass'){
+      const r=P(o.to),ro=orders.get(r.id),inRun=ro&&(ro.type==='run'||ro.type==='step'),cp=inRun?catchPoint(p,r,ro):r,[x2,y2]=toS(cp.x,cp.y);
+      arrow(x1,y1,x2,y2,0xffd23f,true,inRun?0:R+3);
+      if(inRun){og.lineStyle(2,0xffd23f,1);og.beginFill(0xffd23f,0.25);og.drawCircle(x2,y2,6);og.endFill()}
+    }
+    else if(o.type==='contact'&&o.how==='offload'){const r=P(o.to),[x2,y2]=toS(r.x,r.y);arrow(x1,y1,x2,y2,0xffd23f,true,R+3)}
+    else if(o.type==='kick'){const[x2,y2]=toS(o.x,o.y);arrow(x1,y1,x2,y2,0xff9f1c,true);og.lineStyle(2,0xff9f1c,1);og.drawCircle(x2,y2,8)}
+  }
+  if(aiming()&&sel.length){
+    og.lineStyle(1.5,0xffd23f,0.7);og.beginFill(0xffd23f,0.07);
+    for(const id of sel){const p=P(id),[x,y]=toS(p.x,p.y);og.drawCircle(x,y,(kicking()?kickRange(p)+(mode==='kick'?0:15):runRange(p))*S)}
+    og.endFill();
+  }
+  if(mode==='pass'||mode==='offload'){const c=P(st.carrier),ok=mode==='pass'?canPass:canOffload;og.lineStyle(2.5,0x9be564,0.95);for(const p of team('h'))if(ok(c,p)){const[x,y]=toS(p.x,p.y);og.drawCircle(x,y,R+7)}}
+  if(st.contact&&!busy){const d=P(st.contact.def),[x,y]=toS(d.x,d.y);og.lineStyle(3,0xff4d4d,0.95);og.drawCircle(x,y,R+5)}
+  if(drag){og.lineStyle(1.5,0xffd23f,0.9);og.beginFill(0xffd23f,0.1);og.drawRect(Math.min(drag.x1,drag.x2),Math.min(drag.y1,drag.y2),Math.abs(drag.x2-drag.x1),Math.abs(drag.y2-drag.y1));og.endFill()}
+}
+function render(){
+  for(const p of players){const[sx,sy]=toS(p.x,p.y);p.c.position.set(sx,sy);p.c.visible=!p.off;const on=sel.includes(p.id);p.ring.visible=on||hoverId===p.id;p.ring.alpha=on?1:0.45}
+  let bx,by;if(ball.held){const h=P(ball.held);bx=h.x+0.9;by=h.y-0.9}else{bx=ball.x;by=ball.y}
+  const[sx,sy]=toS(bx,by);ballG.position.set(sx,sy-ball.z*R*1.6);ballG.scale.set(1+ball.z*0.6);
+  overlay();
+}
+
+/* ---------- Oberfläche ---------- */
+const HINT={idle:'Klicke einen roten Spieler an (Shift oder Rahmen ziehen für mehrere).',run:'Klicke aufs Feld: Laufziel im gelben Kreis. Esc bricht ab.',step:'Klicke aufs Feld: Ziel des Side-Step-Laufs im gelben Kreis. Esc bricht ab.',pass:'Klicke einen grün markierten Mitspieler an. Esc bricht ab.',kick:'Klicke aufs Feld: Kickziel im gelben Kreis. Achte auf den Wind! Esc bricht ab.',offload:'Klicke einen grün markierten Mitspieler (bis 6 m) für den Offload an. Esc bricht ab.',mark:'Mark! Klicke aufs Feld: Ziel des Freitritts (ohne Gegnerdruck). Esc bricht ab.',touch:'Straftritt: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Heim ein. Esc bricht ab.',busy:'Zug wird ausgeführt …'};
+function status(){
+  $('hint').textContent=busy?HINT.busy:HINT[mode];
+  $('cnt').textContent=orders.size?`${orders.size} Befehl${orders.size>1?'e':''} geplant`:'Noch keine Befehle geplant';
+  $('go').disabled=busy;$('clr').disabled=busy||!orders.size;$('reset').disabled=busy;
+  if(app)app.view.style.cursor=mode==='idle'?'default':'crosshair';
+}
+function setMode(m){mode=m;status();showMenu()}
+function score(){
+  $('hs').textContent=st.hs;$('gs').textContent=st.gs;
+  const yc=players.filter(p=>p.off).map(p=>`Gelb Nr. ${p.n} (${p.off})`);
+  $('phase').textContent=[`Phase ${st.phase}`,st.adv?'Vorteil Heim':'',...yc].filter(Boolean).join(' · ');
+}
+function log(msg,cls=''){const li=document.createElement('li');li.className=cls;li.innerHTML=`<span>P${st.phase}</span>${msg}`;const l=$('log');l.prepend(li);while(l.children.length>40)l.lastChild.remove()}
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+function banner(t){const b=$('banner');b.textContent=t;b.classList.remove('on');void b.offsetWidth;b.classList.add('on')}
+function card(){
+  const p=P(hoverId||sel[0]||''),el=$('card');
+  if(!p){el.innerHTML='<p class="muted">Fahre über einen Spieler oder klicke ihn an, um seine Werte zu sehen.</p>';return}
+  const bar=(l,v,max,txt)=>`<div class="st"><span>${l}</span><i><em style="width:${v/max*100}%"></em></i><b>${txt??v}</b></div>`;
+  el.innerHTML=`<div class="ph"><span class="num ${p.team}">${p.n}</span><div><strong>${p.name}</strong><small>${p.pos} · ${TEAM[p.team]}${p.id===st.carrier?' · Ballträger':''}</small></div></div>`+bar('Tempo',p.spd,10,p.spd+' m')+bar('Kraft',p.str,3)+bar('Side-Step',p.sst,3)+bar('Tackletechnik',p.tck,3)+bar('Passen',p.pas,3)+bar('Kicken',p.kck,3)+bar('Ballsicherheit',p.bsi,3)+bar('Fangen',p.fng,3)+bar('Passweite',passRange(p),40,passRange(p)+' m');
+}
+function showMenu(){
+  const m=$('menu');
+  if(busy){m.innerHTML='<span class="mt">Aktion läuft …</span>';return}
+  if(mode!=='idle'){m.innerHTML=`<span class="mt">${HINT[mode]}</span><button data-a="cancel">Abbrechen</button>`;return}
+  if(!sel.length){m.innerHTML='<span class="mt">Kein Spieler ausgewählt. Klicke einen roten Spieler an.</span>';return}
+  const ps=sel.map(P),hasBall=ps.some(p=>p.id===st.carrier),b=(a,t)=>`<button data-a="${a}">${t}</button>`;
+  const recv=ps.length===1&&[...orders.values()].some(o=>o.type==='pass'&&o.to===ps[0].id);
+  let h=ps.length===1?`<b>Nr. ${ps[0].n} · ${ps[0].name}${recv?' · erhält den Pass':''}</b>`:`<b>${ps.length} Spieler ausgewählt</b>`;
+  if(recv)h+=b('run','Laufweg (Pass in den Lauf)')+b('step','Laufweg mit Side-Step');
+  else h+=b('run',ps.length>1?'Gemeinsam laufen':hasBall?'Mit Ball laufen':'Laufen');
+  if(ps.length===1&&hasBall){
+    const p=ps[0];
+    if(st.contact&&st.contact.carrier===p.id){
+      const d=P(st.contact.def),co=orders.get(p.id),HOW={power:'Durchbrechen',step:'Side-Step',offload:'Offload',ground:'Zu Boden gehen'};
+      h=`<b>Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}</b>`+b('c_power','Durchbrechen (Kraft)')+b('c_step','Side-Step')
+        +(team('h').some(r=>canOffload(p,r))?b('c_offload','Offload'):'')+b('c_ground','Kontrolliert zu Boden')+b('pass','Passen')
+        +`<span class="mt">${co&&co.type==='contact'?'Gewählt: '+HOW[co.how]:co&&co.type==='pass'?'Gewählt: Pass':'Ohne Wahl: Durchbrechen'}</span>`;
+    }
+    else if(st.pen===p.id)h=`<b>Straftritt · Nr. ${p.n} ${p.name}</b>`+b('touch','Kick zur Seitenlinie')+b('goal','Kick aufs Tor (3 Punkte)')+b('run','Antippen & laufen')+b('pscrum','Gedränge wählen');
+    else if(st.fk===p.id)h=`<b>Freitritt · Nr. ${p.n} ${p.name}</b>`+b('mark','Freitritt kicken')+b('run','Antippen & laufen')+b('pass','Passen');
+    else{
+      h+=b('step','Side-Step')+b('pass','Passen')+b('kick','Kicken');
+      if(dist(p,POSTS)<=45&&p.x<TRY)h+=b('drop','Drop-Goal');
+      if(st.mark===p.id&&p.x<=MARK_LINE)h+=b('markset','Mark (Freitritt)');
+    }
+  }
+  if(ps.some(p=>orders.has(p.id)))h+=b('clear','Befehl löschen');
+  m.innerHTML=h;
+}
+function tapPlayer(p,e){
+  if(busy)return;
+  if(aiming()){target({x:p.x,y:p.y});return}
+  if(mode==='offload'){
+    const c=P(st.carrier);
+    if(!canOffload(c,p)){toast('Offload nur auf einen Mitspieler bis 6 m, neben oder hinter dem Ballträger.');return}
+    orders.set(c.id,{type:'contact',how:'offload',to:p.id});setMode('idle');return;
+  }
+  if(mode==='pass'){
+    const c=P(st.carrier);
+    if(p.team!=='h'||p===c){toast('Wähle einen roten Mitspieler als Passempfänger.');return}
+    if(p.x>c.x+0.5){toast('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');return}
+    if(dist(c,p)>passRange(c)){toast(`Zu weit: Nr. ${c.n} schafft höchstens ${passRange(c)} m.`);return}
+    orders.set(c.id,{type:'pass',to:p.id});sel=[p.id];setMode('idle');card();showMenu();return;
+  }
+  if(p.team==='g'){sel=[];hoverId=p.id;card();showMenu();toast('Die Gastmannschaft steuert der Computer.');return}
+  if(e&&e.shiftKey)sel=sel.includes(p.id)?sel.filter(i=>i!==p.id):[...sel,p.id];else sel=[p.id];
+  card();showMenu();
+}
+function target(w){
+  const raw=w;w=inField(w);const ps=sel.map(P);
+  if(kicking()){
+    // Kickziele dürfen auf oder hinter der Seitenlinie liegen (Kick ins Aus)
+    const c=P(st.carrier),pen=mode==='touch',fr=mode==='mark'||pen,t=stepToward(c,{x:clamp(raw.x,0.5,W-0.5),y:clamp(raw.y,-3,H+3)},kickRange(c)+(fr?15:0));
+    orders.set(c.id,{type:'kick',x:t.x,y:t.y,free:fr,pen});
+  }
+  else if(ps.length===1){
+    const p=ps[0],t=inField(stepToward(p,w,runRange(p)));
+    const po=[...orders.entries()].find(([,o])=>o.type==='pass'&&o.to===p.id);
+    if(po){const c=P(po[0]);if(dist(c,catchPoint(c,p,t))>passRange(c)){toast(`Laufweg zu weit weg: Nr. ${c.n} passt höchstens ${passRange(c)} m.`);return}}
+    orders.set(p.id,{type:mode==='step'?'step':'run',...t});
+  }
+  else{const cx=ps.reduce((a,p)=>a+p.x,0)/ps.length,cy=ps.reduce((a,p)=>a+p.y,0)/ps.length;for(const p of ps)orders.set(p.id,{type:'run',...inField(stepToward(p,{x:p.x+w.x-cx,y:p.y+w.y-cy},p.spd))})}
+  setMode('idle');showMenu();
+}
+
+/* ---------- Würfel-Duell ---------- */
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function setDie(id,n){const el=$(id);el.className='die';el.innerHTML=Array.from({length:9},(_,i)=>`<i class="${PIPS[n].includes(i)?'on':''}"></i>`).join('')}
+function duel(o){return new Promise(res=>{
+  const el=$('duel'),fx=o.b.fixed||0;
+  $('dT').textContent=o.title;$('wA').textContent=o.a.who;$('wB').textContent=o.b.who;
+  $('cA').textContent='würfelt …';$('cB').textContent=fx?'Mindestwert':'würfelt …';$('dR').textContent='';$('dR').className='';
+  setDie('dA',1);if(fx){const b=$('dB');b.className='die tgt';b.textContent=fx}else setDie('dB',1);
+  el.hidden=false;
+  const ra=d6(),rb=fx?0:d6();let n=0;
+  const iv=setInterval(()=>{
+    setDie('dA',1+Math.floor(Math.random()*6));if(!fx)setDie('dB',1+Math.floor(Math.random()*6));
+    if(++n<(reduce?2:10))return;
+    clearInterval(iv);setDie('dA',ra);if(!fx)setDie('dB',rb);
+    const ta=ra+o.a.bonus,tb=fx||rb+o.b.bonus,win=o.tie==='a'?ta>=tb:ta>tb;
+    $('cA').textContent=`W6 ${ra} + ${o.a.stat} ${o.a.bonus} = ${ta}`;
+    if(!fx)$('cB').textContent=`W6 ${rb} + ${o.b.stat} ${o.b.bonus} = ${tb}`;
+    $('dR').textContent=win?o.win:o.lose;$('dR').className=win?'ok':'bad';
+    let done=false,to=0;
+    const fin=()=>{if(done)return;done=true;clearTimeout(to);el.hidden=true;el.onclick=null;res({win,ra,rb,ta,tb})};
+    to=setTimeout(fin,reduce?2600:2000);el.onclick=fin;
+  },70);
+})}
+
+/* ---------- Spielablauf ---------- */
+function loose(){if(ball.held){const h=P(ball.held);ball.x=h.x+0.9;ball.y=h.y-0.9;ball.held=null}}
+async function flyBall(to,ms,h){
+  loose();ball.z=0;const a=tween(ball,{x:to.x,y:to.y},ms,lin);
+  if(h){await tween(ball,{z:h},ms/2,eOut);await tween(ball,{z:0},ms/2,eIn)}
+  await a;
+}
+// Abwehr nach echter Laufzeit: Ein Verteidiger stellt den Ballträger nur, wenn er einen Punkt
+// des Laufwegs (mit Reaktionszeit) früher erreicht als der Ballträger. 1 Phase = 1 Zeiteinheit.
+const REACT=0.15,ARM=1.2;
+function defend(s,e,cspd,skip){
+  const len=dist(s,e),T=len>0.01?Math.min(1,len/cspd):0;let tk=null;
+  for(const g of team('g')){
+    if(skip&&skip(g))continue;
+    let hit=null;
+    for(let i=0;i<=24&&!hit;i++){
+      const f=i/24,pt={x:s.x+(e.x-s.x)*f,y:s.y+(e.y-s.y)*f},tc=T*f,need=REACT+Math.max(0,dist(g,pt)-ARM)/g.spd;
+      if(need<=tc)hit={def:g,tc,pt};
+    }
+    // Ballträger steht nach seinem Lauf am Ziel bis zum Ende der Phase
+    if(!hit){const need=REACT+Math.max(0,dist(g,e)-ARM)/g.spd;if(need<=1)hit={def:g,tc:Math.max(need,T),pt:{x:e.x,y:e.y}}}
+    if(hit&&(!tk||hit.tc<tk.tc))tk=hit;
+  }
+  const E=tk?Math.max(0.2,tk.tc):1,stop=tk?tk.pt:e,plans=new Map();
+  const chasers=team('g').filter(g=>!tk||g!==tk.def).sort((a,b)=>dist(a,stop)-dist(b,stop)).slice(0,2);
+  for(const g of team('g')){
+    let t;
+    if(tk&&g===tk.def){const d=dist(g,stop)||1;t={x:stop.x+(g.x-stop.x)/d*ARM,y:stop.y+(g.y-stop.y)/d*ARM}}
+    else if(chasers.includes(g)){const d=dist(g,stop);t=d>2.5?stepToward(g,stop,Math.min(g.spd*E,d-2.5)):{x:g.x,y:g.y}}
+    else if(g.n===15)t=stepToward(g,{x:Math.min(e.x+20,116),y:(35+e.y)/2},g.spd*E);
+    else t=stepToward(g,{x:Math.min(e.x+6,113),y:g.lane*0.7+e.y*0.3},g.spd*E);
+    plans.set(g.id,inField(t));
+  }
+  return{plans,tk,E,stop};
+}
+// Bewegungen der eigenen Spieler für den Zeitanteil E der Phase
+function homeMoves(ord,c,to,E,ms){
+  const mv=[];
+  for(const[id,o]of ord){const p=P(id);if(o.type==='run'&&p!==c&&!p.off)mv.push(tween(p,inField(stepToward(p,o,p.spd*E)),ms))}
+  for(const p of team('h'))if(p.n<=8&&p!==c&&!ord.has(p.id)&&dist(p,to)>3)mv.push(tween(p,inField(stepToward(p,{x:to.x-2.5,y:to.y+(p.n%2?-2.5:2.5)},p.spd*E)),ms));
+  return mv;
+}
+async function resolve(ord,ct){
+  let c=P(st.carrier);const co=ord.get(c.id);
+  if(co&&co.type==='kick')return doKick(c,co);
+  if(ct&&ct.carrier===c.id&&!(co&&co.type==='pass'))return contact(c,P(ct.def),co&&co.type==='contact'?co:{how:'power'},ord);
+  if(co&&co.type==='pass'){
+    const r=P(co.to),ro0=ord.get(r.id),inRun=!!ro0&&(ro0.type==='run'||ro0.type==='step');
+    const cp=inRun?catchPoint(c,r,ro0):{x:r.x,y:r.y},dd=dist(c,cp),near=team('g').some(g=>dist(g,cp)<6)||!!ct;
+    const res=await duel({title:inRun?'Pass in den Lauf':'Pass',a:{who:`Nr. ${c.n} → Nr. ${r.n}`,stat:'Passen+Ballsich.',bonus:c.pas+r.bsi},b:{who:near?'Gegnerdruck':'Passschwierigkeit',stat:inRun?'Distanz/Druck/Lauf':'Distanz/Druck',bonus:2+Math.floor(dd/7)+(near?1:0)+(inRun?1:0)},tie:'a',win:'Pass kommt an!',lose:'Fallen gelassen: Knock-on!'});
+    const fly=300+dd*22;
+    await Promise.all([flyBall({x:cp.x+0.9,y:cp.y-0.9},fly,0.12),inRun?tween(r,cp,fly,lin):Promise.resolve()]);
+    if(!res.win){log(`Pass von Nr. ${c.n} auf Nr. ${r.n} misslingt.`,'bad');return scrum(r.x,r.y,'g','Knock-on.')}
+    ball.held=r.id;st.carrier=r.id;log(`Nr. ${c.n} passt ${Math.round(dd)} m ${inRun?'in den Lauf von':'auf'} Nr. ${r.n}.`,'ok');c=r;
+  }
+  const ro=ord.get(c.id),isStep=!!ro&&ro.type==='step',start={x:c.x,y:c.y},end=ro&&(ro.type==='run'||isStep)?{x:ro.x,y:ro.y}:{...start};
+  const{plans,tk,E,stop}=defend(start,end,c.spd),ms=Math.max(350,1000*E);
+  const moves=homeMoves(ord,c,stop,E,ms);
+  for(const g of team('g'))moves.push(tween(g,plans.get(g.id),ms));
+  moves.push(tween(c,{x:stop.x,y:stop.y},ms));
+  await Promise.all(moves);
+  if(c.x>=TRY)return tryScored(c);
+  if(!tk){if(dist(start,end)>0.5)log(`Nr. ${c.n} läuft durch: ${Math.round(dist(start,end))} m ohne Gegnerkontakt.`,'ok');return}
+  const d=tk.def;
+  if(isStep)return contact(c,d,{how:'step'},ord,true);
+  st.contact={carrier:c.id,def:d.id};
+  log(`Nr. ${d.n} ${d.name} stellt Nr. ${c.n} nach ${Math.round(dist(start,stop))} m. Kontakt: deine Entscheidung!`);
+}
+// Kontaktsituation: Der Manager entscheidet, was der Ballträger tut
+async function contact(c,d,co,ord,now){
+  if(!now){
+    const E=0.5,ms=500,mv=homeMoves(ord,c,c,E,ms);
+    team('g').filter(g=>g!==d).sort((a,b)=>dist(a,c)-dist(b,c)).forEach((g,i)=>{
+      const dd=dist(g,c);
+      const t=i<2?(dd>2.5?stepToward(g,c,Math.min(g.spd*E,dd-2.5)):{x:g.x,y:g.y}):stepToward(g,{x:Math.min(c.x+6,113),y:g.lane*0.7+c.y*0.3},g.spd*E);
+      mv.push(tween(g,inField(t),ms));
+    });
+    await Promise.all(mv);
+  }
+  const how=co.how;
+  if(how==='ground'){log(`Nr. ${c.n} geht kontrolliert zu Boden und präsentiert den Ball.`);return ruck(c,0,1)}
+  if(how==='offload'){
+    const r=P(co.to);
+    if(!r||r.off||!canOffload(c,r)){log(`Offload nicht mehr möglich, Nr. ${c.n} geht zu Boden.`);return ruck(c)}
+    const res=await duel({title:'Offload',a:{who:`Nr. ${c.n} → Nr. ${r.n}`,stat:'Passen+Ballsich.',bonus:c.pas+r.bsi},b:{who:`Nr. ${d.n} ${d.name}`,stat:'Tackletechnik+1',bonus:d.tck+1},tie:'b',win:'Offload kommt an!',lose:'Ball geht verloren: Knock-on!'});
+    await flyBall({x:r.x+0.9,y:r.y-0.9},300,0.05);
+    if(!res.win)return scrum(r.x,r.y,'g','Offload misslingt.');
+    ball.held=r.id;st.carrier=r.id;log(`Nr. ${c.n} wird getackelt, legt aber auf Nr. ${r.n} ab!`,'ok');
+    return breakRun(r,new Set([d.id]));
+  }
+  if(how==='step'){
+    const r=await duel({title:'Side-Step',a:{who:`Nr. ${c.n} ${c.name}`,stat:'Side-Step',bonus:c.sst},b:{who:`Nr. ${d.n} ${d.name}`,stat:'Tackletechnik',bonus:d.tck},tie:'b',win:'Side-Step! Verteidiger ausgespielt.',lose:'Erwischt, aus dem Gleichgewicht.'});
+    if(await tackleFoul(r,d,c)==='pen')return penaltyHome(c.x,c.y);
+    if(!r.win){log(`Side-Step von Nr. ${c.n} misslingt, Nr. ${d.n} ${d.name} bringt ihn zu Boden.`,'bad');return ruck(c,1)}
+    const sy=d.y>c.y?-1:1;
+    log(`Nr. ${c.n} lässt Nr. ${d.n} mit einem Side-Step stehen!`,'ok');
+    await Promise.all([tween(d,inField({x:d.x,y:d.y-sy*2}),300),tween(c,inField({x:c.x+2,y:c.y+sy*2}),400)]);
+    return breakRun(c,new Set([d.id]));
+  }
+  const r=await duel({title:'Tackling',a:{who:`Nr. ${c.n} ${c.name}`,stat:'Kraft',bonus:c.str},b:{who:`Nr. ${d.n} ${d.name}`,stat:'Tackletechnik+Kraft',bonus:d.tck+d.str},tie:'b',win:'Durchbruch!',lose:'Sauber getackelt.'});
+  if(await tackleFoul(r,d,c)==='pen')return penaltyHome(c.x,c.y);
+  if(!r.win){log(`Nr. ${d.n} ${d.name} stoppt Nr. ${c.n}.`);return ruck(c)}
+  log(`Nr. ${c.n} bricht durch das Tackling von Nr. ${d.n}!`,'ok');
+  await tween(c,inField({x:c.x+2,y:c.y}),400);
+  return breakRun(c,new Set([d.id]));
+}
+async function moveAll(c,to,plans,ms,E=1){
+  const mv=[tween(c,to,ms)];
+  for(const g of team('g'))mv.push(tween(g,plans.get(g.id),ms));
+  for(const p of team('h'))if(p!==c&&p.n<=8&&dist(p,to)>3)mv.push(tween(p,inField(stepToward(p,{x:to.x-2.5,y:to.y+(p.n%2?-2.5:2.5)},p.spd*E)),ms));
+  await Promise.all(mv);
+}
+// Nach einem Durchbruch läuft der Ballträger selbstständig weiter, bis ein Verteidiger ihn wirklich erreicht
+async function breakRun(c,beaten){
+  for(let i=0;i<10;i++){
+    if(c.x>=TRY)return tryScored(c);
+    const s={x:c.x,y:c.y},e=inField({x:Math.min(c.x+c.spd,116),y:c.y});
+    const{plans,tk,E,stop}=defend(s,e,c.spd,g=>beaten.has(g.id)||g.x<c.x-0.5);
+    await moveAll(c,stop,plans,Math.max(350,800*E),E);
+    if(c.x>=TRY)return tryScored(c);
+    if(tk){st.contact={carrier:c.id,def:tk.def.id};log(`Nr. ${tk.def.n} ${tk.def.name} stellt Nr. ${c.n}. Kontakt: deine Entscheidung!`);return}
+    log(`Nr. ${c.n} sprintet weiter (${Math.round(dist(s,stop))} m).`,'ok');
+  }
+}
+// Fangprobe: W6 + Fangen; misslingt sie, rettet eventuell W6 + Ballsicherheit (Nachfassen)
+async function catchBall(c,L){
+  const pr=Math.min(2,players.filter(p=>p.team!==c.team&&dist(p,L)<=5).length);
+  const r=await duel({title:'Fangen',a:{who:`Nr. ${c.n} ${c.name}`,stat:'Fangen',bonus:c.fng},b:{who:pr?'Hoher Ball + Gegnerdruck':'Hoher Ball',stat:pr?'Höhe+Druck':'Höhe',bonus:1+pr},tie:'a',win:'Sicher gefangen!',lose:'Der Ball springt aus den Händen …'});
+  if(r.win){ball.held=c.id;ball.z=0;return'clean'}
+  const r2=await duel({title:'Ballsicherheit',a:{who:`Nr. ${c.n} ${c.name}`,stat:'Ballsicherheit',bonus:c.bsi},b:{who:'Nachfassen',fixed:5},tie:'a',win:'Nachgefasst, Ball gesichert.',lose:'Knock-on!'});
+  if(r2.win){ball.held=c.id;ball.z=0;return'secured'}
+  ball.held=null;ball.x=L.x;ball.y=L.y;ball.z=0;return'knock';
+}
+// Freitritt nach Mark: eigene Standard-Aufstellung. Heim steht hinter dem Ball,
+// der Gast muss 10 m zurück und deckt für den erwarteten Kick den Raum tief ab.
+function fkFormation(c){
+  const mx=c.x,my=c.y,f={},fb=P('h15')!==c?P('h15'):null;
+  const others=team('h').filter(p=>p!==c&&p!==fb).sort((a,b)=>(a.n>8)-(b.n>8)||a.n-b.n);
+  const spots=others.map((_,i)=>{const y=4+i*(62/(others.length-1));return{x:mx-5-Math.abs(y-my)*0.1,y}}).sort((a,b)=>Math.abs(a.y-my)-Math.abs(b.y-my));
+  others.forEach((p,i)=>{f[p.id]=inField(spots[i])});
+  if(fb)f[fb.id]=inField({x:mx-16,y:35});
+  const line=[1,2,3,4,5,6,7,8,9,12,13];
+  line.forEach((n,i)=>{f['g'+n]={x:Math.min(mx+10,112),y:6+i*(58/(line.length-1))}});
+  const deep=Math.min(mx+kickRange(c)+12,112);
+  f.g15={x:deep,y:35};f.g11={x:deep-6,y:12};f.g14={x:deep-6,y:58};f.g10={x:Math.min(mx+26,112),y:35};
+  return f;
+}
+async function freeKickSetup(){
+  const c=P(st.carrier);if(!c||busy)return;
+  busy=true;st.mark=null;mode='idle';status();showMenu();
+  banner('FREITRITT');log(`Mark! Freitritt für Nr. ${c.n} ${c.name}. Neue Aufstellung: Der Gast geht 10 m zurück und deckt den Raum tief ab.`,'ok');
+  const f=fkFormation(c);
+  await Promise.all(players.filter(p=>p!==c).map(p=>tween(p,f[p.id],1000)));
+  for(const g of team('g'))g.lane=g.y;
+  st.fk=c.id;busy=false;sel=[c.id];status();card();showMenu();
+}
+// Gasse: Stürmer stellen sich senkrecht zur Seitenlinie auf, der Hakler wirft ein, die Springer duellieren sich
+async function lineout(x,edgeY,thr){
+  x=clamp(x,15,105);
+  const e=edgeY<=0?0:H,s=edgeY<=0?1:-1,Y=d=>e+s*d,f={};
+  banner('GASSE');log(`Gasse bei ${Math.round(x)} m, Einwurf ${TEAM[thr]}.`);
+  [1,4,3,5,6,7,8].forEach((n,i)=>{f['h'+n]={x:x-1,y:Y(5+i*1.5)};f['g'+n]={x:x+1,y:Y(5+i*1.5)}});
+  f.h2=thr==='h'?{x:x-0.3,y:Y(0.6)}:{x:x-2,y:Y(2)};
+  f.g2=thr==='g'?{x:x+0.3,y:Y(0.6)}:{x:x+2,y:Y(2)};
+  f.h9={x:x-3,y:Y(12)};f.g9={x:x+3,y:Y(12)};
+  const hb={10:[-10,18],12:[-11,25],13:[-12,32],11:[-13,40],14:[-12,55]},gb={10:[10,18],12:[10,25],13:[10,32],11:[10,40],14:[12,55]};
+  for(const n in hb)f['h'+n]={x:x+hb[n][0],y:Y(hb[n][1])};
+  for(const n in gb)f['g'+n]={x:x+gb[n][0],y:Y(gb[n][1])};
+  f.h15={x:x-22,y:35};f.g15={x:Math.min(x+25,114),y:35};
+  for(const k in f)f[k]=inField(f[k]);
+  const thrower=P(thr+'2');loose();
+  await Promise.all([...players.map(p=>tween(p,f[p.id],900)),tween(ball,{x:f[thrower.id].x+0.9,y:f[thrower.id].y-0.9},900)]);
+  ball.held=thrower.id;ball.z=0;
+  for(const g of team('g'))g.lane=g.y;
+  await wait(300);
+  const best=t=>{const js=[P(t+'4'),P(t+'5')].filter(p=>!p.off);return js.length?js.reduce((a,b)=>b.fng>a.fng?b:a):P(t+'8')},jh=best('h'),jg=best('g'),jy=Y(8);
+  await Promise.all([tween(jh,{x:x-0.6,y:jy},300),tween(jg,{x:x+0.6,y:jy},300)]);
+  await flyBall({x,y:jy-0.5},600,0.9);
+  const r=await duel({title:'Gasse',
+    a:{who:`Heim: ${thr==='h'?'Einwurf Nr. 2 + ':''}Springer Nr. ${jh.n}`,stat:thr==='h'?'Wurf+Fangen':'Fangen',bonus:(thr==='h'?P('h2').pas:0)+jh.fng},
+    b:{who:`Gast: ${thr==='g'?'Einwurf Nr. 2 + ':''}Springer Nr. ${jg.n}`,stat:thr==='g'?'Wurf+Fangen':'Fangen',bonus:(thr==='g'?P('g2').pas:0)+jg.fng},
+    tie:thr==='h'?'a':'b',win:'Heim gewinnt die Gasse!',lose:'Gast gewinnt die Gasse!'});
+  const w9=P(r.win?'h9':'g9');
+  await flyBall({x:w9.x+0.9,y:w9.y-0.9},400,0.2);ball.held=w9.id;
+  if(r.win){st.carrier='h9';log(thr==='h'?'Heim sichert die eigene Gasse. Deine Entscheidung!':'Heim klaut die gegnerische Gasse!','ok');return}
+  return turnover(w9.x,w9.y,thr==='g'?'Gast gewinnt die eigene Gasse.':'Gast klaut die Heim-Gasse!',thr==='h');
+}
+/* ---------- Regeln: Fouls, Vorteil, Straftritte, Gedränge ---------- */
+// Hohes Tackling (Law 9/14): natürliche 1 des Verteidigers -> Schiedsrichter prüft
+async function tackleFoul(r,d,c){
+  if(r.rb!==1||rnd()>=0.4)return null;
+  log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`,'bad');
+  if(rnd()<0.35){d.off=6;banner('GELBE KARTE');log(`Gelbe Karte für Nr. ${d.n} ${d.name}: 6 Phasen vom Feld.`,'bad');await wait(900)}
+  if(!r.win)return'pen';
+  st.adv={x:c.x,y:c.y,n:3};banner('VORTEIL');log('Vorteil Heim: Es wird weitergespielt.','ok');return'adv';
+}
+function endPhase(){
+  if(st.adv&&--st.adv.n<=0){st.adv=null;log('Vorteil vorbei.')}
+  for(const p of players)if(p.off&&--p.off===0){
+    const b=ball.held?P(ball.held):ball;p.x=clamp(b.x+12,1,115);p.y=clamp(p.lane||35,2,68);
+    log(`Gast Nr. ${p.n} ${p.name} kehrt nach der Gelben Karte zurück.`);
+  }
+}
+async function penaltyHome(x,y){
+  st.adv=null;x=clamp(x,15,105);y=clamp(y,5,65);
+  banner('STRAFTRITT');log(`Straftritt für ${TEAM.h} bei ${Math.round(x)} m.`,'ok');
+  const k=nearest(team('h'),{x,y});loose();
+  await Promise.all([tween(k,{x,y},600),tween(ball,{x:x+0.9,y:y-0.9},600)]);ball.held=k.id;st.carrier=k.id;ball.z=0;
+  const f=fkFormation(k);
+  await Promise.all(players.filter(p=>p!==k).map(p=>tween(p,f[p.id],1000)));
+  for(const g of team('g'))g.lane=g.y;
+  st.pen=k.id;log('Gast geht 10 m zurück. Wähle: Seitenlinie, Tor, Antippen oder Gedränge.');
+}
+async function penaltyAway(x,y){
+  st.adv=null;banner('STRAFTRITT GAST');
+  const k=P('g10');
+  if(x<=45&&!k.off){
+    const d=dist({x,y},{x:10,y:35}),diff=2+Math.floor(d/10)+Math.floor(Math.abs(y-35)/12);
+    log(`Straftritt für ${TEAM.g} bei ${Math.round(x)} m: Kick aufs Tor.`,'bad');
+    loose();await Promise.all([tween(k,{x,y},600),tween(ball,{x:x+0.9,y:y-0.9},600)]);ball.held=k.id;
+    const roll=d6(),tot=roll+k.kck,ok=tot>=diff;
+    log(`Gast-Kicker: W6 ${roll} + Kicken ${k.kck} = ${tot} gegen Mindestwert ${diff}.`);
+    await flyBall({x:9,y:ok?35:41},700+d*15,2);
+    if(ok){st.gs+=3;score();log('Straftritt des Gasts sitzt: +3 für Gast.','bad');await wait(700);return turnover(45,35,'Heim stößt an, Gast sichert den Ball.',false)}
+    return turnover(40,35,'Gast verfehlt. Heim spielt den 22-m-Drop-out, der Gast fängt:',false);
+  }
+  log(`Straftritt für ${TEAM.g} bei ${Math.round(x)} m: Kick zur Seitenlinie.`,'bad');
+  return lineout(Math.max(x-25,15),y<35?0:H,'g');
+}
+// Straftritt aufs Tor oder Drop-Goal: Mindestwert nach Entfernung und Winkel
+async function goalKick(c,kind){
+  let k=c;
+  if(kind==='pen'){k=P('h10');if(k!==c){await Promise.all([tween(k,{x:c.x-0.5,y:c.y},500),tween(c,inField({x:c.x-3,y:c.y+3}),500)]);ball.held=k.id}}
+  const gw=goalWind(k),d=dist(k,POSTS),side=Math.abs(k.y-35),diff=2+Math.floor(d/10)+Math.floor(side/12)+(kind==='drop'?1:0)+gw.pen;
+  const r=await duel({title:kind==='pen'?'Straftritt aufs Tor':'Drop-Goal',a:{who:`Nr. ${k.n} ${k.name}`,stat:'Kicken',bonus:k.kck},b:{who:`${Math.round(d)} m bis zum Tor${gw.pen?`, Wind +${gw.pen}`:''}`,fixed:diff},tie:'a',win:'Zwischen den Stangen! +3',lose:'Vorbei!'});
+  await flyBall({x:TRY+1.5,y:35+(r.win?clamp(gw.wd.y*0.3,-2,2):(gw.wd.y>=0?1:-1)*(4+rnd()*3))},700+d*15,2);
+  const name=kind==='pen'?'Straftritt':'Drop-Goal';
+  if(r.win){st.hs+=3;score();banner(kind==='pen'?'+3 STRAFTRITT':'+3 DROP-GOAL');log(`${name} von Nr. ${k.n} ${k.name} sitzt. +3`,'ok');await wait(900);return kickoff()}
+  log(`${name} verfehlt.`,'bad');
+  return turnover(TRY-23,35,'22-m-Drop-out:',false);
+}
+// Gedränge (Law 19): Knock-on/Vorpass -> Einwurf für das nicht schuldige Team
+async function scrum(x,y,feed,why){
+  if(feed==='g'&&st.adv){const a=st.adv;st.adv=null;log(`${why} Kein Vorteil entstanden: zurück zum Straftritt.`,'ok');return penaltyHome(a.x,a.y)}
+  x=clamp(x,15,105);y=clamp(y,5,65);
+  banner('GEDRÄNGE');log(`${why} Gedränge bei ${Math.round(x)} m, Einwurf ${TEAM[feed]}.`);
+  const o=y<35?1:-1,f={};
+  const pk={1:[-0.9,-1.6],2:[-0.9,0],3:[-0.9,1.6],4:[-2.4,-0.8],5:[-2.4,0.8],6:[-2.2,-2.6],7:[-2.2,2.6],8:[-3.8,0]};
+  for(const n in pk){f['h'+n]={x:x+pk[n][0],y:y+pk[n][1]};f['g'+n]={x:x-pk[n][0],y:y-pk[n][1]}}
+  f.h9={x:feed==='h'?x-0.3:x-1.8,y:y-o*3.4};f.g9={x:feed==='g'?x+0.3:x+1.8,y:y-o*3.4};
+  const bk={10:[9,7],12:[10,13],13:[11,19],14:[12,26],11:[12,-9],15:[20,6]};
+  for(const n in bk){f['h'+n]={x:x-bk[n][0],y:y+o*bk[n][1]};f['g'+n]={x:x+bk[n][0],y:y+o*bk[n][1]}}
+  f.g15={x:Math.min(x+22,114),y:35};
+  for(const k in f)f[k]=inField(f[k]);
+  const fe=feed+'9';loose();
+  await Promise.all([...players.map(p=>tween(p,f[p.id],900)),tween(ball,{x:f[fe].x+0.9,y:f[fe].y-0.9},900)]);
+  ball.held=fe;ball.z=0;for(const g of team('g'))g.lane=g.y;
+  await wait(300);
+  const pack=t=>Math.floor(team(t).filter(p=>p.n<=8).reduce((a,p)=>a+p.str,0)/4);
+  let r;
+  for(let k=0;k<2;k++){
+    r=await duel({title:'Gedränge',a:{who:'Heim-Packung',stat:feed==='h'?'Kraft+Einwurf':'Packungskraft',bonus:pack('h')+(feed==='h'?1:0)},b:{who:'Gast-Packung',stat:feed==='g'?'Kraft+Einwurf':'Packungskraft',bonus:pack('g')+(feed==='g'?1:0)},tie:feed==='h'?'a':'b',win:'Heim gewinnt das Gedränge!',lose:'Gast gewinnt das Gedränge!'});
+    if(k===0&&r.ra===1&&r.rb===1){log('Das Gedränge bricht zusammen: Neuaufbau, gleicher Einwurf.');continue}
+    break;
+  }
+  const dir=r.win?1:-1;
+  await Promise.all(players.filter(p=>p.n<=8&&!p.off).map(p=>tween(p,{x:p.x+dir*1.2,y:p.y},450)));
+  const m=r.ta-r.tb;
+  if(m>=4){log('Die Heim-Packung dominiert: Straftritt für Heim!','ok');return penaltyHome(x,y)}
+  if(m<=-4){log('Die Gast-Packung dominiert: Straftritt für Gast.','bad');return penaltyAway(x,y)}
+  const w9=P(r.win?'h9':'g9');
+  if(ball.held!==w9.id){await flyBall({x:w9.x+0.9,y:w9.y-0.9},350,0.1);ball.held=w9.id}
+  if(r.win){st.carrier='h9';log(feed==='h'?'Heim sichert das eigene Gedränge. Deine Entscheidung!':'Heim erobert den Ball im Gedränge!','ok');return}
+  return turnover(w9.x,w9.y,feed==='g'?'Gast sichert das eigene Gedränge.':'Gast erobert den Ball im Gedränge!',feed==='h');
+}
+async function ruck(c,extra=0,hb=0){
+  // Disziplin am Ruck (Law 15/9): je Team 1 zu 16 Foul-Chance
+  const fh=rnd()<1/16,fg=rnd()<1/16;
+  if(fg&&!fh){log(`${TEAM.g}: Hände im Ruck!`,'ok');return penaltyHome(c.x,c.y)}
+  if(fh&&!fg){log(`${TEAM.h}: Abseits am Ruck!`,'bad');return penaltyAway(c.x,c.y)}
+  const hs=Math.min(3,team('h').filter(p=>p!==c&&dist(p,c)<=5).length)+hb,gs=Math.min(3,team('g').filter(p=>dist(p,c)<=5).length)+extra;
+  const r=await duel({title:'Ruck',a:{who:hb?'Heim-Unterstützer (+1 Ballpräsentation)':'Heim-Unterstützer',stat:'Bonus',bonus:hs},b:{who:extra?'Gast-Verteidiger (+1 Gleichgewicht)':'Gast-Verteidiger',stat:'Bonus',bonus:gs},tie:'a',win:'Ball gesichert, neue Phase.',lose:'Ballgewinn für Gast!'});
+  if(r.win){log(`Ruck gewonnen (${hs} Unterstützer). Heim baut neu auf.`,'ok');await reform(c.x,c.y)}
+  else await turnover(c.x,c.y,'Ruck verloren.');
+}
+async function doKick(c,o){
+  const dd=dist(c,o);
+  if(o.pen)log(`Nr. ${c.n} ${c.name} kickt den Straftritt zur Seitenlinie.`,'ok');
+  const r=await duel({title:o.pen?'Straftritt zur Seitenlinie':o.free?'Freitritt':'Kick',a:{who:`Nr. ${c.n} ${c.name}`,stat:'Kicken',bonus:c.kck},b:{who:o.free?'Freitritt ohne Druck':'Wind & Distanz',stat:'Distanz',bonus:Math.floor(dd/(o.free?25:15))},tie:'a',win:'Präziser Kick!',lose:'Der Kick verzieht.'});
+  const m=r.ta-r.tb,sc=m>=2?1.5:m>=0?5:11,a=rnd()*Math.PI*2;
+  const wd=windDrift(c,o),L={x:clamp(o.x+wd.x+Math.cos(a)*sc,0.5,W-0.5),y:o.y+wd.y+Math.sin(a)*sc};
+  if(Math.hypot(wd.x,wd.y)>=3)log(`Der Wind versetzt den Ball um ${Math.round(Math.hypot(wd.x,wd.y))} m.`);
+  const out=L.y<0||L.y>H;if(out)L.y=L.y<0?-1.5:H+1.5;
+  log(`Nr. ${c.n} kickt ${Math.round(dd)} m${sc>2?`, ${Math.round(sc)} m neben das Ziel`:''}.`);
+  // Abseits beim Kick (Law 10): Mitspieler vor dem Kicker dürfen den Ball nicht spielen
+  const offs=new Set(team('h').filter(p=>p!==c&&p.x>c.x+0.5).map(p=>p.id)),kx=c.x;
+  const ends=new Map(players.map(p=>[p.id,inField(stepToward(p,L,p.spd*1.3))]));
+  await Promise.all([flyBall(L,600+dd*20,1.5),...players.map(p=>tween(p,ends.get(p.id),900+dd*12))]);
+  if(out){
+    const side=L.y<0?0:H;
+    if(o.pen){log('Straftritt ins Aus: Heim wirft in der Gasse ein.','ok');return lineout(L.x,side,'h')}
+    if(!o.free&&kx<60&&L.x>=88&&L.x<TRY){log('50:22! Kick aus der eigenen Hälfte in die gegnerische 22: Einwurf Heim.','ok');return lineout(L.x,side,'h')}
+    const lx=kx>MARK_LINE?Math.min(kx,L.x):L.x;
+    log(lx<L.x-0.5?'Direkt ins Aus von außerhalb der 22: kein Raumgewinn, Gasse auf Höhe des Kickers.':'Ball im Seitenaus.','bad');
+    return lineout(lx,side,'g');
+  }
+  let best=null,bd=1e9,near0=null,nd0=1e9;
+  for(const p of players){if(p.off)continue;const d=dist(ends.get(p.id),L)-(p.team==='h'?0.3:0);if(d<nd0){nd0=d;near0=p}if(offs.has(p.id))continue;if(d<bd){bd=d;best=p}}
+  if(near0&&offs.has(near0.id))log(`Nr. ${near0.n} stand beim Kick vor dem Kicker im Abseits und darf den Ball nicht spielen.`,'bad');
+  await tween(best,{x:L.x,y:L.y},400);
+  const res=await catchBall(best,L);
+  if(best.team==='h'){
+    if(res==='knock')return scrum(L.x,L.y,'g',`Nr. ${best.n} lässt den Kick fallen (Knock-on).`);
+    st.carrier=best.id;log(`Nr. ${best.n} ${best.name} sichert den Kick!`,'ok');if(best.x>=TRY)return tryScored(best);
+  }else{
+    if(res==='knock')return scrum(L.x,L.y,'h',`Gast Nr. ${best.n} lässt den Ball fallen (Knock-on).`);
+    return turnover(L.x,L.y,`Gast fängt den Kick (Nr. ${best.n}).`);
+  }
+}
+async function turnover(x,y,why,loss=true){
+  if(loss&&st.adv){const a=st.adv;st.adv=null;log(`${why} Kein Vorteil entstanden: zurück zum Straftritt.`,'ok');return penaltyHome(a.x,a.y)}
+  log(loss?`${why} Ballverlust: ${TEAM.g} kickt befreiend.`:`${why} ${TEAM.g} kickt befreiend.`,'bad');if(loss)banner('BALLVERLUST');
+  const p=inField({x,y}),k=nearest(team('g'),p);
+  loose();ball.z=0;
+  await Promise.all([tween(k,p,450),tween(ball,{x:p.x+0.9,y:p.y-0.9},450)]);ball.held=k.id;
+  await wait(300);
+  const T={x:p.x-28-rnd()*16,y:35+(rnd()-0.5)*100},wd=windDrift(p,T),ly=T.y+wd.y,L={x:clamp(T.x+wd.x,8,100),y:clamp(ly,6,64)};
+  if(ly<0||ly>H){
+    await flyBall({x:L.x,y:ly<0?-1.5:H+1.5},1200,1.3);
+    log('Der Befreiungskick geht ins Aus.');
+    return lineout(L.x,ly<0?0:H,'h');
+  }
+  const c=nearest(team('h'),L);
+  // Fänger läuft unter den Ball, die Gegner setzen aus ihrer Position nach
+  const chase=team('g').filter(g=>g!==k).map(g=>tween(g,inField(stepToward(g,L,g.spd*1.5)),1150));
+  await Promise.all([flyBall(L,1200,1.3),tween(c,L,1150),...chase]);
+  for(const g of team('g'))g.lane=g.y;
+  const res=await catchBall(c,L);
+  if(res==='knock')return scrum(L.x,L.y,'g',`Nr. ${c.n} lässt den Kick fallen (Knock-on).`);
+  st.carrier=c.id;
+  if(res==='clean'&&c.x<=MARK_LINE){st.mark=c.id;log(`Nr. ${c.n} ${c.name} fängt sauber in der eigenen 22: Mark möglich!`,'ok')}
+  else log(`Nr. ${c.n} ${c.name} ${res==='clean'?'fängt den Kick':'sichert den Ball im Nachfassen'}. Deine Entscheidung!`);
+}
+async function tryScored(c){
+  st.adv=null;st.hs+=5;score();banner('VERSUCH!');log(`<b>Versuch!</b> Nr. ${c.n} ${c.name} legt ab. +5`,'ok');
+  await wait(1200);
+  // Erhöhung in Linie mit der Ablagestelle (Law 8): Gast hinter seiner Mallinie, Heim hinter dem Kicker
+  const gy=clamp(c.y,5,65),spot={x:TRY-15,y:gy},k=P('h10'),f={};
+  team('g').forEach((g,i,a)=>{f[g.id]={x:112+(i%2)*2.5,y:8+i*(54/Math.max(1,a.length-1))}});
+  const hs=team('h').filter(p=>p!==k);
+  hs.forEach((p,i)=>{f[p.id]={x:spot.x-16-(i%3)*3,y:10+i*(50/Math.max(1,hs.length-1))}});
+  f[k.id]={x:spot.x-4.5,y:gy-2.5};
+  loose();
+  await Promise.all([...players.filter(p=>f[p.id]).map(p=>tween(p,f[p.id],1100)),tween(ball,{x:spot.x,y:spot.y},1100)]);
+  ball.z=0;
+  const gw=goalWind(spot),off=Math.abs(gy-35),diff=4+Math.floor(off/9)+gw.pen;
+  log(`Erhöhung in Linie mit der Ablage, ${Math.round(off)} m neben der Mitte. ${windText()}`);
+  const r=await duel({title:'Erhöhung',a:{who:`Nr. 10 ${k.name}`,stat:'Kicken',bonus:k.kck},b:{who:`Winkel ${Math.round(off)} m${gw.pen?`, Wind +${gw.pen}`:''}`,fixed:diff},tie:'a',win:'Erhöhung sitzt! +2',lose:'Erhöhung verfehlt.'});
+  await tween(k,{x:spot.x-0.7,y:spot.y-0.4},420,eIn);
+  await flyBall({x:TRY+2,y:35+(r.win?clamp(gw.wd.y*0.3,-2,2):(gw.wd.y>=0?1:-1)*(4+rnd()*3))},950,2.2);
+  if(r.win){st.hs+=2;score();banner('+2 ERHÖHUNG')}
+  log(r.win?'Erhöhung erfolgreich. +2':'Erhöhung verfehlt.',r.win?'ok':'');
+  await wait(700);
+  return kickoff();
+}
+// Anstoß (Law 12): Drop-Kick von der Mitte, Gast steht hinter dem Ball, Heim in der eigenen Hälfte
+function kickoffFormation(){
+  const f={},hm={1:[44,18],2:[44,35],3:[44,52],4:[47,26],5:[47,44],6:[41,8],7:[41,62],8:[39,35],9:[35,35],10:[29,30],12:[29,44],13:[25,56],11:[23,12],14:[23,62],15:[18,35]};
+  for(const n in hm)f['h'+n]={x:hm[n][0],y:hm[n][1]};
+  const ch=[1,2,3,4,5,6,7,8,11,12,13,14];
+  ch.forEach((n,i)=>{f['g'+n]={x:61.5,y:5+i*(60/(ch.length-1))}});
+  f.g10={x:60.6,y:35};f.g9={x:66,y:30};f.g15={x:85,y:35};
+  return f;
+}
+async function kickoff(instant){
+  const f=kickoffFormation(),k=P('g10');
+  if(instant)place(f);
+  else{loose();await Promise.all([...players.map(p=>tween(p,f[p.id],1000)),tween(ball,{x:f.g10.x+0.9,y:f.g10.y-0.9},1000)])}
+  for(const g of team('g'))g.lane=g.y;
+  ball.held=k.id;ball.z=0;
+  banner('ANSTOSS');log(`Anstoß durch ${TEAM.g}. ${windText()}`);
+  await wait(800);
+  const T={x:60-22-rnd()*14,y:35+(rnd()-0.5)*40},wd=windDrift(k,T),sc=(6-d6())*1.5,a=rnd()*Math.PI*2;
+  const L={x:clamp(T.x+wd.x+Math.cos(a)*sc,1,119),y:T.y+wd.y+Math.sin(a)*sc},out=L.y<0||L.y>H,short=L.x>50;
+  const c=nearest(team('h'),inField(L));
+  const chase=team('g').filter(g=>g!==k).map(g=>tween(g,inField(stepToward(g,L,g.spd*1.4)),1500));
+  await Promise.all([flyBall({x:L.x,y:clamp(L.y,-1.5,H+1.5)},1500,2),...chase,out||short?Promise.resolve():tween(c,inField(L),1450)]);
+  for(const g of team('g'))g.lane=g.y;
+  if(short)return scrum(60,35,'h','Der Anstoß erreicht die 10-m-Linie nicht.');
+  if(out)return scrum(60,35,'h','Der Anstoß geht direkt ins Aus.');
+  const res=await catchBall(c,L);
+  if(res==='knock')return scrum(L.x,L.y,'g',`Nr. ${c.n} lässt den Anstoß fallen (Knock-on).`);
+  st.carrier=c.id;
+  const pr=team('g').filter(g=>dist(g,c)<=3).sort((a,b)=>dist(a,c)-dist(b,c))[0];
+  if(pr){st.contact={carrier:c.id,def:pr.id};log(`Nr. ${c.n} ${c.name} fängt den Anstoß, Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`)}
+  else log(`Nr. ${c.n} ${c.name} fängt den Anstoß. Deine Entscheidung!`);
+}
+async function act(fn){
+  if(busy)return;
+  busy=true;mode='idle';sel=[];hoverId=null;orders.clear();st.mark=null;st.fk=null;st.pen=null;st.contact=null;status();card();showMenu();
+  try{await fn()}catch(err){console.error(err)}
+  st.phase++;endPhase();busy=false;
+  const c=P(st.carrier);if(c&&c.team==='h'&&ball.held===c.id)sel=[c.id];
+  score();status();card();showMenu();
+}
+function execute(){if(busy)return;const ord=new Map(orders),ct=st.contact;return act(()=>resolve(ord,ct))}
+function newGame(){
+  st={hs:0,gs:0,phase:0,carrier:'g10',mark:null,fk:null,pen:null,adv:null,contact:null};rs=SEED;for(const p of players)p.off=0;orders.clear();sel=[];hoverId=null;mode='idle';
+  rollWind();windUI();
+  place(kickoffFormation());ball.held='g10';ball.z=0;
+  $('log').innerHTML='';log('Anpfiff! Heim greift nach rechts an.');
+  score();status();card();showMenu();
+}
+
+/* ---------- Start ---------- */
+async function start(data){
+  try{await document.fonts.ready}catch(e){}
+  const wrap=$('wrap');
+  app=new PIXI.Application({resizeTo:wrap,antialias:true,backgroundAlpha:0,resolution:Math.min(2,window.devicePixelRatio||1),autoDensity:true});
+  wrap.prepend(app.view);
+  pitch=new PIXI.Graphics();og=new PIXI.Graphics();layer=new PIXI.Container();ballG=new PIXI.Graphics();
+  app.stage.addChild(pitch,og,layer,ballG);app.stage.eventMode='static';
+  app.stage.on('pointerdown',e=>{
+    if(busy||e.target!==app.stage)return;
+    const w=toW(e.global.x,e.global.y);
+    if(aiming())return target(w);
+    if(mode==='pass'||mode==='offload')return toast('Klicke einen grün markierten Mitspieler an oder brich mit Esc ab.');
+    drag={x1:e.global.x,y1:e.global.y,x2:e.global.x,y2:e.global.y,shift:e.shiftKey};
+  });
+  app.stage.on('globalpointermove',e=>{if(drag){drag.x2=e.global.x;drag.y2=e.global.y}});
+  const endDrag=()=>{
+    if(!drag)return;const d=drag;drag=null;
+    if(Math.hypot(d.x2-d.x1,d.y2-d.y1)<6){if(!d.shift){sel=[];showMenu();card()}return}
+    const ax=Math.min(d.x1,d.x2),bx=Math.max(d.x1,d.x2),ay=Math.min(d.y1,d.y2),by=Math.max(d.y1,d.y2);
+    const inside=team('h').filter(p=>{const[sx,sy]=toS(p.x,p.y);return sx>=ax&&sx<=bx&&sy>=ay&&sy<=by}).map(p=>p.id);
+    sel=d.shift?[...new Set([...sel,...inside])]:inside;showMenu();card();
+  };
+  app.stage.on('pointerup',endDrag);app.stage.on('pointerupoutside',endDrag);
+  $('menu').addEventListener('click',e=>{
+    const btn=e.target.closest('button');if(!btn||busy)return;const a=btn.dataset.a;
+    if(a==='cancel'){setMode('idle');return}
+    if(a==='markset'){freeKickSetup();return}
+    if(a==='c_power'||a==='c_step'||a==='c_ground'){orders.set(st.carrier,{type:'contact',how:a.slice(2)});status();showMenu();return}
+    if(a==='c_offload'){setMode('offload');return}
+    if(a==='goal'){const c=P(st.carrier);act(()=>goalKick(c,'pen'));return}
+    if(a==='drop'){const c=P(st.carrier);act(()=>goalKick(c,'drop'));return}
+    if(a==='pscrum'){const c=P(st.carrier);act(()=>scrum(c.x,c.y,'h','Heim wählt Gedränge statt Straftritt.'));return}
+    if(a==='clear'){for(const id of sel)orders.delete(id);status();showMenu();return}
+    if(a==='pass'&&!team('h').some(p=>canPass(P(st.carrier),p))){toast(`Kein Mitspieler anspielbar: nur seitlich oder nach hinten, höchstens ${passRange(P(st.carrier))} m.`);return}
+    setMode(a);
+  });
+  $('go').onclick=execute;
+  $('clr').onclick=()=>{orders.clear();status();showMenu()};
+  $('reset').onclick=()=>{if(!busy){newGame();act(()=>kickoff(true))}};
+  addEventListener('keydown',e=>{
+    if(e.key==='Escape'){if(mode!=='idle'){setMode('idle');showMenu()}else{sel=[];showMenu();card()}}
+    else if(e.key==='Enter'&&!busy&&e.target.tagName!=='BUTTON')execute();
+  });
+  newGame();
+  if(data&&data.ps){try{st=data.st;rs=data.rs;data.ps.forEach((v,i)=>{players[i].x=v[0];players[i].y=v[1];players[i].lane=v[2]});ball.held=data.bh||st.carrier;if(data.wind)wind=data.wind;windUI();$('log').innerHTML=data.log||'';score()}catch(e){}}
+  layout();
+  new ResizeObserver(()=>{app.resize();layout()}).observe(wrap);
+  app.ticker.add(tick);
+  if(!(data&&data.ps))act(()=>kickoff(true));
+  window.claude?.hot?.snapshot?.(()=>({st,rs,wind,bh:ball.held||st.carrier,ps:players.map(p=>[p.x,p.y,p.lane]),log:$('log').innerHTML}));
+  status();
+}
+if(!window.PIXI){$('wrap').innerHTML='<p class="err">Die Grafikbibliothek PixiJS konnte nicht geladen werden. Bitte Seite neu laden.</p>'}
+else{const h=window.claude?.hot;h&&h.ready?h.ready(start):start(h?.data??{})}
+}
+</script>
+</body>
+</html>

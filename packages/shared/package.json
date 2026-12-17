@@ -1,0 +1,14 @@
+{
+  "name": "@rugby/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spielregeln und Match-Engine, von Server und Client gemeinsam genutzt",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/*.test.ts\""
+  }
+}

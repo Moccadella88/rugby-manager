@@ -1,0 +1,156 @@
+// Datenmodell für den Managerteil (Entwurf).
+// Noch nicht an den Server angebunden: erst `pnpm db:up`, dann `pnpm --filter @rugby/server db:migrate`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  club      Club?
+}
+
+model Club {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  shortName String
+  colorHome String   @default("#d62839")
+  colorAway String   @default("#f3f5f8")
+  owner     User?    @relation(fields: [ownerId], references: [id])
+  ownerId   String?  @unique
+  balance   Int      @default(1000000) // Kontostand in Euro
+  stadium   Stadium?
+  players   Player[]
+  teams     LeagueTeam[]
+  homeGames Fixture[] @relation("home")
+  awayGames Fixture[] @relation("away")
+  ledger    Transaction[]
+}
+
+model Stadium {
+  id         String @id @default(uuid())
+  club       Club   @relation(fields: [clubId], references: [id])
+  clubId     String @unique
+  name       String
+  capacity   Int
+  ticketPrice Int   @default(15)
+  // Spielfeldmaße innerhalb der Spanne aus Law 1
+  length     Int    @default(100)
+  width      Int    @default(70)
+}
+
+model Player {
+  id        String   @id @default(uuid())
+  club      Club?    @relation(fields: [clubId], references: [id])
+  clubId    String?
+  firstName String
+  lastName  String
+  birthDate DateTime
+  position  String   // Pfeiler, Hakler, …
+  // Spielerwerte wie in packages/shared/src/players.ts
+  speed      Int
+  strength   Int
+  tackling   Int
+  passing    Int
+  kicking    Int
+  sidestep   Int
+  ballSecurity Int
+  catching   Int
+  discipline Int      @default(1)
+  fitness    Int      @default(100)
+  morale     Int      @default(70)
+  contract   Contract?
+  transfers  TransferListing[]
+}
+
+model Contract {
+  id        String   @id @default(uuid())
+  player    Player   @relation(fields: [playerId], references: [id])
+  playerId  String   @unique
+  salary    Int      // pro Saison
+  startsAt  DateTime
+  endsAt    DateTime
+  releaseFee Int?
+}
+
+model TransferListing {
+  id        String   @id @default(uuid())
+  player    Player   @relation(fields: [playerId], references: [id])
+  playerId  String
+  askingPrice Int
+  createdAt DateTime @default(now())
+  closedAt  DateTime?
+}
+
+model League {
+  id      String   @id @default(uuid())
+  name    String
+  level   Int      // 1 = höchste Liga
+  // Regel-Einstellungen: Profi oder Breitensport (Tacklinghöhe, 20-Minuten-Rot)
+  ruleset String   @default("elite")
+  seasons Season[]
+}
+
+model Season {
+  id        String   @id @default(uuid())
+  league    League   @relation(fields: [leagueId], references: [id])
+  leagueId  String
+  year      Int
+  teams     LeagueTeam[]
+  fixtures  Fixture[]
+}
+
+model LeagueTeam {
+  id        String @id @default(uuid())
+  season    Season @relation(fields: [seasonId], references: [id])
+  seasonId  String
+  club      Club   @relation(fields: [clubId], references: [id])
+  clubId    String
+  played    Int    @default(0)
+  won       Int    @default(0)
+  drawn     Int    @default(0)
+  lost      Int    @default(0)
+  pointsFor Int    @default(0)
+  pointsAgainst Int @default(0)
+  bonusPoints Int  @default(0)
+  tablePoints Int  @default(0)
+
+  @@unique([seasonId, clubId])
+}
+
+model Fixture {
+  id        String   @id @default(uuid())
+  season    Season   @relation(fields: [seasonId], references: [id])
+  seasonId  String
+  round     Int
+  kickoffAt DateTime
+  home      Club     @relation("home", fields: [homeId], references: [id])
+  homeId    String
+  away      Club     @relation("away", fields: [awayId], references: [id])
+  awayId    String
+  // Interaktiv (Manager steuert) oder automatisch simuliert
+  interactive Boolean @default(false)
+  seed      Int?
+  homeScore Int?
+  awayScore Int?
+  // Befehlsprotokoll: zusammen mit dem Seed lässt sich jedes Spiel exakt nachspielen
+  commands  Json?
+}
+
+model Transaction {
+  id        String   @id @default(uuid())
+  club      Club     @relation(fields: [clubId], references: [id])
+  clubId    String
+  amount    Int      // positiv = Einnahme
+  category  String   // Ticketing, Gehälter, Transfer, Sponsoring, …
+  note      String?
+  createdAt DateTime @default(now())
+}

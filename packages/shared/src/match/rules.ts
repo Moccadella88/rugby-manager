@@ -1,0 +1,162 @@
+/**
+ * Regelprüfungen, die Client (Menü, Hinweise) und Server (Validierung) gleich anwenden.
+ */
+import { H, MARK_LINE, POSTS, TRY, W } from '../constants.ts';
+import { clamp, dist, inField, stepToward, type Vec } from '../geometry.ts';
+import { kickRange, passRange, type PlayerState } from '../players.ts';
+import type { ContactHow, MatchState, Order } from './types.ts';
+
+export class RuleError extends Error {}
+
+export const findPlayer = (s: MatchState, id: string): PlayerState => {
+  const p = s.players.find(q => q.id === id);
+  if (!p) throw new RuleError(`Unbekannter Spieler ${id}`);
+  return p;
+};
+
+/** Pass nur seitlich oder nach hinten (Law 11), innerhalb der Passweite. */
+export const canPass = (c: PlayerState, r: PlayerState): boolean =>
+  r.team === 'h' && r !== c && !r.off && r.x <= c.x + 0.5 && dist(c, r) <= passRange(c);
+
+/** Offload im Kontakt: Mitspieler bis 6 m, nicht vor dem Ballträger. */
+export const canOffload = (c: PlayerState, r: PlayerState): boolean =>
+  r.team === 'h' && r !== c && !r.off && r.x <= c.x + 0.5 && dist(c, r) <= 6;
+
+export const isReceiver = (orders: Order[], id: string): boolean => orders.some(o => o.type === 'pass' && o.to === id);
+
+/** Laufweite: Tempo, beim Pass in den Lauf +3 m Anlauf. */
+export const runRange = (p: PlayerState, orders: Order[]): number => p.spd + (isReceiver(orders, p.id) ? 3 : 0);
+
+/** Fangpunkt beim Pass in den Lauf: unterwegs, aber nie vor dem Passgeber. */
+export function catchPoint(c: Vec, r: Vec, target: Vec): Vec {
+  let t = 0.6;
+  if (target.x > c.x + 0.5) t = Math.min(t, Math.max(0, (c.x + 0.5 - r.x) / (target.x - r.x || 1)));
+  return { x: r.x + (target.x - r.x) * t, y: r.y + (target.y - r.y) * t };
+}
+
+export interface MenuAction {
+  id: string;
+  label: string;
+}
+
+export interface Menu {
+  title: string;
+  actions: MenuAction[];
+  note?: string;
+}
+
+const HOW_LABEL: Record<ContactHow, string> = { power: 'Durchbrechen', step: 'Side-Step', offload: 'Offload', ground: 'Zu Boden gehen' };
+
+/** Welche Aktionen für die ausgewählten Heim-Spieler gerade möglich sind (Aktionsleiste). */
+export function availableActions(s: MatchState, orders: Order[], ids: string[]): Menu | null {
+  const ps = ids.map(id => findPlayer(s, id)).filter(p => p.team === 'h' && !p.off);
+  if (!ps.length) return null;
+  const hasBall = ps.some(p => p.id === s.carrier && s.ball.held === p.id);
+  const single = ps.length === 1 ? ps[0] : null;
+  const recv = !!single && isReceiver(orders, single.id);
+  const actions: MenuAction[] = [];
+  let title = single ? `Nr. ${single.n} · ${single.name}${recv ? ' · erhält den Pass' : ''}` : `${ps.length} Spieler ausgewählt`;
+  let note: string | undefined;
+  const f = s.flags;
+
+  if (single && hasBall) {
+    const p = single;
+    if (f.contact && f.contact.carrier === p.id) {
+      const d = findPlayer(s, f.contact.def);
+      title = `Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}`;
+      actions.push({ id: 'c_power', label: 'Durchbrechen (Kraft)' }, { id: 'c_step', label: 'Side-Step' });
+      if (s.players.some(r => canOffload(p, r))) actions.push({ id: 'c_offload', label: 'Offload' });
+      actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden' }, { id: 'pass', label: 'Passen' });
+      const co = orders.find(o => o.player === p.id);
+      note = co?.type === 'contact' ? `Gewählt: ${HOW_LABEL[co.how]}` : co?.type === 'pass' ? 'Gewählt: Pass' : 'Ohne Wahl: Durchbrechen';
+    } else if (f.pen === p.id) {
+      title = `Straftritt · Nr. ${p.n} ${p.name}`;
+      actions.push({ id: 'touch', label: 'Kick zur Seitenlinie' }, { id: 'goal', label: 'Kick aufs Tor (3 Punkte)' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pscrum', label: 'Gedränge wählen' });
+    } else if (f.fk === p.id) {
+      title = `Freitritt · Nr. ${p.n} ${p.name}`;
+      actions.push({ id: 'mark', label: 'Freitritt kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });
+    } else {
+      actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: 'Kicken' });
+      if (dist(p, POSTS) <= 45 && p.x < TRY) actions.push({ id: 'drop', label: 'Drop-Goal' });
+      if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Freitritt)' });
+    }
+  } else if (recv) {
+    actions.push({ id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
+  } else {
+    actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen' : 'Laufen' });
+  }
+  if (ps.some(p => orders.some(o => o.player === p.id))) actions.push({ id: 'clear', label: 'Befehl löschen' });
+  return { title, actions, note };
+}
+
+/**
+ * Prüft und normalisiert alle Befehle eines Zugs (Reichweiten, Vorpass, Zuständigkeit).
+ * Wirft RuleError mit deutscher Meldung bei ungültigen Befehlen.
+ */
+export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
+  const out: Order[] = [];
+  const seen = new Set<string>();
+  const carrier = findPlayer(s, s.carrier);
+  const hasBall = carrier.team === 'h' && s.ball.held === carrier.id;
+  const f = s.flags;
+  const inContact = !!f.contact && f.contact.carrier === carrier.id;
+
+  for (const o of input) {
+    const p = findPlayer(s, o.player);
+    if (p.team !== 'h') throw new RuleError('Nur Heim-Spieler können Befehle bekommen.');
+    if (p.off) throw new RuleError(`Nr. ${p.n} sitzt auf der Strafbank.`);
+    if (seen.has(p.id)) throw new RuleError(`Nr. ${p.n} hat mehr als einen Befehl.`);
+    seen.add(p.id);
+    const isCarrier = hasBall && p.id === carrier.id;
+
+    switch (o.type) {
+      case 'run':
+      case 'step': {
+        if (inContact && isCarrier) throw new RuleError('Im Kontakt wählst du eine Kontakt-Aktion oder einen Pass.');
+        if (o.type === 'step' && !isCarrier && !isReceiver(input, p.id)) throw new RuleError('Side-Step nur für den Ballträger oder den Passempfänger.');
+        if (o.type === 'step' && (f.pen === p.id || f.fk === p.id)) throw new RuleError('Beim Frei- oder Straftritt: Antippen & laufen.');
+        const t = inField(stepToward(p, inField(o), runRange(p, input)));
+        const pass = input.find(q => q.type === 'pass' && q.to === p.id);
+        if (pass) {
+          const c = findPlayer(s, pass.player);
+          if (dist(c, catchPoint(c, p, t)) > passRange(c)) throw new RuleError(`Laufweg zu weit weg: Nr. ${c.n} passt höchstens ${passRange(c)} m.`);
+        }
+        out.push({ player: p.id, type: o.type, x: t.x, y: t.y });
+        break;
+      }
+      case 'pass': {
+        if (!isCarrier) throw new RuleError('Nur der Ballträger kann passen.');
+        if (f.pen === p.id) throw new RuleError('Beim Straftritt erst antippen und laufen.');
+        const r = findPlayer(s, o.to);
+        if (r.team !== 'h' || r === p) throw new RuleError('Wähle einen Mitspieler als Passempfänger.');
+        if (r.x > p.x + 0.5) throw new RuleError('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');
+        if (dist(p, r) > passRange(p)) throw new RuleError(`Zu weit: Nr. ${p.n} schafft höchstens ${passRange(p)} m.`);
+        out.push({ player: p.id, type: 'pass', to: r.id });
+        break;
+      }
+      case 'kick': {
+        if (!isCarrier) throw new RuleError('Nur der Ballträger kann kicken.');
+        if (inContact) throw new RuleError('Im Kontakt ist kein Kick möglich.');
+        const pen = !!o.pen, free = !!o.free || pen;
+        if (pen && f.pen !== p.id) throw new RuleError('Kein Straftritt.');
+        if (!pen && free && f.fk !== p.id) throw new RuleError('Kein Freitritt.');
+        if (!free && (f.fk === p.id || f.pen === p.id)) throw new RuleError('Wähle die Option des Frei- oder Straftritts.');
+        // Kickziele dürfen auf oder hinter der Seitenlinie liegen (Kick ins Aus)
+        const raw = { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -3, H + 3) };
+        const t = stepToward(p, raw, kickRange(p) + (free ? 15 : 0));
+        out.push({ player: p.id, type: 'kick', x: t.x, y: t.y, free, pen });
+        break;
+      }
+      case 'contact': {
+        if (!isCarrier || !inContact) throw new RuleError('Keine Kontaktsituation.');
+        if (o.how === 'offload') {
+          const r = o.to ? findPlayer(s, o.to) : null;
+          if (!r || !canOffload(p, r)) throw new RuleError('Offload nur auf einen Mitspieler bis 6 m, neben oder hinter dem Ballträger.');
+          out.push({ player: p.id, type: 'contact', how: 'offload', to: r.id });
+        } else out.push({ player: p.id, type: 'contact', how: o.how });
+        break;
+      }
+    }
+  }
+  return out;
+}

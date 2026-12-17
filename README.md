@@ -1,0 +1,82 @@
+# Rugby-Manager
+
+Browserbasiertes Rugby-Managerspiel. Im Match steuert der Manager einzelne Spieler per Maus; Tacklings, Pässe, Kicks, Gedränge und Gassen werden mit Würfelproben (W6 + Spielerwert) nach den Laws of the Game von World Rugby entschieden.
+
+Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die Spielregeln laufen als eigene, getestete Engine, der Server würfelt, der Browser zeigt nur an.
+
+## Stand
+
+| Bereich | Stand |
+| --- | --- |
+| Match-Engine (`packages/shared`) | Fertig portiert, 11 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
+| Server (`apps/server`) | Fastify + Socket.IO, Matches im Speicher, Server führt alle Befehle aus |
+| Client (`apps/client`) | React + PixiJS, spielt die Ereignisse der Engine als Animation ab |
+| Managerteil | Datenmodell als Prisma-Entwurf; Seiten für Kader, Finanzen, Liga folgen |
+
+Das vollständige Regelwerk mit Umsetzungsstand je Law steht in [docs/regelwerk.md](docs/regelwerk.md). Der ursprüngliche Prototyp liegt unter [docs/prototyp/index.html](docs/prototyp/index.html) und läuft direkt im Browser.
+
+## Schnellstart
+
+Voraussetzungen: Node.js 22.18 oder neuer, pnpm 9 (`corepack enable`), für die Datenbank später Docker.
+
+```bash
+pnpm install
+pnpm dev            # Server auf :3001 und Client auf :5173
+```
+
+Dann http://localhost:5173 öffnen. Ohne laufenden Server: http://localhost:5173/?lokal (die Engine läuft dann im Browser; mit `&seed=123` reproduzierbar).
+
+Weitere Befehle:
+
+```bash
+pnpm test           # Engine-Tests (node:test, ohne Zusatzpakete)
+pnpm typecheck      # TypeScript in allen Paketen
+pnpm db:up          # PostgreSQL + Redis per Docker starten (für den Managerteil)
+```
+
+## Aufbau
+
+```
+packages/shared     Spielregeln und Match-Engine (rein, deterministisch, ohne Abhängigkeiten)
+  src/match/engine.ts      Befehl rein → neuer Spielstand + Ereignisliste raus
+  src/match/rules.ts       Regelprüfungen und Aktionsmenü (Client und Server identisch)
+  src/match/formations.ts  Aufstellungen: Ruck, Anstoß, Gasse, Gedränge, Frei-/Straftritt, Erhöhung
+  src/players.ts           Spielerwerte, Passweite, Kickweite, Beispielteams
+  src/wind.ts              Wind und Kick-Versatz
+  test/                    Tests inklusive langer Zufallsspiele und Determinismus
+apps/server         Fastify + Socket.IO; hält Matches, validiert Befehle, würfelt
+  prisma/schema.prisma     Datenmodell Managerteil (Vereine, Spieler, Verträge, Ligen, Spielplan, Finanzen)
+apps/client         React + Vite + PixiJS
+  src/match/PitchRenderer.ts  Spielfeld, Spieler, Ball, Pfeile; spielt Ereignisse ab
+  src/match/MatchView.tsx     Spielplanung: Auswahl, Befehle, Aktionsleiste, Würfelduelle, Spielbericht
+docs/               Regelwerk und Prototyp
+```
+
+## So funktioniert ein Zug
+
+1. Der Manager plant im Browser Befehle (`Order`): laufen, Side-Step, passen, kicken oder eine Kontakt-Aktion. Der Client prüft sie mit denselben Regeln wie der Server (`normalizeOrders`) und zeigt Fehler sofort an.
+2. „Zug ausführen“ schickt `{ type: 'turn', orders }` an den Server.
+3. Der Server ruft `applyCommand(state, command)` auf. Die Engine rechnet die ganze Phase durch, würfelt mit dem gespeicherten Zufallszustand und liefert den neuen Spielstand plus Ereignisse (`anim`, `hold`, `duel`, `log`, `banner`, `score`, `off`, `wait`).
+4. Der Client spielt die Ereignisse der Reihe nach ab und übernimmt danach den Spielstand.
+
+Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exakt nachspielen. Das Datenmodell speichert dafür Seed und Befehlsprotokoll je Spiel.
+
+## Eine Regel hinzufügen
+
+1. Regel im Regelwerk beschreiben (Würfelprobe, Werte, Gleichstand).
+2. In `packages/shared/src/match/engine.ts` umsetzen; neue Aufstellungen in `formations.ts`, neue Befehle in `types.ts` und `rules.ts`.
+3. Test in `packages/shared/test/` ergänzen und `pnpm test` laufen lassen.
+4. Falls neue Aktionen dazukommen: `availableActions` liefert sie automatisch an die Aktionsleiste; in `MatchView.tsx` die Zielauswahl ergänzen.
+
+## Fahrplan
+
+1. Gast greift selbst an, Verteidigung wird spielbar.
+2. Try-Line-Drop-out, Ball gehalten im Malfeld, Maul nach der Gasse.
+3. Spieluhr, Rote Karte, Wechsel; Liga-Einstellung Profi oder Breitensport.
+4. Managerteil: Konten, Verein, Kader und Aufstellung aus der Datenbank, Spielplan und Tabelle, Finanzen.
+5. Spieltage automatisch simulieren (Redis + BullMQ), interaktive Spiele per Einladung.
+6. Matches in PostgreSQL speichern (Seed + Befehlsprotokoll) statt im Speicher.
+
+## Hinweis zur Entstehung
+
+Engine, Server und Client wurden nach `pnpm install` geprüft: 11 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.

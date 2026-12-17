@@ -1,0 +1,241 @@
+# Regelwerk Rugby-Manager
+
+Stand: 17.12.2026 · Arbeitsfassung, maßgeblich ist der Originaltext von World Rugby
+
+Grundlage des Spiels sind die Laws of the Game von World Rugby, Ausgabe 2026, mit allen 21 Laws. Jede Regel wird auf eine von drei Arten umgesetzt: als feste Regel, als Würfelprobe oder als bewusste Vereinfachung.
+
+## Grundprinzipien
+
+- **Feste Regel:** Das Spiel prüft sie automatisch und lässt nichts anderes zu, zum Beispiel keinen Vorpass, die Gasse 5 bis 15 m von der Seitenlinie oder den Gegner 10 m zurück beim Straftritt.
+- **Würfelprobe:** Ist der Ausgang offen, entscheidet eine Probe. Form: W6 + Spielerwert(e) gegen W6 + Gegenwert(e) oder gegen einen festen Mindestwert. Für jede Situation ist festgelegt, wer bei Gleichstand gewinnt.
+- **Vereinfachung:** Regeln, die für einen Manager kaum Entscheidungen bringen (Kleidung, Ball), bleiben Text. Was vereinfacht ist, steht beim jeweiligen Law.
+- **Schiedsrichter als Probe:** Fouls passieren nicht nach Lust des Spielers, sondern über Disziplin-Proben. Der Schiedsrichter entscheidet so, wie Law 7 es verlangt: Vorteil gibt es nur, wenn er klar und echt ist.
+- **Fairness:** Gewürfelt wird nur auf dem Server, mit festem Startwert (Seed). Jedes Spiel lässt sich damit exakt nachspielen.
+- **Spielfeld im Modell:** 100 × 70 m plus 10 m Malfeld je Seite. Alle Positionen werden in Metern gespeichert.
+- **Zeit im Modell:** Ein Zug ist eine Phase. Die Umrechnung in Spielminuten ist noch offen (siehe Law 5). Pro Spiel gibt es Wind mit 4 bis 34 km/h und fester Richtung. Er versetzt jeden Kick, bei 30 km/h auf 40 m um etwa 10 m.
+
+## Spielerwerte
+
+Neun Grundwerte und zwei abgeleitete Werte beschreiben jeden Spieler. Grundwerte liegen bei 0 bis 3, nur Tempo wird in Metern pro Zug gemessen.
+
+| Wert | Bereich | Wirkt in |
+| --- | --- | --- |
+| Tempo | 6–10 m/Zug | Laufweite, Nachsetzen, Unterstützung |
+| Kraft | 0–3 | Durchbruch, Tackling, Passweite, Gedränge |
+| Tackletechnik | 0–3 | Tackling, Abwehr eines Side-Steps |
+| Side-Step | 0–3 | Ausweichen beim Kontakt |
+| Passen | 0–3 | Passprobe, Passweite, Einwurf in der Gasse |
+| Kicken | 0–3 | Kickprobe, Kickweite, Tor- und Erhöhungskicks |
+| Ballsicherheit | 0–3 | Pass annehmen, Nachfassen nach misslungenem Fang |
+| Fangen | 0–3 | Hohe Bälle, Mark, Springer in der Gasse |
+| Disziplin (geplant) | 0–3 | Senkt das Risiko, ein Foul zu begehen |
+| Passweite (abgeleitet) | 12–33 m | 12 m + 5 × Passen + 2 × Kraft |
+| Kickweite (abgeleitet) | 18–48 m | 18 m + 10 × Kicken, +15 m bei Frei- und Straftritt |
+
+Im Managerteil steigen die Werte durch Training und Erfahrung. Ab einer Stufe 4 und höher wären Weltklasse-Spieler möglich, ohne die Formeln zu ändern.
+
+## Laws 1–6: Rahmen des Spiels
+
+Diese Laws legen den Rahmen fest. Im Match sind sie meist feste Regel oder Teil des Managerteils.
+
+| Law | Kern der Regel | Umsetzung im Spiel |
+| --- | --- | --- |
+| 1 Spielfeld | Spielfeld 94–100 m lang, 68–70 m breit; Linien bei 22 m, 10 m und 5/15 m von der Seitenlinie | Feste Maße 100 × 70 m, 10 m Malfeld. Stadien könnten später eigene Maße innerhalb der Spanne bekommen. |
+| 2 Ball | Größe und Gewicht des Balls | Keine Mechanik. |
+| 3 Mannschaft | Höchstens 15 Spieler auf dem Feld, bei Länderspielen bis zu 8 Ersatzspieler | Managerteil: Spieltagskader 15 + 8, Wechsel während des Spiels. |
+| 4 Kleidung | Trikot, Schuhe, Schutzausrüstung | Nur Optik (Trikots, Vereinsfarben). |
+| 5 Zeit | 2 × 40 Minuten plus Nachspielzeit, Pause bis 15 Minuten | Spieluhr: Jede Phase verbraucht Spielzeit, Standardsituationen mehr. |
+| 6 Offizielle | Schiedsrichter, Linienrichter, TMO | Schiedsrichter-Proben bei Fouls; TMO-Prüfung bei knappen Versuchen. |
+
+## Laws 7–8: Vorteil und Punkte
+
+Vorteil läuft im Spiel zwei Phasen lang. Bringt er nichts, gibt es den ursprünglichen Straftritt.
+
+**Vorteil (Law 7).** Nach World Rugby muss der Vorteil klar und echt sein, eine bloße Gelegenheit reicht nicht. Umsetzung:
+
+- Foult die Abwehr, und das angreifende Team bleibt trotzdem im Vorteil (z. B. Durchbruch trotz hohem Tackling), läuft Vorteil.
+- Verliert das Team in den nächsten zwei Phasen den Ball (Ruck verloren, Knock-on), geht es zurück zum Straftritt an der Stelle des Fouls.
+- Nach zwei Phasen ohne Ballverlust ist der Vorteil vorbei.
+
+**Punkte (Law 8).**
+
+| Wertung | Punkte | Umsetzung |
+| --- | --- | --- |
+| Versuch | 5 | Ablage im gegnerischen Malfeld |
+| Erhöhung | 2 | Kick in Linie mit der Ablagestelle: Mindestwert 4 + 1 je 9 m Abstand zur Feldmitte |
+| Straftritt aufs Tor | 3 | W6 + Kicken gegen Mindestwert nach Entfernung und Winkel |
+| Drop-Goal | 3 | Aus dem offenen Spiel, nicht direkt aus einem Freitritt |
+| Straf-Versuch | 7 | Ohne Erhöhung (geplant) |
+
+## Law 9: Foul Play und Karten
+
+Fouls entstehen über Disziplin-Proben in Tackling und Ruck. Die Folge ist ein Straftritt, bei schweren Fouls zusätzlich eine Karte.
+
+**Wann ein Foul entsteht**
+
+- **Ruck:** Pro Ruck hat jedes Team eine Foul-Chance von 1 zu 16 (Abseits, Hände im Ruck). Später senkt der Wert Disziplin diese Chance.
+- **Tackling:** Würfelt der Verteidiger eine natürliche 1, prüft der Schiedsrichter auf ein zu hohes Tackling (Foul in 40 % dieser Fälle, davon 35 % mit Gelber Karte). Laut Law 14 müssen Tacklings unter der Sanktionslinie bleiben: Schulter im Profibereich, Brustbein oder Taille im Breitensport.
+- **Absichtlicher Knock-on (geplant):** Straftritt statt Gedränge.
+
+**Karten**
+
+| Karte | Regel bei World Rugby | Umsetzung im Spiel |
+| --- | --- | --- |
+| Gelb | Meist 10 Minuten Spielzeit; die zweite Gelbe bedeutet Rot | Spieler 6 Phasen vom Feld |
+| Rot | Platzverweis ohne Ersatz; im Profibereich darf nach 20 Minuten ersetzt werden, wenn das Foul weder absichtlich noch gefährlich war | Geplant, mit Liga-Einstellung Profi oder Breitensport |
+
+Seit November 2026 nennt Law 9.13 auch das Hip-Drop-Tackling als Foul. Im Spiel wird es eine eigene Foul-Art mit hoher Kartenchance (geplant).
+
+## Laws 10–11: Abseits, Knock-on und Vorpass
+
+Abseits und Vorpass sind feste Regeln. Ein Knock-on entsteht nur durch misslungene Proben.
+
+**Abseits im offenen Spiel (Law 10)**
+
+- Abseits steht, wer vor einem Mitspieler steht, der den Ball trägt oder zuletzt gespielt hat.
+- **Kick:** Mitspieler vor dem Kicker sind abseits. Sie dürfen den Ball nicht spielen, bis sie wieder onside sind. Im Spiel scheiden sie beim Kampf um den Ball aus.
+- **10-Meter-Law (geplant):** Abseitsstehende müssen sich 10 m von der Stelle zurückziehen, an der der Ball gefangen wird oder landet.
+
+**Knock-on und Vorpass (Law 11)**
+
+- **Vorpass:** Das Spiel lässt nur Pässe seitlich oder nach hinten zu. Beim Pass in den Lauf liegt der Fangpunkt nie vor dem Passgeber.
+- **Versehentlicher Knock-on:** Entsteht, wenn Pass-, Fang- und Nachfass-Probe scheitern. Folge: Gedränge, der Gegner wirft ein.
+- **Absichtlicher Knock-on:** Straftritt (geplant als Foul-Art).
+
+## Law 12: Anstoß und Neustarts
+
+Alle Neustarts sind Drop-Kicks. Der Gegner steht hinter seiner 10-m-Linie, und der Ball muss die 10-m-Linie erreichen.
+
+| Neustart | Wann bei World Rugby | Umsetzung im Spiel |
+| --- | --- | --- |
+| Anstoß | Spielbeginn, zweite Halbzeit, nach Punkten | Kickprobe auf Weite; der Fang läuft über die Fangprobe (geplant, bisher vereinfacht) |
+| 22-m-Drop-out | Verteidiger legt einen erfolglosen Straftritt oder ein Drop-Goal im Malfeld ab; ein Kick geht durchs Malfeld ins Aus | Nach misslungenem Torkick kickt der Gegner von seiner 22 |
+| Try-Line-Drop-out | Angreifer trägt den Ball ins Malfeld und punktet nicht, oder er macht dort einen Knock-on | Geplant |
+
+Seit Juli 2026 enden einige Malfeld-Situationen ohne Versuch mit einem Try-Line-Drop-out statt einem 22-m-Drop-out. Das Regelmodul muss deshalb prüfen, wie der Ball ins Malfeld kam.
+
+## Laws 13–16: Kontaktsituationen
+
+Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Unterstützung gewinnt Rucks.
+
+**Spieler am Boden (Law 13) und Tackling (Law 14)**
+
+- Getackelte Spieler müssen den Ball sofort freigeben oder spielen, Tackler müssen loslassen und aufstehen. Im Spiel geht der Ball dann in einen Ruck.
+- **Tackling-Probe:** W6 + Kraft des Ballträgers gegen W6 + Tackletechnik + Kraft des Verteidigers. Bei Gleichstand gewinnt der Verteidiger.
+- **Side-Step:** W6 + Side-Step gegen W6 + Tackletechnik. Gelingt er, gibt es 2 m extra. Misslingt er, bekommt der Gegner im Ruck +1.
+- **Durchbruch:** Der Ballträger läuft selbstständig weiter, bis ihn ein Verteidiger wirklich erreicht. Ein Verteidiger stellt nur, wenn er einen Punkt des Laufwegs mit 0,15 Phasen Reaktionszeit früher erreicht als der Ballträger. Im Kontakt wählt der Manager: Durchbrechen, Side-Step, Offload (bis 6 m), kontrolliert zu Boden (+1 im Ruck) oder Passen.
+- **Tacklinghöhe:** Die Sanktionslinie wird eine Liga-Einstellung: Schulter (Profibereich) oder Brustbein bzw. Taille (Breitensport, seit Juli 2026 volle Regel).
+
+**Ruck (Law 15)**
+
+- Die Abseitslinie jedes Teams läuft durch den hintersten Fuß eines Ruck-Spielers. Hinzukommende Spieler müssen von hinten eintreten.
+- **Ruck-Probe:** W6 + Unterstützer im Umkreis von 5 m (höchstens +3) gegen dasselbe beim Gegner. Bei Gleichstand gewinnt das Team mit Ball.
+
+**Maul (Law 16, geplant)**
+
+- Ein Maul braucht den Ballträger und mindestens einen Spieler jedes Teams, gebunden und auf den Beinen. Es muss sich Richtung Mallinie bewegen.
+- **Umsetzung:** Option „Maul bilden“ nach gewonnener Gasse. Pro Zug W6 + Summe Kraft der gebundenen Spieler / 3 gegen dasselbe beim Gegner. Wer gewinnt, schiebt 2 bis 5 m. Steht das Maul still, wird der Ball gespielt oder es gibt Gedränge.
+
+## Law 17: Mark
+
+Wer einen gegnerischen Kick in der eigenen 22 sauber fängt, bekommt einen Freitritt.
+
+- **Bedingungen:** Mindestens ein Fuß auf oder hinter der eigenen 22-m-Linie, Ball direkt aus einem gegnerischen Kick, „Mark“-Ruf beim Fang. Nicht nach einem Anstoß oder einem Neustart nach Punkten.
+- **Ort:** An der Stelle des Marks, mindestens 5 m vor der Mallinie. Im Malfeld auf der 5-m-Linie in Linie mit dem Mark.
+- **Umsetzung:** Nur nach gelungener Fangprobe im ersten Versuch, nicht nach dem Nachfassen. Danach Freitritt-Aufstellung wie unter Law 20.
+
+## Law 18: Seitenaus und Gasse
+
+Wer den Ball ins Aus spielt, gibt den Einwurf ab. Ausnahmen sind der Straftritt ins Aus und der 50:22-Kick.
+
+| Situation | Einwurf | Ort der Gasse |
+| --- | --- | --- |
+| Ball im Spiel ins Aus getragen oder gekickt | Gegner | Wo der Ball über die Seitenlinie ging |
+| Kick direkt ins Aus von außerhalb der eigenen 22 | Gegner | Kein Raumgewinn: auf Höhe des Kickers, wenn das näher an seiner Mallinie liegt |
+| Straftritt ins Aus | Kickendes Team | Wo der Ball über die Seitenlinie ging |
+| Straftritt aufs Tor geht ins Aus | Gegner | Wo der Ball über die Seitenlinie ging |
+| 50:22 | Kickendes Team | Wo der Ball über die Seitenlinie ging |
+
+- **50:22:** Kick aus der eigenen Hälfte, der indirekt (nach Aufsprung) in der gegnerischen 22 ins Aus geht. Gilt nicht bei Anstoß und Neustarts. Im Spiel vereinfacht: Jeder Kick ins Aus aus der eigenen Hälfte, der in der gegnerischen 22 landet, zählt.
+- **Aufstellung:** Gasse zwischen 5- und 15-m-Linie, nie näher als 5 m an der Mallinie, mindestens zwei Spieler je Team.
+- **Gassen-Probe:** W6 + Wurf des Haklers (Passen) + Fangen des Springers gegen W6 + Fangen des Gegenspringers. Bei Gleichstand gewinnt das einwerfende Team.
+- **Quick Throw (geplant):** Einwurf vor dem Bilden der Gasse durch das einwerfende Team.
+
+## Law 19: Gedränge
+
+Nach einem Knock-on oder Vorpass wirft das nicht schuldige Team ins Gedränge ein. Die stärkere Packung gewinnt den Ball oder holt einen Straftritt.
+
+- **Ort:** An der Stelle des Vergehens, im Spiel mindestens 5 m von Seiten- und Mallinie entfernt (Annahme, gegen Law 19 prüfen).
+- **Abseits:** Alle Nicht-Beteiligten stehen mindestens 5 m hinter dem hintersten Fuß ihres Gedränges.
+- **Gedränge-Probe:** W6 + Packungskraft (Summe Kraft der Spieler 1–8 geteilt durch 4) gegen dasselbe beim Gegner, +1 für das einwerfende Team. Bei Gleichstand gewinnt das einwerfende Team.
+- **Dominanz:** Gewinnt ein Team mit 4 oder mehr Unterschied, gibt es einen Straftritt für dieses Team.
+- **Zusammenbruch:** Würfeln beide eine natürliche 1, wird das Gedränge neu aufgebaut. Wie im Law wirft dasselbe Team erneut ein.
+- **Bremsfuß:** Seit Juli 2026 volle Regel für alle Hakler. Im Spiel ohne eigene Mechanik.
+
+## Law 20: Straf- und Freitritte
+
+Beim Straftritt wählt der Manager zwischen Kick zur Seitenlinie, Kick aufs Tor, Antippen oder Gedränge. Der Gegner muss 10 m zurück.
+
+|  | Straftritt | Freitritt |
+| --- | --- | --- |
+| Ort | Wo das Foul war oder dahinter auf einer Linie parallel zur Seitenlinie | Wie Straftritt |
+| Gegner | 10 m zurück Richtung eigene Mallinie (oder bis zur Mallinie, wenn näher) | Wie Straftritt |
+| Kick zur Seitenlinie | Eigener Einwurf in der Gasse | Gegner wirft ein, kein Raumgewinn bei direktem Aus |
+| Kick aufs Tor | Ja, 3 Punkte | Nein: kein Drop-Goal, bevor der Ball tot ist oder ein Gegner ihn gespielt hat |
+| Gedränge statt Kick | Ja, an derselben Stelle | Im Spiel nicht angeboten |
+| Antippen und laufen | Ja | Ja |
+
+- **Aufstellung:** Eigenes Team hinter dem Ball. Der Gegner geht 10 m zurück und stellt Schlussmann, Außen und Verbindungshalb tief, weil er einen Kick erwartet.
+- **Torkick-Probe:** W6 + Kicken des Kickers gegen Mindestwert 2 + 1 je 10 m Entfernung zum Tor + 1 je 12 m seitlicher Abstand zur Mitte.
+- **Fehlschuss:** Der Gegner setzt mit einem 22-m-Drop-out fort.
+
+## Law 21: Malfeld
+
+Ein Versuch zählt, wenn ein Angreifer den Ball im gegnerischen Malfeld ablegt. Ablage durch einen Verteidiger ist ein Touch-down.
+
+- **Ablage:** Ball halten und den Boden berühren oder ihn mit Händen, Armen oder Oberkörper auf den Boden drücken. Im Spiel zählt jede Position des Ballträgers im Malfeld als Ablage.
+- **Gehalten im Malfeld (geplant):** Der Ball ist tot. Neustart je nach Lage mit Try-Line-Drop-out oder 5-m-Gedränge. Umsetzung als Ablage-Probe, wenn ein Verteidiger in Reichweite ist.
+- **Kick durchs Malfeld ins Aus (geplant):** Das verteidigende Team wählt 22-m-Drop-out oder Gedränge an der Kickstelle. Nach erfolglosem Torkick oder Drop-Goal immer 22-m-Drop-out.
+
+## Umsetzungsstand im Prototyp
+
+Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 4 haben keine Spielmechanik.
+
+| Law | Status | Im Prototyp |
+| --- | --- | --- |
+| 1 Spielfeld | Umgesetzt | 100 × 70 m, Malfeld 10 m, alle Linien |
+| 3 Mannschaft | Geplant | 15 Spieler; Wechsel und Ersatzbank fehlen |
+| 5 Zeit | Geplant | Nur Phasen, keine Spieluhr |
+| 6 Offizielle | Vereinfacht | Schiedsrichter-Proben; kein TMO |
+| 7 Vorteil | Umgesetzt | 2 Phasen nach hohem Tackling, zurück zum Straftritt bei Ballverlust |
+| 8 Punkte | Umgesetzt | Versuch, Erhöhung nach Winkel, Straftritt, Drop-Goal; kein Straf-Versuch |
+| 9 Foul Play | Vereinfacht | Hohes Tackling (40 % bei natürlicher 1), Ruck-Fouls (1 zu 16 je Team), Gelbe Karte; keine Rote Karte |
+| 10 Abseits | Vereinfacht | Abseits beim Kick, Ruck-Abseitslinie; 10-m-Law fehlt |
+| 11 Knock-on, Vorpass | Umgesetzt | Vorpass gesperrt, Knock-on führt zum Gedränge |
+| 12 Neustarts | Vereinfacht | Anstoß von der Mitte mit Fangprobe und nachsetzenden Gegnern; 22-m-Drop-out nach Fehlschuss; kein Try-Line-Drop-out |
+| 13–14 Tackling | Umgesetzt | Kraft gegen Tackletechnik + Kraft, Side-Step, Weiterlauf nach Durchbruch |
+| 15 Ruck | Umgesetzt | Unterstützer-Probe, Fouls am Ruck |
+| 16 Maul | Geplant | Fehlt |
+| 17 Mark | Umgesetzt | Fang in der eigenen 22, Freitritt-Aufstellung |
+| 18 Seitenaus, Gasse | Umgesetzt | Gasse, 50:22, kein Raumgewinn bei direktem Aus; kein Quick Throw |
+| 19 Gedränge | Umgesetzt | Packungsprobe, Dominanz-Straftritt, Neuaufbau |
+| 20 Straf- und Freitritt | Umgesetzt | Alle Optionen, Gegner 10 m zurück mit tiefer Abdeckung |
+| 21 Malfeld | Vereinfacht | Jede Position im Malfeld zählt als Ablage; gehalten und tot fehlen |
+
+**Fahrplan**
+
+1. Gast greift selbst an, Verteidigung wird spielbar (Tackler wählen, Abwehrlinie stellen).
+2. Anstoß mit Fangprobe, Try-Line-Drop-out, Ball gehalten im Malfeld.
+3. Maul als Option nach gewonnener Gasse.
+4. Spieluhr, Rote Karte, Wechsel und Ersatzbank.
+5. Liga-Einstellung Profi oder Breitensport: Tacklinghöhe und 20-Minuten-Ersatz nach Rot.
+6. Disziplin als Spielerwert, der die Foul-Chancen senkt.
+
+## Quellen
+
+- [World Rugby: Laws of the Game Rugby Union 2026 (PDF)](https://passport.world.rugby/media/soypxfea/2607en-world-rugby-laws-final-compressed.pdf)
+- [World Rugby: 2026-07 Law updates](https://passport.world.rugby/laws-of-the-game/whats-new/2026-07-law-updates/)
+- [World Rugby: Community Tackle Height law wordings approved](https://passport.world.rugby/laws-of-the-game/whats-new/2026-06-community-tackle-height-law-wordings-approved/)
+- [World Rugby: Laws app – what’s new (Hip-Drop-Tackling, November 2026)](https://passport.world.rugby/laws-of-the-game/laws-news/laws-app-whats-new/)
+
+Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltext von World Rugby.

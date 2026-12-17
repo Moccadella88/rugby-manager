@@ -1,0 +1,81 @@
+:root{color-scheme:dark;--bg:#0e1310;--pn:#171f1a;--ln:#28342c;--ink:#eef3ef;--mu:#9fb0a5;--acc:#ffd23f;--home:#d62839;--away:#2f62d8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.score,.phase{font-family:'Barlow Condensed','Arial Narrow',sans-serif}
+button{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){background:#202a23}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}.toast,.banner{animation-name:fade}}
+@keyframes fade{0%{opacity:0}10%,80%{opacity:1}100%{opacity:0}}
+
+/* Kopfzeile */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:14px clamp(12px,3vw,28px);background:#0a0f0c;border-bottom:1px solid var(--ln)}
+.ttl h1{margin:0;font-size:34px;line-height:1.05;font-weight:700}
+.ttl p{margin:2px 0 0;color:var(--mu);font-size:14px}
+.score{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:30px;font-weight:700}
+.tm{font:600 17px 'Barlow Condensed',sans-serif;padding:4px 10px;border-radius:6px}
+.tm.h{background:var(--home)}.tm.g{background:#f3f5f8;color:#1d3b7a}
+.score b{min-width:1.2ch;text-align:center}
+.phase{font-size:19px;color:var(--acc);font-weight:600}
+
+/* Spielbereich */
+.game{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;padding:18px clamp(12px,3vw,28px);max-width:1500px;margin:auto}
+@media(max-width:900px){.game{grid-template-columns:minmax(0,1fr)}}
+#wrap{position:relative;width:100%;aspect-ratio:124/74;border-radius:12px;overflow:hidden;background:#1f5a2b;box-shadow:0 10px 40px #0008}
+#wrap canvas{display:block;touch-action:none}
+.wind{position:absolute;right:10px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#0e1310b3;color:#fff;font:600 14px Inter,sans-serif;pointer-events:none}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;background:#0e1310ee;border:1px solid var(--ln);padding:8px 14px;border-radius:8px;font-size:14px;pointer-events:none;max-width:90%;text-align:center;animation:toast 2.8s ease forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-8px)}8%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.banner{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none;font:700 clamp(36px,8vw,88px)/1 'Barlow Condensed',sans-serif;color:var(--acc);text-shadow:0 4px 30px #000a;opacity:0;animation:pop 1.6s ease forwards}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.05)}70%{opacity:1;transform:scale(1)}100%{opacity:0}}
+
+/* Würfelduell */
+.duel{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,94%);background:#0e1310d4;border:1px solid var(--ln);border-radius:14px;padding:12px 16px;text-align:center;box-shadow:0 12px 40px #000a;cursor:pointer}
+.duel h3{margin:0 0 8px;font-size:24px;font-weight:700;color:var(--acc)}
+.duel p{margin:10px 0 0;font-weight:700;min-height:1.5em}
+.duel p.ok{color:#9be564}.duel p.bad{color:#ff6b6b}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.side{display:grid;justify-items:center;gap:6px;padding-top:6px;border-top:3px solid var(--home)}
+.side.g{border-color:var(--away)}
+.side span{font-size:13px;font-weight:600}
+.side small{font-size:13px;color:var(--mu)}
+.vs{color:var(--mu);font-size:13px}
+.die{width:48px;height:48px;border-radius:9px;background:#fff;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px;gap:2px;box-shadow:inset 0 -3px 0 #0003}
+.die i{border-radius:50%}
+.die i.on{background:#151515}
+.die.tgt{display:flex;align-items:center;justify-content:center;padding:0;font:700 28px 'Barlow Condensed',sans-serif;color:#151515;background:var(--acc)}
+
+/* Aktionsleiste und Steuerung */
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;min-height:66px}
+.acts b{color:var(--acc);margin-right:6px;font-size:15px}
+.acts .mt{color:var(--mu);font-size:14px}
+.acts button{font-size:14px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.hintbox{display:grid}
+.hintbox span{font-weight:600}
+.hintbox small{color:var(--mu);font-size:13px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.go{background:var(--acc);color:#1a1400;border-color:var(--acc)}
+.go:hover:not(:disabled){background:var(--acc);filter:brightness(1.07)}
+.dir{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;color:var(--mu);font-size:13px;margin:8px 2px 0}
+.wdesc{color:var(--ink);text-align:center}
+
+/* Seitenleiste */
+aside{display:grid;gap:14px;align-content:start}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px}
+.panel h2{margin:0 0 8px;font-size:22px;font-weight:700}
+.muted{color:var(--mu);margin:0;font-size:14px}
+.ph{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.num{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 22px 'Barlow Condensed',sans-serif;flex:none}
+.num.h{background:var(--home);color:#fff}.num.g{background:#f3f5f8;color:#1d3b7a}
+.ph strong{display:block;font-size:17px}.ph small{color:var(--mu);font-size:13px}
+.st{display:grid;grid-template-columns:100px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:13px;margin:5px 0}
+.st i{height:7px;background:#26302a;border-radius:4px;overflow:hidden}
+.st em{display:block;height:100%;background:var(--acc)}
+.st b{text-align:right}
+.how ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14px;color:#d5ddd7}
+.log{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto;display:grid;gap:6px;font-size:14px}
+.log li{padding-left:10px;border-left:3px solid var(--ln)}
+.log li.ok{border-color:#9be564}.log li.bad{border-color:#ff6b6b}
+.log li span{color:var(--mu);font-size:12px;margin-right:6px}

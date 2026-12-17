@@ -1,0 +1,24 @@
+{
+  "name": "rugby-manager",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Browserbasiertes Rugby-Managerspiel mit interaktiven Matches nach World-Rugby-Regeln",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @rugby/server --filter @rugby/client dev",
+    "dev:server": "pnpm --filter @rugby/server dev",
+    "dev:client": "pnpm --filter @rugby/client dev",
+    "build": "pnpm --filter @rugby/client build",
+    "test": "node --test \"packages/shared/test/*.test.ts\"",
+    "typecheck": "pnpm -r typecheck",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.8.0"
+  }
+}
