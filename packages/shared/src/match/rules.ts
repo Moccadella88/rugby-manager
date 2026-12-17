@@ -110,7 +110,9 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });
       if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else {
-      actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: 'Kicken' });
+      // Der Halbspieler am Ruck (meist die 9) kann direkt aus dem Ruck kicken (Box-Kick)
+      const atRuck = !!f.bound?.length && f.bound.some(id => dist(findPlayer(s, id), p) <= 4);
+      actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: atRuck ? 'Kicken aus dem Ruck (Box-Kick)' : 'Kicken' });
       if (dist(p, POSTS) <= 45 && p.x < TRY) actions.push({ id: 'drop', label: 'Drop-Goal' });
       if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Free Kick)' });
     }

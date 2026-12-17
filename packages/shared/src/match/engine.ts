@@ -81,6 +81,8 @@ const FOUL = {
 const ADV_GAIN = 30;
 /** Beim Scrum-Vorteil (Knock-on) reicht weniger Raumgewinn, bis er vorbei ist */
 const ADV_GAIN_SCRUM = 10;
+/** Chance, dass ein aufspringender Kick nach vorn weiterspringt: 25 % bei Kicken 0 bis etwa 70 % bei Kicken 3,7 */
+export const bounceForward = (kck: number): number => clamp(0.25 + kck * 0.12, 0.25, 0.7);
 const advGain = (kind?: 'pen' | 'scrum') => (kind === 'scrum' ? ADV_GAIN_SCRUM : ADV_GAIN);
 /** Wie weit (in Phasen Laufzeit) sich Spieler während eines Rucks neu formieren können */
 const REFORM_REACH = 1;
@@ -2227,14 +2229,18 @@ export class MatchEngine {
     const kt = k.team, opp: TeamId = kt === 'h' ? 'g' : 'h';
     const d0 = dist(from, L) || 1, ux = (L.x - from.x) / d0, uy = (L.y - from.y) / d0;
     const power = clamp(d0 / 40 + k.kck * 0.1, 0.4, 1.5) * (o.grub ? 1.3 : 1);
-    const r = this.d6();
+    // Der ovale Ball kann in jede Richtung springen. Je besser der Kicker (Kicken), desto eher springt er nach vorn weiter
+    const fwdP = bounceForward(k.kck), u = this.rnd();
     let ang: number, roll: number, how: string;
-    if (r <= 2) { ang = (this.rnd() - 0.5) * 1.6; roll = 2 + this.rnd() * 4; how = 'stellt sich auf und bleibt fast liegen'; }
-    else if (r <= 4) { ang = (this.rnd() - 0.5) * 0.5; roll = (8 + this.rnd() * 12) * power; how = 'springt flach weiter nach vorn'; }
-    else if (r === 5) { ang = (this.rnd() < 0.5 ? -1 : 1) * (0.6 + this.rnd() * 0.9); roll = (5 + this.rnd() * 8) * power; how = 'springt unberechenbar zur Seite'; }
-    else { ang = Math.PI + (this.rnd() - 0.5) * 0.9; roll = 3 + this.rnd() * 6; how = 'springt zurück'; }
+    if (u < fwdP) { ang = (this.rnd() - 0.5) * 0.6; roll = (8 + this.rnd() * 12) * power; how = 'springt flach weiter nach vorn'; }
+    else {
+      const v = (u - fwdP) / (1 - fwdP);
+      if (v < 0.3) { ang = this.rnd() * Math.PI * 2; roll = 1 + this.rnd() * 4; how = 'stellt sich auf und bleibt fast liegen'; }
+      else if (v < 0.75) { ang = (this.rnd() < 0.5 ? -1 : 1) * (0.6 + this.rnd() * 1.2); roll = (5 + this.rnd() * 8) * power; how = 'springt unberechenbar zur Seite'; }
+      else { ang = Math.PI + (this.rnd() - 0.5) * 1.2; roll = 3 + this.rnd() * 6; how = 'springt zurück'; }
+    }
     const vx = ux * Math.cos(ang) - uy * Math.sin(ang), vy = ux * Math.sin(ang) + uy * Math.cos(ang);
-    this.log(`Niemand ist rechtzeitig da: Der Ball kommt auf und ${how} (W6 ${r}).`);
+    this.log(`Niemand ist rechtzeitig da: Der Ball kommt auf und ${how} (nach vorn: ${Math.round(fwdP * 100)} % bei Kicken ${k.kck}).`);
     const Tr = 0.25 + roll / 18;
     // Spieler setzen zum Zeitpunkt der Landung an (die Bewegung im Flug ist schon gelaufen)
     const active = this.s.players.filter(p => !p.off);

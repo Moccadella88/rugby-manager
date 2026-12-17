@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, bounceForward, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1163,4 +1163,18 @@ test('Je kürzer der Pass, desto wahrscheinlicher wird er gefangen', () => {
   assert.ok(passDifficulty(4) < passDifficulty(5), 'stufenlos, nicht in 7-m-Schritten');
   r.x = at(8).x; r.y = at(8).y;
   assert.match(availableActions(s, [{ player: 'h10', type: 'pass', to: 'h12' }], ['h12'])!.note!, /Pass 8 m, kommt zu \d+ % an/);
+});
+
+test('Aufsprung: Je besser der Kicker, desto eher springt der Ball nach vorn; Ruck-Turnover bietet alle Angriffsoptionen', () => {
+  assert.ok(bounceForward(0) < bounceForward(2) && bounceForward(2) < bounceForward(3.7));
+  let fwdGood = 0, fwdBad = 0;
+  for (let seed = 1; seed <= 60; seed++) for (const [kck, add] of [[3.7, () => fwdGood++], [0, () => fwdBad++]] as const) {
+    const s = tenAt(seed, 40, 35);
+    s.wind = { a: 0, s: 0 };
+    findPlayer(s, 'h10').kck = kck;
+    for (const g of s.players) if (g.team === 'g') { g.x = 118; g.y = 2; }
+    const r = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 75, y: 35 }] });
+    if (logs(r.events).some(t => /springt flach weiter nach vorn/.test(t))) add();
+  }
+  assert.ok(fwdGood > fwdBad, `${fwdGood} ${fwdBad}`);
 });
