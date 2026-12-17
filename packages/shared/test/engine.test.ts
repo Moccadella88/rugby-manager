@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, MAX_CHAIN, passChain, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1028,4 +1028,51 @@ test('Penalty für Weiß: Grund anzeigen und bestätigen; Gast-Pässe über höc
     phases++;
   }
   assert.ok(phases > 5);
+});
+
+test('Passkette: Empfänger passt direkt weiter (10 → 12 → 13), Regeln gelten ab jedem Passgeber', () => {
+  const place = (s: MatchState) => {
+    const at = (id: string, x: number, y: number) => { const p = findPlayer(s, id); p.x = x; p.y = y; };
+    at('h12', 48, 41); at('h13', 46, 48); at('h14', 44, 55); at('h11', 51, 38);
+    return s;
+  };
+  const chain: Order[] = [{ player: 'h10', type: 'pass', to: 'h12' }, { player: 'h12', type: 'pass', to: 'h13' }];
+  const s0 = place(tenAt(1, 50, 35));
+  assert.deepEqual(passChain(chain, 'h10'), ['h10', 'h12', 'h13']);
+  assert.equal(normalizeOrders(s0, chain).length, 2);
+  // Vorpass vom Empfänger aus, Rückpass an einen Spieler der Kette, Pass ohne Ballbesitz
+  assert.throws(() => normalizeOrders(s0, [chain[0], { player: 'h12', type: 'pass', to: 'h11' }]), RuleError);
+  assert.throws(() => normalizeOrders(s0, [...chain, { player: 'h13', type: 'pass', to: 'h12' }]), RuleError);
+  assert.throws(() => normalizeOrders(s0, [{ player: 'h12', type: 'pass', to: 'h13' }]), RuleError);
+  // Höchstens MAX_CHAIN Pässe
+  const s1 = place(tenAt(1, 50, 35)); findPlayer(s1, 'h15').x = 43; findPlayer(s1, 'h15').y = 60;
+  const long: Order[] = [...chain, { player: 'h13', type: 'pass', to: 'h14' }, { player: 'h14', type: 'pass', to: 'h15' }];
+  assert.equal(MAX_CHAIN, 3);
+  assert.throws(() => normalizeOrders(s1, long), RuleError);
+  assert.equal(normalizeOrders(s1, long.slice(0, 3)).length, 3);
+  // Aktionsleiste: Empfänger bekommt "Direkt weiterpassen"
+  assert.ok(availableActions(s0, [chain[0]], ['h12'])!.actions.some(a => a.id === 'pass'));
+  // Engine: Ball geht über beide Stationen
+  let ok = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const r = applyCommand(place(tenAt(seed, 50, 35)), { type: 'turn', orders: chain });
+    const l = logs(r.events);
+    if (r.state.carrier === 'h13') { ok++; assert.ok(l.some(t => /spielt den Ball direkt weiter/.test(t)), l.join(' / ')); }
+  }
+  assert.ok(ok >= 5, `${ok}`);
+});
+
+test('Situationen werden erklärt: Lineout nach Kick ins Aus mit "Warum?"', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = tenAt(seed, 50, 20);
+    s.wind = { a: 0, s: 0 };
+    const r = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 75, y: -8 }] });
+    if (r.state.flags.lineoutSet) {
+      seen++;
+      assert.ok(r.state.flags.lineoutSet.why, 'Grund am Lineout');
+      assert.ok(logs(r.events).some(t => t.startsWith('Warum?')));
+    }
+  }
+  assert.ok(seen >= 3, `${seen}`);
 });

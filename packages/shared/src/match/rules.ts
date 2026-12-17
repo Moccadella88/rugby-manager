@@ -25,6 +25,20 @@ export const canPass = (c: PlayerState, r: PlayerState): boolean =>
 export const canOffload = (c: PlayerState, r: PlayerState): boolean =>
   r.team === 'h' && r !== c && !r.off && r.x <= c.x + 0.5 && dist(c, r) <= 6;
 
+/** Höchstens so viele Pässe in einer Kette pro Zug (z. B. 9 → 10 → 12 → 13). */
+export const MAX_CHAIN = 3;
+
+/** Passkette ab dem Ballträger: Liste der Spieler-IDs in Passreihenfolge (Ballträger zuerst). */
+export const passChain = (orders: Order[], carrier: string): string[] => {
+  const out = [carrier];
+  for (let i = 0; i < MAX_CHAIN; i++) {
+    const o = orders.find(q => q.type === 'pass' && q.player === out[out.length - 1]);
+    if (!o || o.type !== 'pass' || out.includes(o.to)) break;
+    out.push(o.to);
+  }
+  return out;
+};
+
 export const isReceiver = (orders: Order[], id: string): boolean => orders.some(o => o.type === 'pass' && o.to === id);
 
 /** Laufweite: Tempo, beim Pass in den Lauf +3 m Anlauf. */
@@ -87,8 +101,10 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     }
   } else if (recv) {
     actions.push({ id: 'catch', label: 'Im Stand fangen' }, { id: 'kick', label: 'Im Stand fangen und kicken' }, { id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
+    if (passChain(orders, s.carrier).indexOf(single!.id) < MAX_CHAIN) actions.push({ id: 'pass', label: 'Direkt weiterpassen' });
     const ro = orders.find(o => o.player === single!.id);
-    note = ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : 'Ohne Wahl: fängt im Stand';
+    const to = ro?.type === 'pass' ? findPlayer(s, ro.to) : null;
+    note = ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt und passt direkt weiter auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand';
   } else {
     actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });
   }
@@ -132,7 +148,12 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         break;
       }
       case 'pass': {
-        if (!isCarrier) throw new RuleError('Nur der Ballträger kann passen.');
+        // Passkette: Der Empfänger eines Passes darf direkt weiterpassen (fängt im Stand)
+        const chain = hasBall ? passChain(input, carrier.id) : [];
+        const idx = chain.indexOf(p.id), chainPass = !isCarrier && idx > 0;
+        if (!isCarrier && !chainPass) throw new RuleError('Nur der Ballträger oder der Passempfänger kann passen.');
+        if (chainPass && idx >= MAX_CHAIN) throw new RuleError(`Höchstens ${MAX_CHAIN} Pässe hintereinander in einem Zug.`);
+        if (chain.slice(0, idx + 1).includes(o.to)) throw new RuleError('Dieser Spieler hatte den Ball in dieser Passkette schon.');
         if (f.pen === p.id) throw new RuleError('Beim Penalty erst antippen und laufen.');
         const r = findPlayer(s, o.to);
         if (r.team !== 'h' || r === p) throw new RuleError('Wähle einen Mitspieler als Passempfänger.');

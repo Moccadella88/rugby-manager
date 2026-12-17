@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
+  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -34,6 +34,16 @@ const HINT: Record<Mode, string> = {
 };
 
 /** Modi, in denen ein grün markierter Mitspieler angeklickt wird */
+/** Passgeber im Passmodus: ein ausgewählter Passempfänger (Passkette) oder der Ballträger. */
+const passerOf = (s: MatchState, orders: Order[], sel: string[]): PlayerState =>
+  sel.length === 1 && sel[0] !== s.carrier && passChain(orders, s.carrier).includes(sel[0]) ? findPlayer(s, sel[0]) : findPlayer(s, s.carrier);
+
+/** Entfernt Pässe, Kicks und Side-Steps von Spielern, die nach einer Änderung nicht mehr in der Passkette stehen. */
+const pruneChain = (s: MatchState, orders: Order[]): Order[] => {
+  const chain = passChain(orders, s.carrier);
+  return orders.filter(o => o.player === s.carrier || chain.includes(o.player) || o.type === 'run' || o.type === 'contact');
+};
+
 const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo';
 
 const aiming = (m: Mode) => m === 'restart' || m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
@@ -111,7 +121,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const commit = useCallback((next: Order[]): boolean => {
     const s = ui.current.state;
     if (!s) return false;
-    try { setOrders(normalizeOrders(s, next)); return true; }
+    try { setOrders(normalizeOrders(s, pruneChain(s, next))); return true; }
     catch (err) { if (err instanceof RuleError) say(err.message); else throw err; return false; }
   }, [say]);
 
@@ -182,7 +192,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       return ok(podTargets(s, dr.pod!, dr.option!)) ? sendPlay({ play: 'pod', pod: dr.pod!, option: dr.option!, to: id }) : say('Wähle einen grün markierten Empfänger.');
     }
     if (m === 'pass' || m === 'offload') {
-      const c = findPlayer(s, s.carrier);
+      const c = m === 'pass' ? passerOf(s, ui.current.orders, sl) : findPlayer(s, s.carrier);
       if (m === 'offload') {
         if (!canOffload(c, p)) return say('Offload nur auf einen Mitspieler bis 6 m, neben oder hinter dem Ballträger.');
         setOrder({ player: c.id, type: 'contact', how: 'offload', to: p.id });
@@ -192,6 +202,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       if (s.flags.bound?.includes(p.id)) return say(`Nr. ${p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann nicht angespielt werden.`);
       if (p.x > c.x + 0.5) return say('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');
       if (!canPass(c, p)) return say(`Zu weit: Nr. ${c.n} schafft höchstens ${passRange(c)} m.`);
+      if (c.id !== s.carrier && passChain(ui.current.orders, s.carrier).includes(p.id)) return say(`Nr. ${p.n} hatte den Ball in dieser Passkette schon.`);
       setOrder({ player: c.id, type: 'pass', to: p.id });
       setSel([p.id]);
       return setMode('idle');
@@ -286,8 +297,9 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       if (mode === 'restart' && state.flags.restart) { const k = P(state.flags.restart.kicker); o.ranges.push({ at: k, r: dropKickRange(k) }); }
       if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kickRange(p) + (mode === 'kick' ? 0 : 15) }); }
       if (mode === 'pass' || mode === 'offload') {
-        const c = P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
-        o.targets = state.players.filter(p => ok(c, p)).map(p => p.id);
+        const c = mode === 'pass' ? passerOf(state, orders, sel) : P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
+        const used = c.id !== state.carrier ? passChain(orders, state.carrier) : [];
+        o.targets = state.players.filter(p => ok(c, p) && !used.includes(p.id) && !state.flags.bound?.includes(p.id)).map(p => p.id);
       }
       if (mode === 'loop') o.targets = loopPartners(state).map(p => p.id);
       if (mode === 'cross') o.targets = crossPartners(state).map(p => p.id);
@@ -317,7 +329,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     if (!state) return;
     const c = state.carrier;
     switch (id) {
-      case 'clear': return setOrders(orders.filter(o => !sel.includes(o.player)));
+      case 'clear': return setOrders(pruneChain(state, orders.filter(o => !sel.includes(o.player))));
       case 'goal': case 'drop': case 'pscrum': case 'markset': return send({ type: id });
       case 'c_power': case 'c_step': case 'c_ground': return setOrder({ player: c, type: 'contact', how: id.slice(2) as 'power' | 'step' | 'ground' });
       case 'c_offload': return setMode('offload');
@@ -326,7 +338,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       case 'play_loop': return setMode('loop');
       case 'play_cross': return setMode('cross');
       case 'pass':
-        if (!state.players.some(p => canPass(findPlayer(state, c), p))) return say(`Kein Mitspieler anspielbar: nur seitlich oder nach hinten, höchstens ${passRange(findPlayer(state, c))} m.`);
+        { const pc = passerOf(state, orders, sel);
+          if (!state.players.some(p => canPass(pc, p))) return say(`Kein Mitspieler anspielbar: nur seitlich oder nach hinten, höchstens ${passRange(pc)} m.`); }
         return setMode('pass');
       default:
         if (id.startsWith('pod_')) { setDraft({ pod: Number(id.slice(4)) }); return setMode('podOpt'); }
@@ -385,7 +398,9 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     const ls = state?.flags.lineoutSet;
     if (!state || !ls) return null;
     const pct = (v: number) => `${Math.round(v * 100)} %`;
+    const why = ls.why ? <span className="why">Warum? {colorText(ls.why)}</span> : null;
     if (ls.thr === 'h' && !ls.count) return <>
+      {why}
       <b>Lineout, eigener Einwurf: Wie viele Spieler in die Gasse?</b>
       <button className="play" onClick={() => send({ type: 'lineout', count: 4 })}>4 Spieler (1 Gruppe + Schlussmann)</button>
       <button className="play" onClick={() => send({ type: 'lineout', count: 7 })}>7 Spieler (2 Gruppen + Schlussmann)</button>
@@ -393,6 +408,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     </>;
     const count = ls.count!;
     if (ls.thr === 'h') return <>
+      {why}
       <b>Einwurf ({count} Spieler): Wohin?</b>
       {lineoutTargets(state.players, 'h', count).map((t: LineoutTarget) => (
         <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>
@@ -402,6 +418,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       <span className="mt">Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
     </>;
     return <>
+      {why}
       <b>Einwurf {state.teamNames.g} ({count} Spieler): Wo hebst du?</b>
       {lineoutTargets(state.players, 'g', count).map((t: LineoutTarget) => (
         <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>{TARGET_LABEL[t]} · Ballgewinn {pct(stealChance(state, 'g', count, t))}</button>

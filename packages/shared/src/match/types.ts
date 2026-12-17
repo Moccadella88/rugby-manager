@@ -61,6 +61,8 @@ export interface LineoutSetup {
   thr: TeamId;
   /** Spieler in der Gasse; fehlt, solange Heim beim eigenen Einwurf noch wählt */
   count?: number;
+  /** Warum es diese Lineout gibt und wer warum einwirft */
+  why?: string;
 }
 
 export interface MaulState {
