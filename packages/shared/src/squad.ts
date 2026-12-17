@@ -1,0 +1,156 @@
+import { POSITIONS, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
+import { RuleError } from './match/rules.ts';
+
+/** Anzahl Spieler in der Startformation und auf der Ersatzbank. */
+export const STARTERS = 15;
+export const BENCH = 8;
+export const SQUAD_SIZE = STARTERS + BENCH;
+
+/** Ein Spieler im Spieltagskader, unabhängig davon, wo er gerade aufgestellt ist. */
+export interface SquadPlayer extends PlayerStats {
+  /** Feste Kader-ID, z. B. „h-7“ (nicht die Match-ID, die hängt an der Rückennummer) */
+  id: string;
+  team: TeamId;
+  name: string;
+  /** Stammposition als Rückennummer 1–15 */
+  natural: number;
+  /** Aktuelle Form 1–10 (5 = normal) */
+  form: number;
+}
+
+export interface Squad {
+  team: TeamId;
+  name: string;
+  players: SquadPlayer[];
+}
+
+/**
+ * Aufstellung: 23 Kader-IDs. Index 0–14 sind die Rückennummern 1–15,
+ * Index 15–22 die Ersatzbank (Nummern 16–23).
+ */
+export type Lineup = string[];
+
+/** Bezeichnung einer Aufstellungsposition (Index 0–22). */
+export const slotLabel = (i: number): string => (i < STARTERS ? POSITIONS[i] : 'Ersatzbank');
+/** Name der Stammposition eines Spielers. */
+export const naturalPos = (p: SquadPlayer): string => POSITIONS[p.natural - 1];
+/** Spielt der Spieler auf diesem Platz außerhalb seiner Stammposition? (Bank zählt nicht) */
+export const outOfPosition = (p: SquadPlayer, slot: number): boolean => slot < STARTERS && POSITIONS[slot] !== naturalPos(p);
+
+export function formLabel(form: number): string {
+  if (form >= 9) return 'Topform';
+  if (form >= 7) return 'Gut';
+  if (form >= 5) return 'Normal';
+  if (form >= 3) return 'Schwach';
+  return 'Formtief';
+}
+
+/** [Name, Stammposition, Tempo, Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen, Form] */
+type Row = [string, number, number, number, number, number, number, number, number, number, number];
+
+function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
+  return rows.map(([name, natural, spd, str, tck, pas, kck, sst, bsi, fng, form], i) => ({
+    id: `${team}-${i + 1}`, team, name, natural, form, spd, str, tck, pas, kck, sst, bsi, fng,
+  }));
+}
+
+/** Erfundene Beispielkader (15 Starter mit den Standardwerten je Position + 8 Ersatzspieler). */
+export const SAMPLE_SQUADS: Record<TeamId, Squad> = {
+  h: {
+    team: 'h',
+    name: 'RC Rheintal',
+    players: makeSquadPlayers('h', [
+      ['Becker', 1, 6, 3, 2, 0, 0, 0, 1, 0, 7],
+      ['Wolf', 2, 6, 2, 2, 1, 0, 0, 2, 1, 6],
+      ['Krüger', 3, 6, 3, 2, 0, 0, 0, 1, 0, 8],
+      ['Hahn', 4, 6, 2, 2, 0, 0, 0, 2, 2, 5],
+      ['Lorenz', 5, 6, 2, 2, 0, 0, 0, 2, 2, 7],
+      ['Vogel', 6, 7, 2, 3, 1, 0, 1, 2, 1, 6],
+      ['Brandt', 7, 7, 2, 3, 1, 0, 1, 2, 1, 9],
+      ['Kaiser', 8, 7, 3, 2, 1, 0, 1, 2, 2, 7],
+      ['Seidel', 9, 8, 1, 1, 3, 1, 2, 3, 1, 6],
+      ['Frank', 10, 8, 1, 1, 3, 3, 2, 2, 2, 8],
+      ['Roth', 11, 10, 1, 1, 1, 0, 3, 2, 2, 7],
+      ['Busch', 12, 8, 2, 2, 2, 1, 1, 2, 1, 4],
+      ['Lange', 13, 9, 2, 2, 2, 1, 2, 2, 2, 6],
+      ['Peters', 14, 10, 1, 1, 1, 0, 3, 2, 2, 8],
+      ['Winter', 15, 9, 1, 2, 2, 2, 3, 3, 3, 7],
+      ['Schulz', 2, 6, 2, 1, 1, 0, 0, 2, 2, 6],
+      ['Neumann', 1, 6, 3, 1, 0, 0, 0, 2, 0, 8],
+      ['Schröder', 3, 6, 2, 2, 0, 0, 0, 1, 1, 4],
+      ['Zimmer', 4, 6, 3, 2, 0, 0, 0, 1, 2, 7],
+      ['Fuchs', 7, 8, 2, 2, 1, 0, 1, 2, 1, 9],
+      ['Jung', 9, 8, 1, 1, 2, 1, 2, 3, 1, 5],
+      ['Weber', 10, 8, 1, 1, 2, 3, 2, 2, 1, 6],
+      ['Schmitt', 13, 9, 2, 2, 1, 1, 2, 2, 2, 8],
+    ]),
+  },
+  g: {
+    team: 'g',
+    name: 'Hafen Wanderers',
+    players: makeSquadPlayers('g', [
+      ['Moreau', 1, 6, 3, 2, 0, 0, 0, 1, 0, 6],
+      ['Kelly', 2, 6, 2, 2, 1, 0, 0, 2, 1, 7],
+      ['Dubois', 3, 6, 3, 2, 0, 0, 0, 1, 0, 5],
+      ['Walsh', 4, 6, 2, 2, 0, 0, 0, 2, 2, 8],
+      ['Ruiz', 5, 6, 2, 2, 0, 0, 0, 2, 2, 6],
+      ['Fontaine', 6, 7, 2, 3, 1, 0, 1, 2, 1, 7],
+      ['Byrne', 7, 7, 2, 3, 1, 0, 1, 2, 1, 6],
+      ['Martin', 8, 7, 3, 2, 1, 0, 1, 2, 2, 8],
+      ['Navarro', 9, 8, 1, 1, 3, 1, 2, 3, 1, 7],
+      ['Keane', 10, 8, 1, 1, 3, 3, 2, 2, 2, 6],
+      ['Lefèvre', 11, 10, 1, 1, 1, 0, 3, 2, 2, 9],
+      ['Doyle', 12, 8, 2, 2, 2, 1, 1, 2, 1, 5],
+      ['Garnier', 13, 9, 2, 2, 2, 1, 2, 2, 2, 7],
+      ['Ryan', 14, 10, 1, 1, 1, 0, 3, 2, 2, 6],
+      ['Costa', 15, 9, 1, 2, 2, 2, 3, 3, 3, 8],
+      ["O'Brien", 2, 6, 2, 2, 1, 0, 0, 1, 1, 7],
+      ['Lambert', 1, 6, 3, 2, 0, 0, 0, 1, 0, 5],
+      ['Girard', 3, 6, 3, 1, 0, 0, 0, 2, 0, 6],
+      ['Murphy', 5, 6, 2, 2, 0, 0, 0, 2, 3, 8],
+      ['Duval', 6, 7, 2, 3, 0, 0, 1, 2, 1, 4],
+      ['Nolan', 9, 8, 1, 1, 3, 0, 2, 2, 1, 7],
+      ['Perrin', 12, 8, 2, 2, 2, 2, 1, 2, 1, 6],
+      ['Quinn', 15, 9, 1, 1, 2, 2, 2, 2, 3, 9],
+    ]),
+  },
+};
+
+/** Standardaufstellung: Kader in seiner gespeicherten Reihenfolge. */
+export const defaultLineup = (squad: Squad): Lineup => squad.players.map(p => p.id);
+
+/** Prüft, dass die Aufstellung genau alle 23 Spieler des Kaders je einmal enthält. Wirft RuleError. */
+export function validateLineup(squad: Squad, lineup: unknown): Lineup {
+  if (!Array.isArray(lineup) || lineup.length !== SQUAD_SIZE) throw new RuleError(`Die Aufstellung braucht ${STARTERS} Starter und ${BENCH} Ersatzspieler.`);
+  const ids = new Set(squad.players.map(p => p.id));
+  const seen = new Set<string>();
+  for (const id of lineup) {
+    if (typeof id !== 'string' || !ids.has(id)) throw new RuleError('Unbekannter Spieler in der Aufstellung.');
+    if (seen.has(id)) throw new RuleError('Ein Spieler steht doppelt in der Aufstellung.');
+    seen.add(id);
+  }
+  return lineup as Lineup;
+}
+
+/** Tauscht zwei Plätze der Aufstellung (beliebige Positionen, auch Bank). */
+export function swapInLineup(lineup: Lineup, a: string, b: string): Lineup {
+  const i = lineup.indexOf(a), j = lineup.indexOf(b);
+  if (i < 0 || j < 0) return lineup;
+  const next = [...lineup];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+/**
+ * Wandelt Kader + Aufstellung in die 15 Matchspieler um. Die Match-ID und Rückennummer
+ * hängen am Platz (h1 … h15), damit Engine und Aufstellungen unverändert bleiben.
+ */
+export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)): TeamInfo {
+  validateLineup(squad, lineup);
+  const byId = new Map(squad.players.map(p => [p.id, p]));
+  const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
+    const { spd, str, tck, pas, kck, sst, bsi, fng, name } = byId.get(sid)!;
+    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng };
+  });
+  return { name: squad.name, players };
+}

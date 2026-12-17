@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  RuleError, applyCommand, createMatch, type ClientToServer, type Command, type MatchEvent, type MatchState, type ServerToClient,
+  RuleError, SAMPLE_SQUADS, applyCommand, createMatch, lineupToTeam, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
 } from '@rugby/shared';
 
 export interface MatchUpdate {
@@ -20,6 +20,11 @@ export class SocketMatchClient implements MatchClient {
   private socket: Socket<ServerToClient, ClientToServer> | null = null;
   private matchId = '';
 
+  /** lineup: Aufstellung des Heimteams aus dem Spielmenü */
+  private lineup: Lineup | undefined;
+
+  constructor(lineup?: Lineup) { this.lineup = lineup; }
+
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] });
     this.socket = socket;
@@ -27,7 +32,7 @@ export class SocketMatchClient implements MatchClient {
     socket.on('match:error', e => onError(e.message));
     socket.on('connect_error', () => onError('Keine Verbindung zum Server. Läuft „pnpm dev“? Alternativ ?lokal an die Adresse hängen.'));
     await new Promise<void>((resolve, reject) => {
-      socket.emit('match:create', {}, res => {
+      socket.emit('match:create', { lineup: this.lineup }, res => {
         if (res.ok) { this.matchId = res.matchId; resolve(); }
         else { onError(res.message); reject(new Error(res.message)); }
       });
@@ -49,11 +54,15 @@ export class LocalMatchClient implements MatchClient {
   private onUpdate: (u: MatchUpdate) => void = () => {};
   private onError: (msg: string) => void = () => {};
 
+  private lineup: Lineup | undefined;
+
+  constructor(lineup?: Lineup) { this.lineup = lineup; }
+
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     this.onUpdate = onUpdate;
     this.onError = onError;
     const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
-    this.state = createMatch({ id: 'lokal', seed });
+    this.state = createMatch({ id: 'lokal', seed, teams: { h: lineupToTeam(SAMPLE_SQUADS.h, this.lineup), g: lineupToTeam(SAMPLE_SQUADS.g) } });
     this.send({ type: 'kickoff' });
   }
 

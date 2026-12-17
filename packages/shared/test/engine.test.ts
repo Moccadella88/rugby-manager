@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
-  normalizeOrders, passRange, windDrift, type Command, type MatchState, type Order,
+  normalizeOrders, passRange, windDrift, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
+  swapInLineup, validateLineup, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
@@ -142,4 +143,39 @@ test('Aktionsmenü im Kontakt bietet die Kontakt-Optionen an', () => {
   if (!s.flags.contact) return;
   const ids = availableActions(s, [], [s.carrier])!.actions.map(a => a.id);
   for (const id of ['c_power', 'c_step', 'c_ground', 'pass']) assert.ok(ids.includes(id), id);
+});
+
+/* ---------- Kader und Aufstellung ---------- */
+
+test('Kader: 15 Starter und 8 Ersatzspieler, Standardaufstellung entspricht den Beispielteams', () => {
+  for (const t of ['h', 'g'] as const) {
+    assert.equal(SAMPLE_SQUADS[t].players.length, STARTERS + BENCH);
+    assert.equal(BENCH, 8);
+    assert.deepEqual(lineupToTeam(SAMPLE_SQUADS[t]), SAMPLE_TEAMS[t]);
+  }
+});
+
+test('Aufstellung: Tausch über Positionen und mit der Bank landet im Match', () => {
+  const sq = SAMPLE_SQUADS.h;
+  let l = defaultLineup(sq);
+  l = swapInLineup(l, 'h-1', 'h-11');   // Pfeiler Becker ↔ Außen Roth
+  l = swapInLineup(l, 'h-10', 'h-22');  // Verbindungshalb Frank ↔ Bankspieler Weber
+  const team = lineupToTeam(sq, l);
+  assert.equal(team.players.length, 15);
+  const p1 = team.players.find(p => p.id === 'h1')!, p11 = team.players.find(p => p.id === 'h11')!, p10 = team.players.find(p => p.id === 'h10')!;
+  assert.equal(p1.name, 'Roth'); assert.equal(p1.pos, 'Pfeiler'); assert.equal(p1.spd, 10);
+  assert.equal(p11.name, 'Becker'); assert.equal(p11.spd, 6);
+  assert.equal(p10.name, 'Weber');
+  assert.ok(!team.players.some(p => p.name === 'Frank'));
+  assert.ok(outOfPosition(sq.players[0], 10));
+  const s = applyCommand(createMatch({ id: 't', seed: 3, teams: { h: team, g: lineupToTeam(SAMPLE_SQUADS.g) } }), { type: 'kickoff' }).state;
+  assert.equal(findPlayer(s, 'h1')?.name, 'Roth');
+});
+
+test('Aufstellung: ungültige Aufstellungen werden abgelehnt', () => {
+  const sq = SAMPLE_SQUADS.h, l = defaultLineup(sq);
+  assert.throws(() => validateLineup(sq, l.slice(0, 22)), RuleError);
+  assert.throws(() => validateLineup(sq, [...l.slice(0, 22), l[0]]), RuleError);
+  assert.throws(() => validateLineup(sq, [...l.slice(0, 22), 'g-1']), RuleError);
+  assert.throws(() => validateLineup(sq, 'quatsch'), RuleError);
 });

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { RuleError, applyCommand, createMatch, type Command, type CommandResult, type MatchState } from '@rugby/shared';
+import {
+  RuleError, SAMPLE_SQUADS, applyCommand, createMatch, defaultLineup, lineupToTeam, type Command, type CommandResult, type MatchState,
+} from '@rugby/shared';
 
 /**
  * Hält laufende Matches im Speicher. Später: Spielstand und Befehlsprotokoll in PostgreSQL,
@@ -8,9 +10,14 @@ import { RuleError, applyCommand, createMatch, type Command, type CommandResult,
 export class MatchStore {
   private matches = new Map<string, { state: MatchState; commands: Command[] }>();
 
-  create(seed = Math.floor(Math.random() * 2 ** 31)): CommandResult {
+  /** Legt ein Match an. lineup = Aufstellung des Heimteams; wirft RuleError, wenn sie ungültig ist. */
+  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown): CommandResult {
     const id = randomUUID();
-    const initial = createMatch({ id, seed });
+    const teams = {
+      h: lineupToTeam(SAMPLE_SQUADS.h, lineup === undefined ? defaultLineup(SAMPLE_SQUADS.h) : (lineup as string[])),
+      g: lineupToTeam(SAMPLE_SQUADS.g),
+    };
+    const initial = createMatch({ id, seed, teams });
     const res = applyCommand(initial, { type: 'kickoff' });
     this.matches.set(id, { state: res.state, commands: [{ type: 'kickoff' }] });
     return res;

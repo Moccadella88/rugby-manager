@@ -7,7 +7,7 @@ export interface ServerToClient {
 }
 
 export interface ClientToServer {
-  /** Neues Freundschaftsspiel gegen die KI anlegen; der Server stößt sofort an. */
-  'match:create': (msg: { seed?: number }, ack: (res: { ok: true; matchId: string } | { ok: false; message: string }) => void) => void;
+  /** Neues Freundschaftsspiel gegen die KI anlegen; der Server stößt sofort an. Ungültige Aufstellung → ok: false. */
+  'match:create': (msg: { seed?: number; /** Aufstellung des Heimteams (23 Kader-IDs), sonst Standard */ lineup?: string[] }, ack: (res: { ok: true; matchId: string } | { ok: false; message: string }) => void) => void;
   'match:command': (msg: { matchId: string; command: Command }) => void;
 }

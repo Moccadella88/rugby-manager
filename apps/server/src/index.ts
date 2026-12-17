@@ -33,7 +33,7 @@ const io = new Server<ClientToServer, ServerToClient>(app.server, { cors: { orig
 io.on('connection', socket => {
   socket.on('match:create', (msg, ack) => {
     try {
-      const res = store.create(msg?.seed);
+      const res = store.create(msg?.seed, msg?.lineup);
       void socket.join(res.state.id);
       ack({ ok: true, matchId: res.state.id });
       socket.emit('match:update', res);

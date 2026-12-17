@@ -2,6 +2,7 @@ export * from './constants.ts';
 export * from './geometry.ts';
 export * from './rng.ts';
 export * from './players.ts';
+export * from './squad.ts';
 export * from './wind.ts';
 export * from './match/types.ts';
 export * from './match/formations.ts';

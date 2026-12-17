@@ -28,7 +28,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefer
 
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
 
-export function MatchView({ client }: { client: MatchClient }) {
+export function MatchView({ client, onExit }: { client: MatchClient; onExit?: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const rendRef = useRef<PitchRenderer | null>(null);
   const [state, setState] = useState<MatchState | null>(null);
@@ -251,6 +251,7 @@ export function MatchView({ client }: { client: MatchClient }) {
           <span className="tm g">{state?.teamNames.g ?? 'Gast'}</span>
         </div>
         <span className="phase">{phaseLabel}</span>
+        {onExit && <button className="ghost" onClick={onExit}>← Aufstellung</button>}
       </header>
       <main className="game">
         <section>

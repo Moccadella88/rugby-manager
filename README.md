@@ -8,8 +8,9 @@ Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die
 
 | Bereich | Stand |
 | --- | --- |
-| Match-Engine (`packages/shared`) | Fertig portiert, 11 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
+| Match-Engine (`packages/shared`) | Fertig portiert, 14 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
 | Server (`apps/server`) | Fastify + Socket.IO, Matches im Speicher, Server führt alle Befehle aus |
+| Spielmenü (`apps/client/src/lineup`) | Aufstellung vor dem Anstoß: 23er-Kader (15 Starter + 8 Ersatzspieler), zwei Spieler vergleichen (Werte und aktuelle Form) und beliebig tauschen, auch über Positionen und mit der Bank. Die Aufstellung wird im Browser gespeichert und vom Server geprüft |
 | Client (`apps/client`) | React + PixiJS, spielt die Ereignisse der Engine als Animation ab |
 | Managerteil | Datenmodell als Prisma-Entwurf; Seiten für Kader, Finanzen, Liga folgen |
 
@@ -24,7 +25,7 @@ pnpm install
 pnpm dev            # Server auf :3001 und Client auf :5173
 ```
 
-Dann http://localhost:5173 öffnen. Ohne laufenden Server: http://localhost:5173/?lokal (die Engine läuft dann im Browser; mit `&seed=123` reproduzierbar).
+Dann http://localhost:5173 öffnen. Zuerst erscheint das Spielmenü mit der Aufstellung, „Zum Anstoß“ startet das Match. Ohne laufenden Server: http://localhost:5173/?lokal (die Engine läuft dann im Browser; mit `&seed=123` reproduzierbar).
 
 Weitere Befehle:
 
@@ -42,12 +43,14 @@ packages/shared     Spielregeln und Match-Engine (rein, deterministisch, ohne Ab
   src/match/rules.ts       Regelprüfungen und Aktionsmenü (Client und Server identisch)
   src/match/formations.ts  Aufstellungen: Ruck, Anstoß, Gasse, Gedränge, Frei-/Straftritt, Erhöhung
   src/players.ts           Spielerwerte, Passweite, Kickweite, Beispielteams
+  src/squad.ts             Kader (23 Spieler mit Form), Aufstellung prüfen, tauschen und in Matchspieler umwandeln
   src/wind.ts              Wind und Kick-Versatz
   test/                    Tests inklusive langer Zufallsspiele und Determinismus
 apps/server         Fastify + Socket.IO; hält Matches, validiert Befehle, würfelt
   prisma/schema.prisma     Datenmodell Managerteil (Vereine, Spieler, Verträge, Ligen, Spielplan, Finanzen)
 apps/client         React + Vite + PixiJS
   src/match/PitchRenderer.ts  Spielfeld, Spieler, Ball, Pfeile; spielt Ereignisse ab
+  src/lineup/LineupView.tsx   Spielmenü: Aufstellung, Spielervergleich, Tauschen
   src/match/MatchView.tsx     Spielplanung: Auswahl, Befehle, Aktionsleiste, Würfelduelle, Spielbericht
 docs/               Regelwerk und Prototyp
 ```
@@ -79,4 +82,4 @@ Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exak
 
 ## Hinweis zur Entstehung
 
-Engine, Server und Client wurden nach `pnpm install` geprüft: 11 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
+Engine, Server und Client wurden nach `pnpm install` geprüft: 14 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
