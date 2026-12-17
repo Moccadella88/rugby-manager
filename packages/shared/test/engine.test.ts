@@ -888,6 +888,7 @@ test('Vorteil beim Straftritt: Grund im Log, vorbei erst nach 30 m, Ballverlust 
   assert.ok(ev.some(x => x.type === 'log' && /Grund: Hände im Ruck/.test(x.text)));
   const menu = availableActions(e.s, [], [e.s.flags.pen!])!;
   for (const id of ['touch', 'goal', 'run', 'pscrum']) assert.ok(menu.actions.some(a => a.id === id), id);
+  assert.match(menu.note ?? '', /^Grund: Hände im Ruck/);
   // 30 m erlaufen: Vorteil vorbei
   const f = new MatchEngine(structuredClone(started(7)));
   f.act(() => { f.advHome({ x: 50, y: 35 }, 'Test'); const p = f.P('h12'); p.x = 81; f.hold('h12'); f.s.carrier = 'h12'; });

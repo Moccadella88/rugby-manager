@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwChance, canOffload, canPass, catchPoint, crossPartners, dummyPassTargets, findPlayer, isReceiver, kickRange,
-  loopPartners, normalizeOrders, passRange, podSystem, podTargets, runRange, setPlayActions, validateSetPlay, windText,
+  loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -17,8 +17,8 @@ interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' }
 
 const HINT: Record<Mode, string> = {
   idle: 'Klicke einen roten Spieler an: Ballträger für Aktionen mit Ball, Mitspieler für Laufen ohne Ball (Shift-Klick für mehrere).',
-  run: 'Klicke aufs Feld: Laufziel im gelben Kreis. Esc bricht ab.',
-  step: 'Klicke aufs Feld: Ziel des Side-Step-Laufs im gelben Kreis. Esc bricht ab.',
+  run: 'Klicke aufs Feld: Laufrichtung. Er läuft so weit er kann, bis ein Gegner nah herankommt. Esc bricht ab.',
+  step: 'Klicke aufs Feld: Richtung und Ziel des Side-Step-Laufs. Esc bricht ab.',
   pass: 'Klicke einen grün markierten Mitspieler an. Esc bricht ab.',
   kick: 'Klicke aufs Feld: Kickziel im gelben Kreis. Achte auf den Wind! Esc bricht ab.',
   mark: 'Free Kick: Klicke aufs Feld, Kick ohne Gegnerdruck. Achte auf den Wind! Esc bricht ab.',
@@ -271,7 +271,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
           o.arrows.push({ from: p, to: cp ?? rec, color: 0xffd23f, dashed: true, pad: cp ? 0 : 13, dot: !!cp });
         }
       }
-      if (aiming(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kicking(mode) ? kickRange(p) + (mode === 'kick' ? 0 : 15) : runRange(p, orders) }); }
+      // Kreis nur beim Kick (Reichweite); beim Laufen zählt nur die Richtung
+      if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kickRange(p) + (mode === 'kick' ? 0 : 15) }); }
       if (mode === 'pass' || mode === 'offload') {
         const c = P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
         o.targets = state.players.filter(p => ok(c, p)).map(p => p.id);
@@ -459,7 +460,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
                   <b>{menu.title}</b>
                   {menu.actions.map(a => <button key={a.id} onClick={() => onAction(a.id)}>{a.label}</button>)}
                   {menu.plays.map(a => <button key={a.id} className="play" onClick={() => onAction(a.id)}>{a.label}</button>)}
-                  {menu.note && <span className="mt">{menu.note}</span>}
+                  {menu.note && <span className={menu.note.startsWith('Grund') ? 'mt why' : 'mt'}>{menu.note}</span>}
                   {goBtn}
                 </>}
           </div>

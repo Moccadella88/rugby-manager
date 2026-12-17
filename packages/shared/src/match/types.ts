@@ -9,6 +9,8 @@ export interface MatchFlags {
   fk: string | null;
   /** Spieler führt einen Straftritt aus */
   pen: string | null;
+  /** Grund des Straftritts (für die Anzeige im Penalty-Menü) */
+  penWhy?: string | null;
   /** Laufender Vorteil für Heim (Law 8): Ort und Grund des Fouls; vorbei nach 30 m erlaufenem Raumgewinn */
   adv: Advantage | null;
   /** Laufender Vorteil für Gast */

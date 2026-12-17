@@ -1,7 +1,7 @@
 const RULES = [
   'Rote Spieler anklicken (Shift-Klick für mehrere). Befehle sind freiwillig: Wer keinen bekommt, läuft automatisch mit, Stürmer unterstützen, Backs halten Tiefe und Breite.',
   'Laufen ohne Ball: Ein Mitspieler, der in den Raum läuft, zieht einen Verteidiger mit und öffnet so Lücken für den Ballträger.',
-  'In der Aktionsleiste unter dem Feld eine Aktion wählen, dann das Ziel anklicken. Der gelbe Kreis zeigt die Reichweite.',
+  'In der Aktionsleiste unter dem Feld eine Aktion wählen, dann das Ziel anklicken. Beim Kick zeigt der gelbe Kreis die Reichweite, beim Laufen gibst du nur die Richtung vor.',
   '„Zug ausführen“ (rechts in der Aktionsleiste) oder Enter: Der Server würfelt, der Gegner reagiert, Duelle entscheidet W6 + Spielerwert.',
   'Laufen nach echter Geschwindigkeit: Ein Verteidiger stellt nur, wenn er einen Punkt des Laufwegs früher erreicht. Sonst läuft der Spieler durch und automatisch weiter, bis ein Gegner auf 3 m herankommt oder ihn stellt.',
   'Kontakt (rot markierter Verteidiger): Durchbrechen, Side-Step, Offload bis 6 m, kontrolliert zu Boden (+1 im Ruck) oder Passen.',

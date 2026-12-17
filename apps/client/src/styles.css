@@ -50,6 +50,7 @@ button:disabled{opacity:.45;cursor:default}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;min-height:66px}
 .acts b{color:var(--acc);margin-right:6px;font-size:15px}
 .acts .mt{color:var(--mu);font-size:14px}
+.acts .why{flex-basis:100%;order:-1;color:#e8e2c8;background:#2a2412;border-left:3px solid var(--acc);padding:6px 10px;border-radius:6px;line-height:1.4}
 .acts button{font-size:14px}
 .bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
 .hintbox{display:grid}

@@ -64,6 +64,17 @@ const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1
 /** Verzögerung (in Phasen) eines Verteidigers, der einen Läufer ohne Ball verfolgt */
 const DRAWN_DELAY = 0.3;
 /** Abseits aus Erschöpfung: ab so vielen Phasen ohne Unterbrechung möglich, Chance je weitere Phase, Obergrenze */
+/** Beschreibungen der Fouls: was passiert ist und welche Regel es verbietet (World Rugby Laws) */
+const who = (t: string, p: PlayerState) => `${t === 'Gast' ? 'Gast ' : ''}Nr. ${p.n} ${p.name}`;
+const FOUL = {
+  high: (d: PlayerState, c: PlayerState) => `${who('Gast', d)} tackelt Nr. ${c.n} ${c.name} zu hoch, über der Sanktionslinie. Tacklings müssen darunter bleiben, Kontakt mit Kopf oder Hals ist verboten (Law 9)`,
+  offsideIn: (t: string, d: PlayerState) => `${who(t, d)} stand nach dem Ruck noch vor der Abseitslinie und greift ins Spiel ein. Wer nicht im Ruck gebunden ist, muss erst hinter den letzten Fuß des Rucks zurück (Law 15)`,
+  offsideTackle: (t: string, d: PlayerState) => `${who(t, d)} tackelt aus dem Abseits. Nach dem Ruck stand dieser Spieler noch vor dem letzten Fuß des Rucks und hätte erst dahinter zurücklaufen müssen (Law 15)`,
+  hands: (t: string, p: PlayerState) => `${who(t, p)} greift im Ruck mit den Händen nach dem Ball. Sobald ein Ruck gebildet ist, darf der Ball nur noch mit den Füßen gespielt werden (Law 15)`,
+  ruckOffside: (t: string, p: PlayerState) => `${who(t, p)} steht am Ruck vor der Abseitslinie und behindert den Gegner. Wer nicht im Ruck gebunden ist, muss hinter dem letzten Fuß seiner Mitspieler im Ruck stehen (Law 15)`,
+  scrum: (t: string) => `Die ${t}-Packung bricht unter dem Druck ein und lässt das Scrum zusammenfallen. Ein Scrum muss stabil gehalten werden, Einknicken oder Zusammenbrechen wird bestraft (Law 19)`,
+};
+
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
 const ADV_GAIN = 30;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
@@ -197,7 +208,7 @@ export class MatchEngine {
     this.bound = new Set(f.bound ?? []);
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.mark = null; f.fk = null; f.pen = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null;
+    f.mark = null; f.fk = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -434,8 +445,14 @@ export class MatchEngine {
     const o = this.s.flags.offside;
     if (!o || o.id !== d.id) return false;
     this.s.flags.offside = null;
-    this.advHome(c, `Gast Nr. ${d.n} ${d.name} greift aus dem Abseits ins Spiel ein (Law 15)`);
+    this.advHome(c, FOUL.offsideIn('Gast', d));
     return true;
+  }
+
+  /** Spieler eines Teams, der am Ruck das Foul begeht: der nächste (am Ruck) oder einer daneben (Abseits). */
+  culprit(team: TeamId, at: Vec, aside = false): PlayerState {
+    const cand = this.team(team).filter(p => !p.off && p.id !== this.s.carrier).sort((a, b) => dist(a, at) - dist(b, at));
+    return cand[aside ? Math.min(3, cand.length - 1) : 0] ?? this.team(team)[0];
   }
 
   /** Vorteil für Heim (Law 7): Das Spiel läuft weiter, solange Heim daraus etwas machen kann. */
@@ -563,8 +580,8 @@ export class MatchEngine {
     if (r.rb !== 1 || this.rnd() >= HIGH_TACKLE_CHANCE) return null;
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
     // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 7: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
-    const why = `hohes Tackling von Gast Nr. ${d.n} ${d.name} (Law 9)`;
-    if (this.rnd() < YELLOW_CHANCE) this.s.flags.card = { id: d.id, why: `gefährliches hohes Tackling (Law 9)` };
+    const why = FOUL.high(d, c);
+    if (this.rnd() < YELLOW_CHANCE) this.s.flags.card = { id: d.id, why: `gefährliches hohes Tackling gegen Nr. ${c.n} mit Kontakt zum Kopf. Bei hohem Risiko für den Getroffenen gibt es zusätzlich zum Straftritt eine Gelbe Karte (Law 9)` };
     this.lastFoul = why;
     if (!r.win) return 'pen';
     this.advHome(c, why);
@@ -578,6 +595,7 @@ export class MatchEngine {
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('PENALTY');
     this.log(`Penalty für ${this.s.teamNames.h} bei ${Math.round(x)} m. Grund: ${why}.`, 'ok');
+    this.s.flags.penWhy = why;
     const k = nearest(this.team('h'), { x, y });
     this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
     this.hold(k.id);
@@ -677,8 +695,8 @@ export class MatchEngine {
     this.anim(450, this.s.players.filter(p => p.n <= 8 && !p.off).map(p => [p, { x: p.x + dir * 1.2, y: p.y }] as [PlayerState, Vec]));
     const m = r.ta - r.tb;
     // Dominante Packung: Der Gegner bricht ein (Law 19). Der Ball ist trotzdem spielbar: Vorteil
-    if (m >= 4) this.advHome({ x, y }, 'die Gast-Packung bricht unter dem Druck ein (Law 19)');
-    if (m <= -4) this.advGuest({ x, y }, 'die Heim-Packung bricht unter dem Druck ein (Law 19)');
+    if (m >= 4) this.advHome({ x, y }, FOUL.scrum('Gast'));
+    if (m <= -4) this.advGuest({ x, y }, FOUL.scrum('Heim'));
     // Der Ball wird durch die Packung nach hinten gehakt und kommt bei der Nr. 8 heraus; dort nimmt die 9 auf
     const wt: TeamId = r.win ? 'h' : 'g', back = wt === 'h' ? -1 : 1, w9 = this.P(wt + '9');
     const pack8 = this.team(wt).filter(p => p.n <= 8 && !p.off);
@@ -713,8 +731,8 @@ export class MatchEngine {
     if (c.x <= HALFWAY) this.s.flags.takenHalf = false;
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
     // Foul des Gasts am Heim-Ruck: Heim hat den Ball, das Spiel läuft mit Vorteil weiter
-    if (fg && !fh) this.advHome(c, `${this.s.teamNames.g} spielt den Ball im Ruck mit den Händen (Law 15)`);
-    if (fh && !fg) return this.penaltyAway(c.x, c.y, `${this.s.teamNames.h} steht am eigenen Ruck im Abseits (Law 15)`);
+    if (fg && !fh) this.advHome(c, FOUL.hands('Gast', this.culprit('g', c)));
+    if (fh && !fg) return this.penaltyAway(c.x, c.y, FOUL.ruckOffside('Heim', this.culprit('h', c, true)));
     // Pod-System: Pod-Partner sind eingespielt und zählen bis 9 m als Unterstützer
     const pod = podSystem(this.s).active ? this.podMates(c.id) : null;
     const sup = this.team('h').filter(p => p !== c && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9))).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 3);
@@ -1000,6 +1018,7 @@ export class MatchEngine {
 
   resolve(ord: Map<string, Order>, ct: { carrier: string; def: string } | null): void {
     let c = this.P(this.s.carrier);
+    const first = c;
     this.drawDefenders(ord, c);
     const co = ord.get(c.id);
     if (co?.type === 'kick') return this.doKick(c, co);
@@ -1025,7 +1044,10 @@ export class MatchEngine {
     }
     const ro = ord.get(c.id), isStep = ro?.type === 'step';
     const start = { x: c.x, y: c.y }, near0 = this.within3(c);
-    const end = ro && (ro.type === 'run' || ro.type === 'step') ? { x: ro.x, y: ro.y } : { ...start };
+    let end = ro && (ro.type === 'run' || ro.type === 'step') ? { x: ro.x, y: ro.y } : { ...start };
+    // Ballträger mit Laufbefehl nach vorn: Der Klick gibt nur die Richtung vor, er läuft so weit er kann
+    // (Läufe quer oder zurück, etwa um Platz für einen Kick zu schaffen, enden am angeklickten Punkt)
+    if (c === first && ro?.type === 'run' && (end.x - start.x) / (dist(start, end) || 1) > 0.2) end = inField(stepToward(start, { x: start.x + (end.x - start.x) * 100, y: start.y + (end.y - start.y) * 100 }, c.spd));
     const { plans, tk, E, stop } = this.defend(start, end, c.spd), ms = Math.max(350, 1000 * E);
     const moves = this.homeMoves(ord, c, stop, E);
     for (const g of this.team('g')) moves.push([g, plans.get(g.id)!]);
@@ -1085,7 +1107,7 @@ export class MatchEngine {
           tie: 'b', win: 'Side-Step! Verteidiger ausgespielt.', lose: 'Erwischt, aus dem Gleichgewicht.',
         });
         // Side-Step (Law 9): Das Duell entscheidet nur, ob der Ballträger vorbeikommt; daraus folgt keine Strafe
-        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, `Gast Nr. ${d.n} ${d.name} tackelt aus dem Abseits (Law 15)`); }
+        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, FOUL.offsideTackle('Gast', d)); }
         if (!r.win) { this.log(`Side-Step von Nr. ${c.n} misslingt, Nr. ${d.n} ${d.name} bringt ihn zu Boden.`, 'bad'); return this.ruck(c, 1); }
         const sy = d.y > c.y ? -1 : 1;
         this.log(`Nr. ${c.n} lässt Nr. ${d.n} mit einem Side-Step stehen!`, 'ok');
@@ -1100,7 +1122,7 @@ export class MatchEngine {
           tie: 'b', win: 'Durchbruch!', lose: 'Sauber getackelt.',
         });
         if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y, this.lastFoul);
-        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, `Gast Nr. ${d.n} ${d.name} tackelt aus dem Abseits (Law 15)`); }
+        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, FOUL.offsideTackle('Gast', d)); }
         if (!r.win) { this.log(`Nr. ${d.n} ${d.name} stoppt Nr. ${c.n}.`); return this.ruck(c); }
         this.log(`Nr. ${c.n} bricht durch das Tackling von Nr. ${d.n}!`, 'ok');
         this.anim(400, [[c, inField({ x: c.x + 2, y: c.y })]]);
@@ -1487,12 +1509,12 @@ export class MatchEngine {
       if (offs) this.s.flags.offside = null;
       this.log(`Tackling: Heim Nr. ${d.n} ${d.name} (W6 ${rb} + ${tb - rb}) gegen Gast Nr. ${run.n} (W6 ${ra} + ${ta - ra}, ${step ? 'Side-Step' : 'Kraft'}).`, tackled ? 'ok' : 'bad');
       if (offs && tackled) {
-        return this.penaltyAway(run.x, run.y, `Heim Nr. ${d.n} ${d.name} tackelt aus dem Abseits (Law 15)`);
+        return this.penaltyAway(run.x, run.y, FOUL.offsideTackle('Heim', d));
       }
       if (!tackled) {
         beaten.add(d.id);
         this.log(`Gast: Nr. ${run.n} bricht durch das Tackling von Nr. ${d.n}!`, 'bad');
-        if (offs) this.advGuest(run, `Heim Nr. ${d.n} ${d.name} greift aus dem Abseits ein (Law 15)`);
+        if (offs) this.advGuest(run, FOUL.offsideIn('Heim', d));
         continue;
       }
       return this.askRuck(run, d, phase);
@@ -1584,9 +1606,9 @@ export class MatchEngine {
   /** Ruck nach einem Gast-Angriff: Heim kann den Ball erobern (Jackal), Fouls beider Teams möglich. */
   aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }): Vec | null {
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
-    if (fg && !fh) return this.penaltyHome(c.x, c.y, `${this.s.teamNames.g} steht am eigenen Ruck im Abseits (Law 15)`), null;
+    if (fg && !fh) return this.penaltyHome(c.x, c.y, FOUL.ruckOffside('Gast', this.culprit('g', c, true))), null;
     // Foul von Heim am Gast-Ruck: der Gast hat den Ball, Vorteil Gast
-    if (fh && !fg) this.advGuest(c, `${this.s.teamNames.h} spielt den Ball im Ruck mit den Händen (Law 15)`);
+    if (fh && !fg) this.advGuest(c, FOUL.hands('Heim', this.culprit('h', c)));
     // Der Gast hat den Ball und präsentiert ihn (+2); Heim kämpft mit Tackler (Jackal) und den geschickten Spielern
     const gs = bonus.guest, hs = bonus.home;
     const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c)].map(p => p.id);

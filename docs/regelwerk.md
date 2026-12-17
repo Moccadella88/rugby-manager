@@ -60,7 +60,7 @@ Vorteil beim Straftritt läuft lange: erst nach 30 m erlaufenem Raumgewinn ist e
 - Der Vorteil ist erst vorbei, wenn das Team ab der Stelle des Fouls 30 m Raum erlaufen hat. Gekickte Meter zählen nicht.
 - Verliert das Team vorher den Ball, geht es zurück zum Straftritt an der Stelle des Fouls. Dazu zählt auch ein Kick, nach dem der Gegner den Ball bekommt (Fang, Lineout nach Kick ins Aus, Drop-out), sowie Ruck-Verlust und Knock-on.
 - Stoppt das Foul den Angriff sofort (das Tackling gelingt), gibt es direkt den Straftritt.
-- **Grund:** Jeder Straftritt und jede Karte nennt im Spielprotokoll den Grund mit der Regel, z. B. „Grund: Gast spielt den Ball im Ruck mit den Händen (Law 15)“.
+- **Grund:** Jeder Straftritt und jede Karte beschreibt, was passiert ist und welche Regel es verbietet. Der Grund steht im Spielprotokoll und beim Penalty oben in der Aktionsleiste, z. B. „Grund: Gast spielt den Ball im Ruck mit den Händen (Law 15)“.
 
 **Punkte (Law 8).**
 
@@ -231,6 +231,7 @@ Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er aut
 ## Kicks: Flug, Aufsprung und Rollen
 
 - **Flugzeit:** 0,7 Phasen + Kickweite/40 m, höchstens 2,2 Phasen. Ein Grubber ist flach und kurz in der Luft.
+- **Laufen mit Ball:** Beim Lauf nach vorn gibt der Klick nur die Richtung vor. Der Ballträger läuft so weit er kann und weiter, bis ein Gegner auf 3 m herankommt oder tackelt. Läufe quer oder zurück enden am angeklickten Punkt. Einen Reichweitenkreis gibt es nur beim Kick.
 - **Laufwege im Flug:** Nicht alle laufen zum Ball. Beim fangenden Team gehen nur der Fänger und die drei nächsten Unterstützer hin, der Rest stellt sich breit und gestaffelt für die nächsten Spielzüge auf (Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten). Beim kickenden Team jagen die drei nächsten Spieler, die übrigen bilden eine Jagdlinie quer über das Feld, der Fullback bleibt tief.
 - **Fang:** Wer den Landepunkt mit Reaktionszeit und Tempo innerhalb der Flugzeit erreicht, fängt (Fangprobe). Abseits stehende Mitspieler des Kickers zählen nicht (Law 10).
 - **Aufsprung:** Erreicht niemand den Landepunkt, springt der ovale Ball auf. W6: 1–2 bleibt fast liegen, 3–4 springt flach weiter nach vorn, 5 springt zur Seite, 6 springt zurück. Die Rollweite hängt von Kickweite und Kicken ab.
