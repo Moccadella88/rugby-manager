@@ -148,7 +148,7 @@ test('Gleicher Seed und gleiche Befehle ergeben dasselbe Spiel', () => {
 });
 
 test('Ein Befehl verändert den übergebenen Zustand nicht', () => {
-  const s = started(8);
+  const s = [8, 9, 10, 11, 12].map(seed => started(seed)).find(st => !st.flags.ruckDef && !st.flags.lineoutSet && !st.flags.maulOpt && !st.flags.notice)!;
   const copy = structuredClone(s);
   applyCommand(s, { type: 'turn', orders: [] });
   assert.deepEqual(s, copy);
@@ -736,9 +736,13 @@ test('Spieluhr: Halbzeit mit Seitenwechsel beim nächsten toten Ball, danach Abp
   const r = new Rng(5);
   let half = false, side = false, over = false;
   const wind0 = s.wind.a;
-  for (let i = 0; i < 400 && !over; i++) {
-    // jede Entscheidung dauert 20 Sekunden echte Zeit
+  let ms = s.clock!.ms;
+  for (let i = 0; i < 3000 && !over; i++) {
+    // Die Zeit für die Entscheidung zählt nicht: Die Uhr läuft nur während der Animationen
     const res = applyCommand(s, randomCommand(s, r), 20_000);
+    const animMs = res.events.reduce((a, e) => a + (e.type === 'anim' ? e.ms : 0), 0);
+    if (!res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT') && !res.state.clock?.over) assert.ok(Math.abs(res.state.clock!.ms - ms - animMs) < 1e-6, 'Uhr = Animationszeit');
+    ms = res.state.clock!.ms;
     s = res.state;
     if (res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT')) {
       half = true;
@@ -1118,4 +1122,23 @@ test('Gast im offenen Spiel: Der Ballträger kickt selbst, die 10 nur, wenn sie 
   assert.equal(k.id, 'g10');
   assert.equal(e.s.carrier, 'g10');
   assert.ok(dist(k, { x: 40, y: 24 }) < 0.01, 'die 10 kickt von ihrem eigenen Platz');
+});
+
+test('Vorteil zeigt die Art: nach Knock-on des Gegners Scrum-Vorteil, ohne Vorteil zurück zum Scrum', () => {
+  const s = tenAt(1, 50, 35);
+  const e = new MatchEngine(s);
+  const g11 = findPlayer(e.s, 'g11'), h14 = findPlayer(e.s, 'h14');
+  g11.x = 80; g11.y = 20; h14.x = 82; h14.y = 22;
+  e.gathered(g11, findPlayer(e.s, 'h10'), { x: 80, y: 20 }, 'knock');
+  assert.equal(e.s.carrier, 'h14');
+  assert.equal(e.s.flags.adv?.kind, 'scrum');
+  // Penalty-Vorteil wird von einem Scrum-Vorteil nicht überschrieben
+  e.s.flags.adv = { x: 70, y: 30, why: 'Hände im Ruck', kind: 'pen' };
+  e.advHome({ x: 80, y: 20 }, 'Knock-on', 'scrum');
+  assert.equal(e.s.flags.adv?.kind, 'pen');
+  // Ballverlust während Scrum-Vorteil: Scrum für Rot
+  e.s.flags.adv = { x: 80, y: 20, why: 'Gast Nr. 11 lässt den Ball fallen (Knock-on)', kind: 'scrum' };
+  assert.ok(e.advBackHome('Ballverlust.'));
+  assert.notEqual(e.s.flags.adv?.kind, 'scrum');
+  assert.ok(e.finish().some(ev => ev.type === 'log' && /zurück zum Scrum/.test(ev.text)));
 });

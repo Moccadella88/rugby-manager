@@ -71,7 +71,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [now, setNow] = useState(() => performance.now());
-  const updAt = useRef(performance.now());
+  // Spieluhr: läuft nur während der Animationen (Ball in Bewegung), steht während der Zugauswahl
+  const played = useRef(0), animAt = useRef(0), animLen = useRef(0);
   const [commitHover, setCommitHover] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const duelDone = useRef<() => void>(() => {});
@@ -93,7 +94,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
     r.ensure(u.state);
     for (const ev of u.events) {
       switch (ev.type) {
-        case 'anim': await r.anim(ev); break;
+        case 'anim': { const t0 = performance.now(); animAt.current = t0; animLen.current = ev.ms; await r.anim(ev); played.current += ev.ms; animAt.current = 0; break; }
         case 'hold': r.hold(ev); break;
         case 'off': r.off(ev); break;
         case 'log': setLog(l => [{ key: ++logKey.current, phase: ev.phase, text: ev.text, tone: ev.tone }, ...l].slice(0, 80)); break;
@@ -105,7 +106,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       }
     }
     r.sync(u.state);
-    updAt.current = performance.now();
+    played.current = 0;
     setFlipped(u.state.clock?.half === 2);
     setState(u.state);
     setScore(u.state.score);
@@ -261,7 +262,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const clockView = (() => {
     const c = state?.clock;
     if (!c || !state || state.phase === 0) return null;
-    const ms = c.over ? c.ms : c.ms + Math.max(0, now - updAt.current);
+    const ms = c.over ? c.ms : c.ms + played.current + (animAt.current ? Math.min(animLen.current, Math.max(0, now - animAt.current)) : 0);
     const end = (c.minutes * 60_000) / (c.half === 1 ? 2 : 1);
     const up = !c.over && ms >= end;
     const shown = Math.min(ms, end + 59 * 60_000);
@@ -452,7 +453,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   return (

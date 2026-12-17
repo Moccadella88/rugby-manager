@@ -45,13 +45,12 @@ type CatchResult = 'clean' | 'secured' | 'knock';
 
 /** Führt einen Befehl aus. Der übergebene Zustand bleibt unverändert. */
 /**
- * Führt einen Befehl aus. dtMs: echte Zeit seit dem letzten Befehl (Spieluhr in Echtzeit);
- * wer die Engine ausführt (Server oder Browser), misst sie. Für Tests und Nachspielen 0 oder protokolliert.
+ * Führt einen Befehl aus. Die Spieluhr läuft nur, solange sich Ball und Spieler bewegen (Animationen);
+ * während der Zugauswahl steht sie. dtMs wird nicht mehr verwendet (nur noch für alte Aufrufer).
  */
-export function applyCommand(state: MatchState, cmd: Command, dtMs = 0): CommandResult {
+export function applyCommand(state: MatchState, cmd: Command, _dtMs = 0): CommandResult {
   const s: MatchState = structuredClone(state);
   if (s.clock?.over) throw new RuleError('Abpfiff: Das Spiel ist vorbei.');
-  if (s.clock && s.phase > 0 && cmd.type !== 'tactic') s.clock.ms += clamp(dtMs || 0, 0, 10 * 60_000);
   const e = new MatchEngine(s);
   e.run(cmd);
   return { state: s, events: e.finish() };
@@ -80,6 +79,9 @@ const FOUL = {
 
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
 const ADV_GAIN = 30;
+/** Beim Scrum-Vorteil (Knock-on) reicht weniger Raumgewinn, bis er vorbei ist */
+const ADV_GAIN_SCRUM = 10;
+const advGain = (kind?: 'pen' | 'scrum') => (kind === 'scrum' ? ADV_GAIN_SCRUM : ADV_GAIN);
 /** Wie weit (in Phasen Laufzeit) sich Spieler während eines Rucks neu formieren können */
 const REFORM_REACH = 1;
 /** Drop-Kick-Malus in der Kickprobe (Ball springt vor dem Treffen auf) */
@@ -278,6 +280,9 @@ export class MatchEngine {
     const mv = moves.map(([p, t]) => { p.x = t.x; p.y = t.y; return { id: p.id, x: t.x, y: t.y }; });
     if (ball) { this.s.ball.x = ball.to.x; this.s.ball.y = ball.to.y; }
     this.ev.push({ type: 'anim', ms, moves: mv, ball: ball ? { x: ball.to.x, y: ball.to.y, h: ball.h } : undefined, ease });
+    // Spieluhr: Zeit vergeht nur, während gespielt wird
+    const c = this.s.clock;
+    if (c && this.s.phase > 0 && !c.over) c.ms += ms;
   }
 
   formationMoves(f: Formation, except?: PlayerState): [PlayerState, Vec][] {
@@ -320,8 +325,8 @@ export class MatchEngine {
     const f = this.s.flags;
     // Law 7: Vorteil beim Straftritt ist erst nach 30 m erlaufenem Raumgewinn vorbei (gekickte Meter zählen nicht)
     const held = this.s.ball.held ? this.P(this.s.ball.held) : null;
-    if (f.adv && held?.team === 'h' && held.x >= f.adv.x + ADV_GAIN) { f.adv = null; this.log(`Vorteil vorbei: Heim hat ${ADV_GAIN} m Raum gewonnen.`, 'ok'); }
-    if (f.gadv && held?.team === 'g' && held.x <= f.gadv.x - ADV_GAIN) { f.gadv = null; this.log(`Vorteil vorbei: Gast hat ${ADV_GAIN} m Raum gewonnen.`); }
+    if (f.adv && held?.team === 'h' && held.x >= f.adv.x + advGain(f.adv.kind)) { this.log(`Vorteil vorbei: Heim hat ${advGain(f.adv.kind)} m Raum gewonnen.`, 'ok'); f.adv = null; }
+    if (f.gadv && held?.team === 'g' && held.x <= f.gadv.x - advGain(f.gadv.kind)) { this.log(`Vorteil vorbei: Gast hat ${advGain(f.gadv.kind)} m Raum gewonnen.`); f.gadv = null; }
     if (f.offside && --f.offside.n <= 0) f.offside = null;
     for (const p of this.s.players) {
       if (p.off && --p.off === 0) {
@@ -518,17 +523,20 @@ export class MatchEngine {
   }
 
   /** Vorteil für Heim (Law 7): Das Spiel läuft weiter, solange Heim daraus etwas machen kann. */
-  advHome(at: Vec, why: string): void {
-    this.s.flags.adv = { x: at.x, y: at.y, why };
-    this.banner('VORTEIL');
-    this.log(`Foul: ${why}. Vorteil Heim, es wird weitergespielt (vorbei nach ${ADV_GAIN} m erlaufenem Raumgewinn).`, 'ok');
+  advHome(at: Vec, why: string, kind: 'pen' | 'scrum' = 'pen'): void {
+    // Ein laufender Penalty-Vorteil ist mehr wert als ein Scrum-Vorteil und bleibt bestehen
+    if (kind === 'scrum' && this.s.flags.adv && this.s.flags.adv.kind !== 'scrum') return;
+    this.s.flags.adv = { x: at.x, y: at.y, why, kind };
+    this.banner(kind === 'scrum' ? 'VORTEIL · SCRUM' : 'VORTEIL · PENALTY');
+    this.log(`${kind === 'scrum' ? 'Fehler' : 'Foul'}: ${why}. Vorteil Heim (sonst ${kind === 'scrum' ? 'Scrum' : 'Penalty'}), es wird weitergespielt (vorbei nach ${advGain(kind)} m erlaufenem Raumgewinn).`, 'ok');
   }
 
   /** Vorteil für Gast (Law 7). */
-  advGuest(at: Vec, why: string): void {
-    this.s.flags.gadv = { x: at.x, y: at.y, why };
-    this.banner('VORTEIL GAST');
-    this.log(`Foul: ${why}. Vorteil Gast, es wird weitergespielt.`, 'bad');
+  advGuest(at: Vec, why: string, kind: 'pen' | 'scrum' = 'pen'): void {
+    if (kind === 'scrum' && this.s.flags.gadv && this.s.flags.gadv.kind !== 'scrum') return;
+    this.s.flags.gadv = { x: at.x, y: at.y, why, kind };
+    this.banner(kind === 'scrum' ? 'VORTEIL GAST · SCRUM' : 'VORTEIL GAST · PENALTY');
+    this.log(`${kind === 'scrum' ? 'Fehler' : 'Foul'}: ${why}. Vorteil Gast (sonst ${kind === 'scrum' ? 'Scrum' : 'Penalty'}), es wird weitergespielt.`, 'bad');
   }
 
   /** Heim verliert den Ball, während Vorteil läuft: zurück zum Straftritt mit allen Optionen. */
@@ -536,6 +544,7 @@ export class MatchEngine {
     const a = this.s.flags.adv;
     if (!a) return false;
     this.s.flags.adv = null;
+    if (a.kind === 'scrum') { this.log(`${what} Kein Vorteil entstanden: zurück zum Scrum.`, 'ok'); this.scrum(a.x, a.y, 'h', a.why); return true; }
     this.log(`${what} Kein Vorteil entstanden: zurück zum Penalty.`, 'ok');
     this.penaltyHome(a.x, a.y, a.why);
     return true;
@@ -546,6 +555,7 @@ export class MatchEngine {
     const a = this.s.flags.gadv;
     if (!a) return false;
     this.s.flags.gadv = null;
+    if (a.kind === 'scrum') { this.log(`${what} Kein Vorteil für Gast entstanden: zurück zum Scrum.`, 'bad'); this.scrum(a.x, a.y, 'g', a.why); return true; }
     this.log(`${what} Kein Vorteil für Gast entstanden: zurück zum Penalty.`, 'bad');
     this.penaltyAway(a.x, a.y, a.why);
     return true;
@@ -2152,7 +2162,22 @@ export class MatchEngine {
   /** Ball wurde gefangen oder aufgenommen: Malfeld, Knock-on, Ballbesitz. */
   gathered(p: PlayerState, k: PlayerState, at: Vec, res: CatchResult, restart = false): void {
     const kt = k.team;
-    if (res === 'knock') return this.scrum(at.x, at.y, p.team === 'h' ? 'g' : 'h', `${p.team === 'h' ? '' : 'Gast '}Nr. ${p.n} lässt den Ball fallen (Knock-on).`);
+    if (res === 'knock') {
+      // Knock-on (Law 11): Nimmt ein Gegner den Ball direkt auf, läuft Vorteil (sonst Scrum)
+      const opp: TeamId = p.team === 'h' ? 'g' : 'h';
+      const why = `${p.team === 'g' ? 'Gast ' : ''}Nr. ${p.n} lässt den Ball fallen (Knock-on)`;
+      const pick = this.team(opp).filter(q => !q.off && !this.kickOffside(q) && dist(q, at) <= 5).sort((a, b) => dist(a, at) - dist(b, at))[0];
+      if (!pick) return this.scrum(at.x, at.y, opp, `${why}.`);
+      this.anim(Math.max(350, (dist(pick, at) / pick.spd) * 1000), [[pick, inField(at)]], { to: { x: at.x + 0.9, y: at.y - 0.9 }, h: 0 });
+      this.hold(pick.id);
+      this.s.carrier = pick.id;
+      if (opp === 'g') { this.advGuest(at, why, 'scrum'); this.log(`Gast Nr. ${pick.n} nimmt den Ball auf.`, 'bad'); return this.aiAttack(at, 0, true); }
+      this.advHome(at, why, 'scrum');
+      this.homeGains();
+      this.setLanes();
+      this.log(`Nr. ${pick.n} ${pick.name} nimmt den Ball auf. Deine Entscheidung!`, 'ok');
+      return;
+    }
     // Malfeld (Law 21)
     if (p.team === 'h' && at.x >= TRY) return this.tryScored(p);
     if (p.team === 'g' && at.x <= OWN_TRY) return this.aiTry(p);

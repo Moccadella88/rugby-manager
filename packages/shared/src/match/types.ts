@@ -58,6 +58,8 @@ export interface Advantage {
   y: number;
   /** Grund des Straftritts, z. B. "Hände im Ruck (Law 15)" */
   why: string;
+  /** Worauf es ohne Vorteil zurückgeht: Penalty (Foul) oder Scrum (z. B. Knock-on); ohne Angabe Penalty */
+  kind?: 'pen' | 'scrum';
 }
 
 export interface LineoutSetup {
