@@ -22,6 +22,8 @@ export interface Overlay {
   bound?: string[];
   /** Erschöpfter Spieler im Abseits (orange markiert) */
   offside?: string | null;
+  /** Abseits nach einem Kick (Law 10): Spieler vor dem Kicker */
+  kickOff?: string[];
 }
 
 export interface RendererCallbacks {
@@ -343,8 +345,8 @@ export class PitchRenderer {
       g.lineStyle(2, 0xc8ccd2, 0.9);
       for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2; g.moveTo(x + r * Math.cos(a0), y + r * Math.sin(a0)); g.arc(x, y, r, a0, a0 + Math.PI / 8); }
     }
-    if (o.offside) {
-      const p = this.posOf(o.offside);
+    for (const id of [...(o.offside ? [o.offside] : []), ...(o.kickOff ?? [])]) {
+      const p = this.posOf(id);
       if (p) { const [x, y] = this.toS(p.x, p.y); g.lineStyle(2.5, 0xff9a2e, 0.95); g.drawCircle(x, y, R + 6); }
     }
     if (o.contactDef) {

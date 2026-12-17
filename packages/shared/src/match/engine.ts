@@ -74,6 +74,7 @@ const FOUL = {
   hands: (t: string, p: PlayerState) => `${who(t, p)} greift im Ruck mit den Händen nach dem Ball. Sobald ein Ruck gebildet ist, darf der Ball nur noch mit den Füßen gespielt werden (Law 15)`,
   ruckOffside: (t: string, p: PlayerState) => `${who(t, p)} steht am Ruck vor der Abseitslinie und behindert den Gegner. Wer nicht im Ruck gebunden ist, muss hinter dem letzten Fuß seiner Mitspieler im Ruck stehen (Law 15)`,
   earlyBreak: (t: string, p: PlayerState) => `${who(t, p)} löst sich zu früh aus dem Scrum, bevor die Nr. 9 den Ball gespielt hat. Alle Stürmer müssen gebunden bleiben, bis das Scrum endet (Law 19)`,
+  tenMetre: (t: string, p: PlayerState) => `${who(t, p)} stand beim Kick vor dem eigenen Kicker und ist nicht aus dem 10-m-Kreis um den Fänger herausgegangen. Wer nach einem Kick im Abseits ist, muss sich von dort sofort entfernen und darf erst eingreifen, wenn ein Mitspieler von hinten an ihm vorbeigelaufen ist (Law 10)`,
   scrum: (t: string) => `Die ${t}-Packung bricht unter dem Druck ein und lässt das Scrum zusammenfallen. Ein Scrum muss stabil gehalten werden, Einknicken oder Zusammenbrechen wird bestraft (Law 19)`,
 };
 
@@ -83,6 +84,8 @@ const ADV_GAIN = 30;
 const REFORM_REACH = 1;
 /** Drop-Kick-Malus in der Kickprobe (Ball springt vor dem Treffen auf) */
 const DROP_MALUS = 1;
+/** Chance, dass ein Abseitsspieler im 10-m-Kreis um den Fänger stehen bleibt und eingreift (Law 10.4) */
+const TEN_M_FOUL = 0.25;
 /** Chance je Scrum, dass sich ein Flanker zu früh löst (Freitritt, Law 19) */
 const SCRUM_EARLY_BREAK = 0.06;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
@@ -433,6 +436,7 @@ export class MatchEngine {
   deadBall(): void {
     this.s.flags.seq = 0;
     this.s.flags.offside = null;
+    this.s.flags.kickOff = null;
     this.showCard();
   }
 
@@ -482,6 +486,29 @@ export class MatchEngine {
   /** Erklärt, warum eine Situation entsteht (Regel und Grund), als eigene Zeile im Protokoll. */
   explain(text: string): void {
     this.log(`Warum? ${text}`);
+  }
+
+  /** Steht der Spieler nach einem Kick seines Teams noch im Abseits (Law 10)? */
+  kickOffside(p: PlayerState): boolean {
+    const ko = this.s.flags.kickOff;
+    return !!ko && ko.team === p.team && ko.ids.includes(p.id);
+  }
+
+  /**
+   * Law 10.7: Abseitsspieler nach einem Kick werden wieder onside, wenn der Kicker oder ein onside stehender
+   * Mitspieler an ihnen vorbeiläuft. Seit 2024 heben Laufen (5 m) oder Passen des Gegners das Abseits nicht mehr auf.
+   */
+  kickOnside(): void {
+    const ko = this.s.flags.kickOff;
+    if (!ko) return;
+    const a = ko.team === 'h' ? 1 : -1;
+    const on = this.team(ko.team).filter(p => !p.off && !ko.ids.includes(p.id));
+    const freed = ko.ids.map(id => this.P(id)).filter(p => on.some(q => (q.x - p.x) * a >= 0));
+    if (freed.length) {
+      ko.ids = ko.ids.filter(id => !freed.some(p => p.id === id));
+      this.log(`${ko.team === 'g' ? 'Gast ' : ''}${freed.map(p => `Nr. ${p.n}`).join(', ')} wieder im Spiel: Ein onside stehender Mitspieler ist von hinten vorbeigelaufen (Law 10).`, ko.team === 'h' ? 'ok' : undefined);
+    }
+    if (!ko.ids.length) this.s.flags.kickOff = null;
   }
 
   /** Spieler eines Teams, der am Ruck das Foul begeht: der nächste (am Ruck) oder einer daneben (Abseits). */
@@ -540,6 +567,8 @@ export class MatchEngine {
 
   /** Neue Phase nach gewonnenem Ruck. */
   reform(bx: number, by: number, bound: string[] = []): void {
+    // Ruck oder Maul: Ab jetzt gelten deren Abseitslinien (Law 15/16), das Abseits nach dem Kick endet
+    this.s.flags.kickOff = null;
     const active = podSystem(this.s).active;
     const gBound = bound.filter(id => id[0] === 'g'), hBound = bound.filter(id => id[0] === 'h' && id !== 'h9');
     const all = POD_GROUPS.map(g => g.map(n => 'h' + n));
@@ -713,6 +742,7 @@ export class MatchEngine {
 
   /** Gedränge (Law 19): Einwurf für das nicht schuldige Team. */
   scrum(x: number, y: number, feed: TeamId, why: string): void {
+    this.s.flags.kickOff = null;
     this.deadBall();
     if (this.timeUp()) { this.log(why); this.deadBallClock(); return; }
     const f = this.s.flags;
@@ -893,6 +923,7 @@ export class MatchEngine {
    * Einwurf des Gasts: der Gast wählt Zahl und Ziel, Heim wählt, wo es hebt.
    */
   lineout(x: number, edgeY: number, thr: TeamId, why?: string): void {
+    this.s.flags.kickOff = null;
     // Ballverlust durch Kick ins Aus während des Vorteils: zurück zum Straftritt
     if (thr === 'g' && this.advBackHome('Der Ball ist im Aus, Einwurf Gast.')) return;
     if (thr === 'h' && this.advBackGuest('Der Ball ist im Aus, Einwurf Heim.')) return;
@@ -1064,8 +1095,11 @@ export class MatchEngine {
     // dir: Richtung, in der die Verteidiger ihre eigene Mallinie haben (Gast rechts, Heim links)
     const dir = dt === 'g' ? 1 : -1;
     let tk: { def: PlayerState; tc: number; pt: Vec } | null = null;
+    // Abseits nach einem Kick (Law 10): Wer vor dem Kicker stand, darf nicht tackeln, bis er wieder onside ist
+    this.kickOnside();
+    const koff = (g: PlayerState) => this.kickOffside(g);
     for (const g of this.team(dt)) {
-      if ((skip && skip(g)) || this.bound.has(g.id)) continue;
+      if ((skip && skip(g)) || this.bound.has(g.id) || koff(g)) continue;
       let hit: { def: PlayerState; tc: number; pt: Vec } | null = null;
       for (let i = 0; i <= 24 && !hit; i++) {
         const f = i / 24, pt = { x: s.x + (e.x - s.x) * f, y: s.y + (e.y - s.y) * f }, tc = T * f;
@@ -1080,10 +1114,12 @@ export class MatchEngine {
       if (hit && (!tk || hit.tc < tk.tc)) tk = hit;
     }
     const E = tk ? Math.max(0.2, tk.tc) : 1, stop = tk ? tk.pt : e, plans = new Map<string, Vec>();
-    const chasers = this.team(dt).filter(g => (!tk || g !== tk.def) && !this.bound.has(g.id)).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
+    const chasers = this.team(dt).filter(g => (!tk || g !== tk.def) && !this.bound.has(g.id) && !koff(g)).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
     for (const g of this.team(dt)) {
       let t: Vec;
       if (this.bound.has(g.id)) { plans.set(g.id, { x: g.x, y: g.y }); continue; }
+      // Abseitsspieler gehen zurück in Richtung eigene Mallinie, statt auf den Ball zu
+      if (koff(g)) { plans.set(g.id, inField(stepToward(g, { x: g.x + dir * 10, y: g.y }, g.spd * E * 0.6))); continue; }
       const dr = this.drawn.get(g.id);
       if (dr && (!tk || g !== tk.def) && !chasers.includes(g)) { plans.set(g.id, inField(stepToward(g, dr, g.spd * E))); continue; }
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
@@ -1537,6 +1573,7 @@ export class MatchEngine {
 
   /** Heim bekommt den Ball neu (Fang, Set-Piece, Turnover): Herkunft für Law 18 zurücksetzen. */
   homeGains(): void {
+    if (this.s.flags.kickOff?.team === 'h') this.s.flags.kickOff = null;
     this.s.flags.taken22 = false;
     this.s.flags.takenHalf = false;
     this.newPossession = true;
@@ -1546,6 +1583,7 @@ export class MatchEngine {
   turnover(x: number, y: number, why: string, loss = true, carry = false): void {
     const f = this.s.flags;
     if (loss && f.adv) { this.advBackHome(why); return; }
+    if (f.kickOff?.team === 'g') f.kickOff = null;
     this.newPossession = true;
     this.log(loss ? `${why} Ballverlust: ${this.s.teamNames.g} ist in Ballbesitz.` : `${why} ${this.s.teamNames.g} ist in Ballbesitz.`, 'bad');
     if (loss) this.banner('TURNOVER');
@@ -1576,6 +1614,7 @@ export class MatchEngine {
 
   /** Gast stellt sich nach dem Ruck neu auf (gespiegelte Ruck-Aufstellung, Heim verteidigt). */
   aiReform(bx: number, by: number): void {
+    this.s.flags.kickOff = null;
     // Der Gast spielt mit Pods: am Ruck, in der Mitte und weit draußen (nicht nur direkt am Ruck)
     const podIds = POD_GROUPS.map(g => g.map(n => 'g' + n));
     const t = aiPodRuckFormation(bx, by, podIds, [...this.bound]), f: Formation = { ...t };
@@ -1983,8 +2022,14 @@ export class MatchEngine {
     const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : o.restart ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
     const out = L.y < 0 || L.y > H;
     // Abseits beim Kick (Law 10): Mitspieler vor dem Kicker dürfen den Ball nicht spielen
-    const offs = new Set(this.team(kt).filter(p => p !== k && (p.x - kx) * dir > 0.5).map(p => p.id));
+    const offs = new Set(this.team(kt).filter(p => p !== k && !p.off && (p.x - kx) * dir > 0.5).map(p => p.id));
     const active = this.s.players.filter(p => !p.off && p !== k);
+    // Ein Kick des Gegners hebt ein bestehendes Abseits auf (Law 10.7); neu im Abseits sind die Spieler vor diesem Kicker
+    this.s.flags.kickOff = !o.restart && offs.size ? { team: kt, ids: [...offs] } : null;
+    if (this.s.flags.kickOff) {
+      const ids = [...offs].map(id => `Nr. ${this.P(id).n}`);
+      this.explain(`Abseits nach dem Kick (Law 10): ${kt === 'h' ? 'Rot' : 'Weiß'} ${ids.length > 4 ? `${ids.length} Spieler` : ids.join(', ')} ${ids.length === 1 ? 'stand vor dem Kicker. Er darf nicht zum Ball laufen, muss aus 10 m um den Fänger heraus und ist erst wieder im Spiel, wenn der Kicker oder ein Mitspieler von hinten an ihm vorbeiläuft' : 'standen vor dem Kicker. Sie dürfen nicht zum Ball laufen, müssen aus 10 m um den Fänger heraus und sind erst wieder im Spiel, wenn der Kicker oder ein Mitspieler von hinten an ihnen vorbeiläuft'}. Laufen oder Passen des Gegners hebt das nicht auf, ein Kick des Gegners schon.`);
+    }
     // Wer ist rechtzeitig am Landepunkt? Bei gleicher Zeit hat das fangende (nicht kickende) Team Vorrang.
     const need = (p: PlayerState, pt: Vec) => REACT + Math.max(0, dist(p, pt) - 1.5) / p.spd;
     let best: PlayerState | null = null, bt = 1e9;
@@ -2029,11 +2074,27 @@ export class MatchEngine {
         // Kickendes Team: Jagdlinie quer über das Feld, der Fullback bleibt tief
         toward = p.n === 15 ? { x: L.x - dir * 30, y: (35 + L.y) / 2 } : { x: L.x - dir * 10, y: clamp(p.y, 3, 67) };
       }
-      return [p, inField(stepToward(p, toward, p.spd * T * (offs.has(p.id) ? 0.5 : 0.95)))] as [PlayerState, Vec];
+      if (offs.has(p.id)) {
+        // Abseits (Law 10.4): nicht zum Ball laufen; wer im 10-m-Kreis um den Landepunkt steht, geht sofort heraus
+        const d = dist(p, L) || 1;
+        const away = d < 10.5 ? { x: L.x + ((p.x - L.x) / d) * 10.5 - dir * 2, y: L.y + ((p.y - L.y) / d) * 10.5 } : { x: p.x - dir * 6, y: p.y };
+        return [p, inField(stepToward(p, away, p.spd * Math.max(0, T - REACT) * (d < 10.5 ? 0.9 : 0.4)))] as [PlayerState, Vec];
+      }
+      return [p, inField(stepToward(p, toward, p.spd * T * 0.95))] as [PlayerState, Vec];
     });
     const shown = out ? { x: L.x, y: L.y < 0 ? -1.5 : H + 1.5 } : L;
     this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: o.grub ? 0.15 : 1.5 });
     if (out) return this.directTouch(k, from, L, o);
+    this.kickOnside();
+    // 10-m-Regel (Law 10.4): Wer es nicht rechtzeitig aus dem 10-m-Kreis um den Fänger schafft und dort bleibt, wird bestraft
+    const ko = this.s.flags.kickOff;
+    if (ko && best && best.team !== kt) {
+      const in10 = ko.ids.map(id => this.P(id)).filter(p => dist(p, L) < 10).sort((a, b) => dist(a, L) - dist(b, L))[0];
+      if (in10 && this.rnd() < TEN_M_FOUL) {
+        const why = FOUL.tenMetre(kt === 'g' ? 'Gast' : 'Heim', in10);
+        if (kt === 'g') this.advHome(L, why); else this.advGuest(L, why);
+      }
+    }
     if (o.restart && rec && chase) {
       // Luftkampf (Law 12): Fänger springt (ggf. gehoben) gegen den heranlaufenden Jäger
       const r = this.duel({
@@ -2104,7 +2165,7 @@ export class MatchEngine {
       this.log(`Nr. ${p.n} ${p.name} fängt sauber in der eigenen 22: Mark möglich!`, 'ok');
       return;
     }
-    const pr = this.team('g').filter(g => dist(g, p) <= 3).sort((a, b) => dist(a, p) - dist(b, p))[0];
+    const pr = this.team('g').filter(g => dist(g, p) <= 3 && !this.kickOffside(g)).sort((a, b) => dist(a, p) - dist(b, p))[0];
     if (pr) {
       this.s.flags.contact = { carrier: p.id, def: pr.id };
       this.log(`Nr. ${p.n} ${p.name} hat den Ball, Gast Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`);

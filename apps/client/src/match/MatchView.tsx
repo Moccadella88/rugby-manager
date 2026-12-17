@@ -310,6 +310,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       o.contactDef = state.flags.contact?.def ?? null;
       o.bound = state.flags.bound ?? [];
       o.offside = state.flags.offside?.id ?? null;
+      o.kickOff = state.flags.kickOff?.ids ?? [];
       const ls = state.flags.lineoutSet;
       if (ls?.count) o.groups = lineoutGroups(state.players, 'h', ls.count).filter(g => g.lifters.length).map(g => [g.catcher, ...g.lifters]);
       if (state.flags.ruckDef && commitHover !== null) o.targets = commitHelpers(state, commitHover).map(p => p.id);

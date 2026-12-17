@@ -44,6 +44,11 @@ export interface MatchFlags {
   seq?: number;
   /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
   offside?: { id: string; n: number } | null;
+  /**
+   * Abseits nach einem Kick im offenen Spiel (Law 10): Spieler, die beim Kick vor dem Kicker standen.
+   * Sie bleiben im Abseits, bis der Kicker oder ein Mitspieler von hinten an ihnen vorbeiläuft oder der Gegner kickt.
+   */
+  kickOff?: { team: TeamId; ids: string[] } | null;
   /** Gelbe Karte, die der Schiedsrichter bei der nächsten Unterbrechung zeigt (Spieler-ID) */
   card?: { id: string; why: string } | null;
 }

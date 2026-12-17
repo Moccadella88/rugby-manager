@@ -1076,3 +1076,26 @@ test('Situationen werden erklärt: Lineout nach Kick ins Aus mit "Warum?"', () =
   }
   assert.ok(seen >= 3, `${seen}`);
 });
+
+test('Abseits nach dem Kick (Law 10): Spieler vor dem Kicker greifen nicht ein, bis ein Mitspieler vorbeiläuft', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 15; seed++) {
+    const s = tenAt(seed, 40, 35);
+    s.wind = { a: 0, s: 0 };
+    const h4 = findPlayer(s, 'h4'); h4.x = 76; h4.y = 36;
+    const g15 = findPlayer(s, 'g15'); g15.x = 86; g15.y = 35;
+    const r = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 82, y: 35 }] });
+    const l = logs(r.events);
+    assert.ok(l.some(t => /Abseits nach dem Kick \(Law 10\)/.test(t)), l.join(' / '));
+    // Nr. 4 darf weder fangen noch tackeln, solange er im Abseits ist
+    const before = l.findIndex(t => /Nr\. 4 wieder im Spiel/.test(t));
+    const upto = before < 0 ? l : l.slice(0, before);
+    assert.ok(!upto.some(t => new RegExp(`Nr\\. 4 ${h4.name} (stellt|stoppt|tackelt|fängt|sichert)`).test(t)), upto.join(' / '));
+    if (l.some(t => /Gast Nr\. 15 sichert|Konter/.test(t))) seen++;
+  }
+  assert.ok(seen >= 1, `${seen}`);
+  // Ein Kick des Gegners hebt das Abseits auf, ein Set-Piece beendet es
+  const s2 = tenAt(1, 40, 35); findPlayer(s2, 'h4').x = 76;
+  const r2 = applyCommand(s2, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 82, y: -5 }] });
+  assert.equal(r2.state.flags.kickOff ?? null, null);
+});
