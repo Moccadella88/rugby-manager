@@ -25,6 +25,21 @@ export const canPass = (c: PlayerState, r: PlayerState): boolean =>
 export const canOffload = (c: PlayerState, r: PlayerState): boolean =>
   r.team === 'h' && r !== c && !r.off && r.x <= c.x + 0.5 && dist(c, r) <= 6;
 
+/**
+ * Passschwierigkeit nach Distanz, stufenlos: Je kürzer der Pass, desto sicherer kommt er an.
+ * 3 m ≈ 1,0 · 10 m ≈ 2,2 · 20 m ≈ 3,8 · 30 m ≈ 5,5
+ */
+export const passDifficulty = (d: number): number => Math.round((0.5 + d / 6) * 10) / 10;
+
+/** Chance, dass ein Pass ankommt (W6 + Passen + Ballsicherheit gegen W6 + Schwierigkeit, Gleichstand für den Passgeber). */
+export const passChance = (s: MatchState, c: PlayerState, r: PlayerState, at: Vec, inRun: boolean, chained = false): number => {
+  const d = dist(c, at), near = s.players.some(g => g.team !== c.team && !g.off && dist(g, at) < 6);
+  const a = c.pas + r.bsi, b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0) + (chained ? 1 : 0);
+  let ok = 0;
+  for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) >= Math.round((y + b) * 10)) ok++;
+  return ok / 36;
+};
+
 /** Höchstens so viele Pässe in einer Kette pro Zug (z. B. 9 → 10 → 12 → 13). */
 export const MAX_CHAIN = 3;
 
@@ -104,7 +119,11 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     if (passChain(orders, s.carrier).indexOf(single!.id) < MAX_CHAIN) actions.push({ id: 'pass', label: 'Direkt weiterpassen' });
     const ro = orders.find(o => o.player === single!.id);
     const to = ro?.type === 'pass' ? findPlayer(s, ro.to) : null;
-    note = ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt und passt direkt weiter auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand';
+    const po = orders.find(o => o.type === 'pass' && o.to === single!.id);
+    const passer = po ? findPlayer(s, po.player) : null, chained = !!po && po.player !== s.carrier;
+    const catchAt = passer && ro && (ro.type === 'run' || ro.type === 'step') ? catchPoint(passer, single!, ro) : single!;
+    const chance = passer ? ` · Pass ${Math.round(dist(passer, catchAt))} m, kommt zu ${Math.round(passChance(s, passer, single!, catchAt, catchAt !== single, chained) * 100)} % an` : '';
+    note = (ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt und passt direkt weiter auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand') + chance;
   } else {
     actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });
   }

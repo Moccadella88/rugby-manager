@@ -4,7 +4,7 @@ import {
   H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, MAX_CHAIN, passChain, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1152,4 +1152,15 @@ test('Die 9 will nach jedem Kontakt den Ball spielen, schafft es aber nur, wenn 
   const k = e.halfback('h', at, new Set());
   assert.notEqual(k.id, 'h9');
   assert.ok(e.finish().some(ev => ev.type === 'log' && /Nr\. 9 .* schafft es nicht rechtzeitig/.test(ev.text)));
+});
+
+test('Je kürzer der Pass, desto wahrscheinlicher wird er gefangen', () => {
+  const s = tenAt(1, 50, 35);
+  const c = findPlayer(s, 'h10'), r = findPlayer(s, 'h12');
+  const at = (d: number) => ({ x: c.x - d * 0.6, y: c.y + d * 0.8 });
+  const p3 = passChance(s, c, r, at(3), false), p10 = passChance(s, c, r, at(10), false), p20 = passChance(s, c, r, at(20), false);
+  assert.ok(p3 > p10 && p10 > p20, `${p3} ${p10} ${p20}`);
+  assert.ok(passDifficulty(4) < passDifficulty(5), 'stufenlos, nicht in 7-m-Schritten');
+  r.x = at(8).x; r.y = at(8).y;
+  assert.match(availableActions(s, [{ player: 'h10', type: 'pass', to: 'h12' }], ['h12'])!.note!, /Pass 8 m, kommt zu \d+ % an/);
 });
