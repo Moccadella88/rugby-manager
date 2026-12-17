@@ -848,7 +848,7 @@ test('Gelbe Karte erst bei der nächsten Unterbrechung, Side-Step zieht keine St
     res = e.tackleFoul({ win: true, ra: 6, rb: 1, ta: 9, tb: 3 }, d, c);
   }
   assert.equal(res, 'adv');
-  assert.equal(e.s.flags.card, 'g6');
+  assert.equal(e.s.flags.card?.id, 'g6');
   assert.equal(d.off ?? 0, 0, 'keine Karte während der laufenden Aktion');
   e.act(() => e.scrum(60, 35, 'h', 'Unterbrechung'));
   const ev = e.finish();
@@ -867,4 +867,28 @@ test('Gelbe Karte erst bei der nächsten Unterbrechung, Side-Step zieht keine St
       s = out.state;
     }
   }
+});
+
+test('Vorteil beim Straftritt: Grund im Log, vorbei erst nach 30 m, Ballverlust nach Kick führt zurück zum Penalty', () => {
+  const e = new MatchEngine(structuredClone(started(7)));
+  const h10 = e.P('h10'), g15 = e.P('g15');
+  e.act(() => {
+    e.advHome({ x: 50, y: 35 }, 'Hände im Ruck (Law 15)');
+    // 20 m erlaufen: Vorteil läuft weiter
+    h10.x = 70; e.hold('h10'); e.s.carrier = 'h10';
+  });
+  assert.ok(e.s.flags.adv, 'Vorteil läuft nach 20 m noch');
+  // Kick, Gast fängt: zurück zum Penalty mit allen Optionen
+  g15.x = 100; g15.y = 30;
+  e.act(() => e.gathered(g15, h10, { x: 100, y: 30 }, 'secured'));
+  const ev = e.finish();
+  assert.equal(e.s.flags.pen !== null, true);
+  assert.ok(ev.some(x => x.type === 'log' && /zurück zum Penalty/.test(x.text)));
+  assert.ok(ev.some(x => x.type === 'log' && /Grund: Hände im Ruck/.test(x.text)));
+  const menu = availableActions(e.s, [], [e.s.flags.pen!])!;
+  for (const id of ['touch', 'goal', 'run', 'pscrum']) assert.ok(menu.actions.some(a => a.id === id), id);
+  // 30 m erlaufen: Vorteil vorbei
+  const f = new MatchEngine(structuredClone(started(7)));
+  f.act(() => { f.advHome({ x: 50, y: 35 }, 'Test'); const p = f.P('h12'); p.x = 81; f.hold('h12'); f.s.carrier = 'h12'; });
+  assert.equal(f.s.flags.adv, null);
 });

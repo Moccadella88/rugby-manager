@@ -9,8 +9,10 @@ export interface MatchFlags {
   fk: string | null;
   /** Spieler führt einen Straftritt aus */
   pen: string | null;
-  /** Laufender Vorteil für Heim: Ort des Fouls und verbleibende Phasen */
-  adv: { x: number; y: number; n: number } | null;
+  /** Laufender Vorteil für Heim (Law 8): Ort und Grund des Fouls; vorbei nach 30 m erlaufenem Raumgewinn */
+  adv: Advantage | null;
+  /** Laufender Vorteil für Gast */
+  gadv?: Advantage | null;
   /** Kontaktsituation: Ballträger gegen Verteidiger */
   contact: { carrier: string; def: string } | null;
   /** Pods der neuen Phase nach einem Ruck (Spieler-IDs, Pod-Führer zuerst); null = keine Pods aufgestellt */
@@ -37,7 +39,14 @@ export interface MatchFlags {
   /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
   offside?: { id: string; n: number } | null;
   /** Gelbe Karte, die der Schiedsrichter bei der nächsten Unterbrechung zeigt (Spieler-ID) */
-  card?: string | null;
+  card?: { id: string; why: string } | null;
+}
+
+export interface Advantage {
+  x: number;
+  y: number;
+  /** Grund des Straftritts, z. B. "Hände im Ruck (Law 15)" */
+  why: string;
 }
 
 export interface LineoutSetup {

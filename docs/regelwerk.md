@@ -52,13 +52,15 @@ Diese Laws legen den Rahmen fest. Im Match sind sie meist feste Regel oder Teil 
 
 ## Laws 7–8: Vorteil und Punkte
 
-Vorteil läuft im Spiel zwei Phasen lang. Bringt er nichts, gibt es den ursprünglichen Straftritt.
+Vorteil beim Straftritt läuft lange: erst nach 30 m erlaufenem Raumgewinn ist er vorbei. Bringt er nichts, gibt es den ursprünglichen Straftritt mit allen Optionen (Kick aufs Tor, Kick to Touch, Antippen und laufen, Scrum).
 
 **Vorteil (Law 7).** Nach World Rugby muss der Vorteil klar und echt sein, eine bloße Gelegenheit reicht nicht. Umsetzung:
 
-- Foult die Abwehr, und das angreifende Team bleibt trotzdem im Vorteil (z. B. Durchbruch trotz hohem Tackling), läuft Vorteil.
-- Verliert das Team in den nächsten zwei Phasen den Ball (Ruck verloren, Knock-on), geht es zurück zum Straftritt an der Stelle des Fouls.
-- Nach zwei Phasen ohne Ballverlust ist der Vorteil vorbei.
+- Nach jedem Foul, bei dem ein Spielfluss möglich ist, läuft Vorteil: hohes Tackling mit Durchbruch, Hände im Ruck, Eingreifen aus dem Abseits, einbrechende Packung im Scrum. Das gilt für Heim und Gast.
+- Der Vorteil ist erst vorbei, wenn das Team ab der Stelle des Fouls 30 m Raum erlaufen hat. Gekickte Meter zählen nicht.
+- Verliert das Team vorher den Ball, geht es zurück zum Straftritt an der Stelle des Fouls. Dazu zählt auch ein Kick, nach dem der Gegner den Ball bekommt (Fang, Lineout nach Kick ins Aus, Drop-out), sowie Ruck-Verlust und Knock-on.
+- Stoppt das Foul den Angriff sofort (das Tackling gelingt), gibt es direkt den Straftritt.
+- **Grund:** Jeder Straftritt und jede Karte nennt im Spielprotokoll den Grund mit der Regel, z. B. „Grund: Gast spielt den Ball im Ruck mit den Händen (Law 15)“.
 
 **Punkte (Law 8).**
 
@@ -79,7 +81,7 @@ Fouls entstehen über Disziplin-Proben in Tackling und Ruck. Die Folge ist ein S
 - **Ruck:** Pro Ruck hat jedes Team eine Foul-Chance von 1 zu 16 (Abseits, Hände im Ruck). Später senkt der Wert Disziplin diese Chance.
 - **Tackling:** Würfelt der Verteidiger eine natürliche 1, prüft der Schiedsrichter auf ein zu hohes Tackling (Foul in 40 % dieser Fälle, davon 35 % mit Gelber Karte). Laut Law 14 müssen Tacklings unter der Sanktionslinie bleiben: Schulter im Profibereich, Brustbein oder Taille im Breitensport.
 - **Nur bei echten Tacklings:** Ein Side-Step-Duell entscheidet nur, ob der Ballträger vorbeikommt. Daraus folgt keine Strafe. Geprüft wird nur das Tackling im Kraft-Duell.
-- **Karte erst bei Unterbrechung (Law 8):** Läuft nach dem Foul Vorteil, zeigt der Schiedsrichter die Gelbe Karte erst beim nächsten toten Ball (Straftritt, Gedränge, Gasse, Kick-off, Drop-out), nie während einer laufenden Aktion.
+- **Karte erst bei Unterbrechung (Law 7):** Läuft nach dem Foul Vorteil, zeigt der Schiedsrichter die Gelbe Karte erst beim nächsten toten Ball (Straftritt, Gedränge, Gasse, Kick-off, Drop-out), nie während einer laufenden Aktion.
 - **Absichtlicher Knock-on (geplant):** Straftritt statt Gedränge.
 
 **Karten**
@@ -265,7 +267,7 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 | 3 Mannschaft | Geplant | 15 Spieler; Wechsel und Ersatzbank fehlen |
 | 5 Zeit | Geplant | Nur Phasen, keine Spieluhr |
 | 6 Offizielle | Vereinfacht | Schiedsrichter-Proben; kein TMO |
-| 7 Vorteil | Umgesetzt | 2 Phasen nach hohem Tackling, zurück zum Straftritt bei Ballverlust |
+| 7 Vorteil | Umgesetzt | Nach allen Fouls mit Spielfluss, vorbei nach 30 m erlaufenem Raumgewinn, zurück zum Straftritt bei Ballverlust (auch nach Kick) |
 | 8 Punkte | Umgesetzt | Versuch, Erhöhung nach Winkel, Straftritt, Drop-Goal; kein Straf-Versuch |
 | 9 Foul Play | Vereinfacht | Hohes Tackling (40 % bei natürlicher 1), Ruck-Fouls (1 zu 16 je Team), Gelbe Karte; keine Rote Karte |
 | 10 Abseits | Vereinfacht | Abseits beim Kick, Ruck-Abseitslinie; 10-m-Law fehlt |

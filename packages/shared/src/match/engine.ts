@@ -64,6 +64,8 @@ const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1
 /** Verzögerung (in Phasen) eines Verteidigers, der einen Läufer ohne Ball verfolgt */
 const DRAWN_DELAY = 0.3;
 /** Abseits aus Erschöpfung: ab so vielen Phasen ohne Unterbrechung möglich, Chance je weitere Phase, Obergrenze */
+/** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
+const ADV_GAIN = 30;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
 
 /** Kommazahlen in Texten: eine Nachkommastelle, deutsches Komma (z. B. 2,4) */
@@ -87,6 +89,8 @@ export class MatchEngine {
   prevPods: string[][] | null = null;
   /** Verteidiger, die von Läufern ohne Ball mitgezogen werden (reagieren später auf den Ballträger) */
   drawn = new Map<string, Vec>();
+  /** Grund des letzten Fouls (für den Straftritt) */
+  lastFoul = "";
   /** Ballbesitz hat in diesem Befehl gewechselt (für die 22-Regel) */
   newPossession = false;
 
@@ -270,7 +274,10 @@ export class MatchEngine {
 
   endPhase(): void {
     const f = this.s.flags;
-    if (f.adv && --f.adv.n <= 0) { f.adv = null; this.log('Vorteil vorbei.'); }
+    // Law 7: Vorteil beim Straftritt ist erst nach 30 m erlaufenem Raumgewinn vorbei (gekickte Meter zählen nicht)
+    const held = this.s.ball.held ? this.P(this.s.ball.held) : null;
+    if (f.adv && held?.team === 'h' && held.x >= f.adv.x + ADV_GAIN) { f.adv = null; this.log(`Vorteil vorbei: Heim hat ${ADV_GAIN} m Raum gewonnen.`, 'ok'); }
+    if (f.gadv && held?.team === 'g' && held.x <= f.gadv.x - ADV_GAIN) { f.gadv = null; this.log(`Vorteil vorbei: Gast hat ${ADV_GAIN} m Raum gewonnen.`); }
     if (f.offside && --f.offside.n <= 0) f.offside = null;
     for (const p of this.s.players) {
       if (p.off && --p.off === 0) {
@@ -357,7 +364,7 @@ export class MatchEngine {
   deadBallClock(): boolean {
     if (!this.timeUp()) return false;
     const c = this.s.clock!, f = this.s.flags;
-    f.mark = null; f.fk = null; f.pen = null; f.adv = null; f.contact = null; f.pods = null; f.edge = 0;
+    f.mark = null; f.fk = null; f.pen = null; f.adv = null; f.gadv = null; f.contact = null; f.pods = null; f.edge = 0;
     f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null;
     if (c.half === 1) {
       c.half = 2;
@@ -390,15 +397,15 @@ export class MatchEngine {
 
   /** Gelbe Karte bei der ersten Unterbrechung nach dem Foul. */
   showCard(): void {
-    const id = this.s.flags.card;
-    if (!id) return;
+    const card = this.s.flags.card;
+    if (!card) return;
     this.s.flags.card = null;
-    const d = this.P(id);
+    const d = this.P(card.id);
     if (d.off) return;
     d.off = YELLOW_PHASES;
     this.ev.push({ type: 'off', id: d.id, off: YELLOW_PHASES });
     this.banner('GELBE KARTE');
-    this.log(`Unterbrechung: Gelbe Karte für Gast Nr. ${d.n} ${d.name} wegen des hohen Tacklings, ${YELLOW_PHASES} Phasen vom Feld.`, 'bad');
+    this.log(`Unterbrechung: Gelbe Karte für Gast Nr. ${d.n} ${d.name}. Grund: ${card.why}. ${YELLOW_PHASES} Phasen vom Feld.`, 'bad');
     this.wait(900);
   }
 
@@ -427,9 +434,41 @@ export class MatchEngine {
     const o = this.s.flags.offside;
     if (!o || o.id !== d.id) return false;
     this.s.flags.offside = null;
-    this.s.flags.adv = { x: c.x, y: c.y, n: 3 };
+    this.advHome(c, `Gast Nr. ${d.n} ${d.name} greift aus dem Abseits ins Spiel ein (Law 15)`);
+    return true;
+  }
+
+  /** Vorteil für Heim (Law 7): Das Spiel läuft weiter, solange Heim daraus etwas machen kann. */
+  advHome(at: Vec, why: string): void {
+    this.s.flags.adv = { x: at.x, y: at.y, why };
     this.banner('VORTEIL');
-    this.log(`Gast Nr. ${d.n} ${d.name} greift aus dem Abseits ein: Vorteil Heim, es wird weitergespielt.`, 'ok');
+    this.log(`Foul: ${why}. Vorteil Heim, es wird weitergespielt (vorbei nach ${ADV_GAIN} m erlaufenem Raumgewinn).`, 'ok');
+  }
+
+  /** Vorteil für Gast (Law 7). */
+  advGuest(at: Vec, why: string): void {
+    this.s.flags.gadv = { x: at.x, y: at.y, why };
+    this.banner('VORTEIL GAST');
+    this.log(`Foul: ${why}. Vorteil Gast, es wird weitergespielt.`, 'bad');
+  }
+
+  /** Heim verliert den Ball, während Vorteil läuft: zurück zum Straftritt mit allen Optionen. */
+  advBackHome(what: string): boolean {
+    const a = this.s.flags.adv;
+    if (!a) return false;
+    this.s.flags.adv = null;
+    this.log(`${what} Kein Vorteil entstanden: zurück zum Penalty.`, 'ok');
+    this.penaltyHome(a.x, a.y, a.why);
+    return true;
+  }
+
+  /** Gast verliert den Ball, während sein Vorteil läuft: zurück zum Straftritt für Gast. */
+  advBackGuest(what: string): boolean {
+    const a = this.s.flags.gadv;
+    if (!a) return false;
+    this.s.flags.gadv = null;
+    this.log(`${what} Kein Vorteil für Gast entstanden: zurück zum Penalty.`, 'bad');
+    this.penaltyAway(a.x, a.y, a.why);
     return true;
   }
 
@@ -523,21 +562,22 @@ export class MatchEngine {
   tackleFoul(r: DuelResult, d: PlayerState, c: PlayerState): 'pen' | 'adv' | null {
     if (r.rb !== 1 || this.rnd() >= HIGH_TACKLE_CHANCE) return null;
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
-    // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 8: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
-    if (this.rnd() < YELLOW_CHANCE) this.s.flags.card = d.id;
+    // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 7: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
+    const why = `hohes Tackling von Gast Nr. ${d.n} ${d.name} (Law 9)`;
+    if (this.rnd() < YELLOW_CHANCE) this.s.flags.card = { id: d.id, why: `gefährliches hohes Tackling (Law 9)` };
+    this.lastFoul = why;
     if (!r.win) return 'pen';
-    this.s.flags.adv = { x: c.x, y: c.y, n: 3 };
-    this.banner('VORTEIL');
-    this.log(`Vorteil Heim: Es wird weitergespielt.${this.s.flags.card ? ' Der Schiedsrichter merkt sich das Foul für die nächste Unterbrechung.' : ''}`, 'ok');
+    this.advHome(c, why);
+    if (this.s.flags.card) this.log('Der Schiedsrichter merkt sich das Foul für eine Karte bei der nächsten Unterbrechung.');
     return 'adv';
   }
 
-  penaltyHome(x: number, y: number): void {
+  penaltyHome(x: number, y: number, why: string): void {
     this.deadBall();
-    this.s.flags.adv = null;
+    this.s.flags.adv = null; this.s.flags.gadv = null;
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('PENALTY');
-    this.log(`Penalty für ${this.s.teamNames.h} bei ${Math.round(x)} m.`, 'ok');
+    this.log(`Penalty für ${this.s.teamNames.h} bei ${Math.round(x)} m. Grund: ${why}.`, 'ok');
     const k = nearest(this.team('h'), { x, y });
     this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
     this.hold(k.id);
@@ -549,10 +589,11 @@ export class MatchEngine {
     this.log('Gast geht 10 m zurück. Wähle: Seitenlinie, Tor, Antippen oder Scrum.');
   }
 
-  penaltyAway(x: number, y: number): void {
+  penaltyAway(x: number, y: number, why: string): void {
     this.deadBall();
-    this.s.flags.adv = null;
+    this.s.flags.adv = null; this.s.flags.gadv = null;
     this.banner('PENALTY GAST');
+    this.log(`Penalty für ${this.s.teamNames.g}. Grund: ${why}.`, 'bad');
     const k = this.P('g10');
     if (x <= 45 && !k.off) {
       const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12);
@@ -613,11 +654,8 @@ export class MatchEngine {
     this.deadBall();
     if (this.timeUp()) { this.log(why); this.deadBallClock(); return; }
     const f = this.s.flags;
-    if (feed === 'g' && f.adv) {
-      const a = f.adv; f.adv = null;
-      this.log(`${why} Kein Vorteil entstanden: zurück zum Penalty.`, 'ok');
-      return this.penaltyHome(a.x, a.y);
-    }
+    if (feed === 'g' && f.adv) { this.advBackHome(why); return; }
+    if (feed === 'h' && f.gadv) { this.advBackGuest(why); return; }
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('SCRUM');
     this.log(`${why} Scrum bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[feed]}.`);
@@ -638,8 +676,9 @@ export class MatchEngine {
     const dir = r.win ? 1 : -1;
     this.anim(450, this.s.players.filter(p => p.n <= 8 && !p.off).map(p => [p, { x: p.x + dir * 1.2, y: p.y }] as [PlayerState, Vec]));
     const m = r.ta - r.tb;
-    if (m >= 4) { this.log('Die Heim-Packung dominiert: Penalty für Heim!', 'ok'); return this.penaltyHome(x, y); }
-    if (m <= -4) { this.log('Die Gast-Packung dominiert: Penalty für Gast.', 'bad'); return this.penaltyAway(x, y); }
+    // Dominante Packung: Der Gegner bricht ein (Law 19). Der Ball ist trotzdem spielbar: Vorteil
+    if (m >= 4) this.advHome({ x, y }, 'die Gast-Packung bricht unter dem Druck ein (Law 19)');
+    if (m <= -4) this.advGuest({ x, y }, 'die Heim-Packung bricht unter dem Druck ein (Law 19)');
     // Der Ball wird durch die Packung nach hinten gehakt und kommt bei der Nr. 8 heraus; dort nimmt die 9 auf
     const wt: TeamId = r.win ? 'h' : 'g', back = wt === 'h' ? -1 : 1, w9 = this.P(wt + '9');
     const pack8 = this.team(wt).filter(p => p.n <= 8 && !p.off);
@@ -673,8 +712,9 @@ export class MatchEngine {
     if (c.x <= MARK_LINE) this.s.flags.taken22 = false;
     if (c.x <= HALFWAY) this.s.flags.takenHalf = false;
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
-    if (fg && !fh) { this.log(`${this.s.teamNames.g}: Hände im Ruck!`, 'ok'); return this.penaltyHome(c.x, c.y); }
-    if (fh && !fg) { this.log(`${this.s.teamNames.h}: Abseits am Ruck!`, 'bad'); return this.penaltyAway(c.x, c.y); }
+    // Foul des Gasts am Heim-Ruck: Heim hat den Ball, das Spiel läuft mit Vorteil weiter
+    if (fg && !fh) this.advHome(c, `${this.s.teamNames.g} spielt den Ball im Ruck mit den Händen (Law 15)`);
+    if (fh && !fg) return this.penaltyAway(c.x, c.y, `${this.s.teamNames.h} steht am eigenen Ruck im Abseits (Law 15)`);
     // Pod-System: Pod-Partner sind eingespielt und zählen bis 9 m als Unterstützer
     const pod = podSystem(this.s).active ? this.podMates(c.id) : null;
     const sup = this.team('h').filter(p => p !== c && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9))).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 3);
@@ -717,6 +757,9 @@ export class MatchEngine {
    * Einwurf des Gasts: der Gast wählt Zahl und Ziel, Heim wählt, wo es hebt.
    */
   lineout(x: number, edgeY: number, thr: TeamId): void {
+    // Ballverlust durch Kick ins Aus während des Vorteils: zurück zum Straftritt
+    if (thr === 'g' && this.advBackHome('Der Ball ist im Aus, Einwurf Gast.')) return;
+    if (thr === 'h' && this.advBackGuest('Der Ball ist im Aus, Einwurf Heim.')) return;
     this.deadBall();
     if (this.deadBallClock()) return;
     x = clamp(x, 15, 105);
@@ -1042,7 +1085,7 @@ export class MatchEngine {
           tie: 'b', win: 'Side-Step! Verteidiger ausgespielt.', lose: 'Erwischt, aus dem Gleichgewicht.',
         });
         // Side-Step (Law 9): Das Duell entscheidet nur, ob der Ballträger vorbeikommt; daraus folgt keine Strafe
-        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil: Penalty.', 'ok'); return this.penaltyHome(c.x, c.y); }
+        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, `Gast Nr. ${d.n} ${d.name} tackelt aus dem Abseits (Law 15)`); }
         if (!r.win) { this.log(`Side-Step von Nr. ${c.n} misslingt, Nr. ${d.n} ${d.name} bringt ihn zu Boden.`, 'bad'); return this.ruck(c, 1); }
         const sy = d.y > c.y ? -1 : 1;
         this.log(`Nr. ${c.n} lässt Nr. ${d.n} mit einem Side-Step stehen!`, 'ok');
@@ -1056,8 +1099,8 @@ export class MatchEngine {
           b: { who: `Nr. ${d.n} ${d.name}`, stat: 'Tackletechnik+Kraft', bonus: d.tck + d.str },
           tie: 'b', win: 'Durchbruch!', lose: 'Sauber getackelt.',
         });
-        if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y);
-        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil: Penalty.', 'ok'); return this.penaltyHome(c.x, c.y); }
+        if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y, this.lastFoul);
+        if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, `Gast Nr. ${d.n} ${d.name} tackelt aus dem Abseits (Law 15)`); }
         if (!r.win) { this.log(`Nr. ${d.n} ${d.name} stoppt Nr. ${c.n}.`); return this.ruck(c); }
         this.log(`Nr. ${c.n} bricht durch das Tackling von Nr. ${d.n}!`, 'ok');
         this.anim(400, [[c, inField({ x: c.x + 2, y: c.y })]]);
@@ -1338,11 +1381,7 @@ export class MatchEngine {
   /** Ballverlust Heim: Der Gast hat den Ball und entscheidet selbst, ob er kickt oder angreift. */
   turnover(x: number, y: number, why: string, loss = true, carry = false): void {
     const f = this.s.flags;
-    if (loss && f.adv) {
-      const a = f.adv; f.adv = null;
-      this.log(`${why} Kein Vorteil entstanden: zurück zum Penalty.`, 'ok');
-      return this.penaltyHome(a.x, a.y);
-    }
+    if (loss && f.adv) { this.advBackHome(why); return; }
     this.newPossession = true;
     this.log(loss ? `${why} Ballverlust: ${this.s.teamNames.g} ist in Ballbesitz.` : `${why} ${this.s.teamNames.g} ist in Ballbesitz.`, 'bad');
     if (loss) this.banner('TURNOVER');
@@ -1448,13 +1487,12 @@ export class MatchEngine {
       if (offs) this.s.flags.offside = null;
       this.log(`Tackling: Heim Nr. ${d.n} ${d.name} (W6 ${rb} + ${tb - rb}) gegen Gast Nr. ${run.n} (W6 ${ra} + ${ta - ra}, ${step ? 'Side-Step' : 'Kraft'}).`, tackled ? 'ok' : 'bad');
       if (offs && tackled) {
-        this.log(`Heim Nr. ${d.n} ${d.name} tackelt aus dem Abseits: Penalty für ${this.s.teamNames.g}.`, 'bad');
-        return this.penaltyAway(run.x, run.y);
+        return this.penaltyAway(run.x, run.y, `Heim Nr. ${d.n} ${d.name} tackelt aus dem Abseits (Law 15)`);
       }
       if (!tackled) {
         beaten.add(d.id);
         this.log(`Gast: Nr. ${run.n} bricht durch das Tackling von Nr. ${d.n}!`, 'bad');
-        if (offs) { this.banner('VORTEIL'); this.log(`Nr. ${d.n} stand im Abseits, aber der Gast hat Vorteil: Es wird weitergespielt.`); }
+        if (offs) this.advGuest(run, `Heim Nr. ${d.n} ${d.name} greift aus dem Abseits ein (Law 15)`);
         continue;
       }
       return this.askRuck(run, d, phase);
@@ -1546,14 +1584,16 @@ export class MatchEngine {
   /** Ruck nach einem Gast-Angriff: Heim kann den Ball erobern (Jackal), Fouls beider Teams möglich. */
   aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }): Vec | null {
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
-    if (fg && !fh) { this.log(`${this.s.teamNames.g}: Abseits am Ruck!`, 'ok'); return this.penaltyHome(c.x, c.y), null; }
-    if (fh && !fg) { this.log(`${this.s.teamNames.h}: Hände im Ruck!`, 'bad'); return this.penaltyAway(c.x, c.y), null; }
+    if (fg && !fh) return this.penaltyHome(c.x, c.y, `${this.s.teamNames.g} steht am eigenen Ruck im Abseits (Law 15)`), null;
+    // Foul von Heim am Gast-Ruck: der Gast hat den Ball, Vorteil Gast
+    if (fh && !fg) this.advGuest(c, `${this.s.teamNames.h} spielt den Ball im Ruck mit den Händen (Law 15)`);
     // Der Gast hat den Ball und präsentiert ihn (+2); Heim kämpft mit Tackler (Jackal) und den geschickten Spielern
     const gs = bonus.guest, hs = bonus.home;
     const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c)].map(p => p.id);
     const ra = this.d6(), rb = this.d6();
     // Gast hat den Ball (+1 Ballpräsentation) und gewinnt bei Gleichstand
     if (rb + hs > ra + gs) {
+      if (this.advBackGuest(`Heim erobert den Ball am Ruck.`)) return null;
       this.banner('TURNOVER');
       this.log(`Heim erobert den Ball am Ruck (W6 ${rb} + ${hs} gegen W6 ${ra} + ${gs})!`, 'ok');
       this.homeGains();
@@ -1567,6 +1607,7 @@ export class MatchEngine {
 
   /** Versuch des Gasts, Conversion, danach Kick-off durch Heim (das Team, das den Versuch kassiert hat). */
   aiTry(c: PlayerState): void {
+    this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.g += 5; this.scoreEv();
     this.banner('TRY GAST');
     this.log(`Try für ${this.s.teamNames.g}: Nr. ${c.n} ${c.name} legt ab. +5`, 'bad');
@@ -1636,6 +1677,8 @@ export class MatchEngine {
 
   /** 22-m-Drop-out (Law 12): das verteidigende Team kickt von seiner 22-m-Linie, der Gegner fängt. */
   dropOut(team: TeamId): void {
+    if (team === 'g' && this.advBackHome('Der Ball ist im Malfeld tot, Drop-out Gast.')) return;
+    if (team === 'h' && this.advBackGuest('Der Ball ist im Malfeld tot, Drop-out Heim.')) return;
     this.deadBall();
     if (this.deadBallClock()) return;
     const k = this.P(team + '10'), x = team === 'h' ? MARK_LINE - 1 : OPP_22 + 1;
@@ -1771,12 +1814,16 @@ export class MatchEngine {
     if (p.team === 'g' && at.x >= TRY) { this.log(`Gast Nr. ${p.n} legt den Ball im eigenen Malfeld ab: 22-m-Drop-out für Gast (Law 21).`); return this.dropOut('g'); }
     if (p.team === 'h' && at.x <= OWN_TRY) { this.log(`Nr. ${p.n} legt den Ball im eigenen Malfeld ab: 22-m-Drop-out für Heim (Law 21).`); return this.dropOut('h'); }
     if (p.team === 'g') {
+      if (kt === 'g' && this.s.flags.gadv) this.s.flags.gadv.x += at.x - k.x;
       if (kt === 'h') return this.turnover(at.x, at.y, `Gast sichert den Ball (Nr. ${p.n}).`, true, true);
       this.log(`Gast Nr. ${p.n} sichert den eigenen Kick wieder!`, 'bad');
       this.hold(p.id);
       this.s.carrier = p.id;
       return this.aiAttack(at, 0, true);
     }
+    if (kt === 'g' && this.advBackGuest(`Heim nimmt den Kick des Gasts auf.`)) return;
+    // Gekickte Meter zählen nicht zum Raumgewinn des Vorteils
+    if (kt === 'h' && this.s.flags.adv) this.s.flags.adv.x += at.x - k.x;
     this.hold(p.id);
     this.s.carrier = p.id;
     this.homeGains();
@@ -1865,7 +1912,7 @@ export class MatchEngine {
 
   /** Versuch (5) und sichtbare Erhöhung in Linie mit der Ablage (Law 8), danach Anstoß. */
   tryScored(c: PlayerState): void {
-    this.s.flags.adv = null;
+    this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.h += 5; this.scoreEv();
     this.banner('TRY!');
     this.log(`Try! Nr. ${c.n} ${c.name} legt ab. +5`, 'ok');
