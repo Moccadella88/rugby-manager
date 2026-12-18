@@ -20,6 +20,8 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
   onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void;
 }) {
   const [side, setSide] = useState<'lineup' | 'stats'>('lineup');
+  // Ausgeklappt: Der Kommentar nimmt das ganze Fenster ein, Aufstellung und Statistik sind ausgeblendet
+  const [wide, setWide] = useState(false);
   const shown = view === 'text' ? lines : lines.filter(l => l.kind !== 'play');
   const c = s.clock, min = c ? Math.min(c.minutes, Math.floor(c.ms / 60_000)) : 0;
   const held = s.players.find(p => p.id === s.ball.held);
@@ -30,7 +32,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
   const over = !!c?.over;
   return (
     <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Liveticker">
-      <div className="modal ticker-live">
+      <div className={`modal ticker-live${wide ? ' wide' : ''}`}>
         <header className="lt-head">
           <div className="lt-score">
             <span className="tm h">{s.teamNames.h}</span>
@@ -59,6 +61,11 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
           <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
         </div>
         <div className="lt-body">
+          <div className="lt-main">
+          <div className="lt-feedhead">
+            <b>Livekommentar</b>
+            <button className="ghost lt-wide" aria-expanded={wide} onClick={() => setWide(w => !w)}>{wide ? '⤡ Einklappen' : '⤢ Ausklappen'}</button>
+          </div>
           <ol className="lt-feed" aria-live="polite">
             {shown.length === 0 && <li className="info"><span className="min" /><span className="tx">Gleich geht es los …</span></li>}
             {[...shown].reverse().map((l, i) => (
@@ -69,7 +76,8 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
               </li>
             ))}
           </ol>
-          <aside className="lt-side">
+          </div>
+          {!wide && <aside className="lt-side">
             <div className="seg lt-tabs" role="tablist" aria-label="Seitenleiste">
               <button role="tab" aria-selected={side === 'lineup'} className={side === 'lineup' ? 'on' : ''} onClick={() => setSide('lineup')}>Aufstellung & Noten</button>
               <button role="tab" aria-selected={side === 'stats'} className={side === 'stats' ? 'on' : ''} onClick={() => setSide('stats')}>Statistik</button>
@@ -81,7 +89,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
                 </div>
               ))}
             </div>}
-          </aside>
+          </aside>}
         </div>
       </div>
     </div>

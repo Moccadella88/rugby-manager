@@ -307,3 +307,14 @@ aside{display:grid;gap:14px;align-content:start}
 .st-best ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 .st-best li{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border-radius:5px;background:#141c17;font-size:13px}
 .st-best ol.h li{border-left:3px solid #e63946}.st-best ol.g li{border-left:3px solid #e8e8e8}
+
+.lt-main{display:flex;flex-direction:column;gap:6px;min-height:0}
+.lt-feedhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lt-feedhead b{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu)}
+.lt-wide{padding:4px 10px;font-size:13px}
+.ticker-live.wide{max-width:none;width:98vw;height:96vh;max-height:96vh}
+.ticker-live.wide .lt-body{grid-template-columns:1fr}
+.ticker-live.wide .lt-feed{max-height:none;flex:1}
+.ticker-live.wide .lt-main{min-height:0;flex:1}
+.ticker-live.wide .lt-strip{display:none}
+.ticker-live.wide .lt-body{grid-template-rows:minmax(0,1fr)}

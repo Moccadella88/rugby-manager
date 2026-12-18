@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SAMPLE_SQUADS, lineupToTeam, Rng, applyCommand, autoStep, commentate, createMatch, emptyPStats, matchRating, posGroup, ratingFactors, type MatchState, type TickerLine } from '../src/index.ts';
+import { forwardPassRisk, lineoutFormation, lineoutPlayers, SAMPLE_SQUADS, lineupToTeam, Rng, applyCommand, autoStep, commentate, createMatch, emptyPStats, matchRating, posGroup, ratingFactors, type MatchState, type TickerLine } from '../src/index.ts';
 
 test('Bewertung: ohne Aktion 6,0, Grenzen 1 bis 10, positionsabhängige Gewichte', () => {
   assert.equal(matchRating(undefined, 7), 6);
@@ -73,4 +73,21 @@ test('Liveticker-Textmodus: Spielzüge mit Namen und Leistungskommentare mit Not
   assert.ok(plays.filter(l => names.some(n => l.text.includes(n))).length / plays.length > 0.9);
   assert.ok(lines.some(l => l.kind === 'form' && /Note \d+,\d/.test(l.text)));
   assert.ok(lines.some(l => l.kind === 'form' && /Spieler des Spiels/.test(l.text)));
+});
+
+test('Kurze Gasse (4 + Einwerfer): Pod um die 10, Backs tief für den Pass in den Lauf, alle 10 m hinter der Gasse (Law 18)', () => {
+  const s = createMatch({ id: 't', seed: 2 });
+  const x = 60, f = lineoutFormation(x, -1, 'h', s.players, 4);
+  const ten = f.h10;
+  for (const n of [6, 7, 8]) assert.ok(Math.hypot(f['h' + n].x - ten.x, f['h' + n].y - ten.y) <= 6, `Nr. ${n} im Pod`);
+  const inLine = new Set(lineoutPlayers(s.players, 'h', 4));
+  for (const p of s.players.filter(q => q.team === 'h' && !inLine.has(q.id) && q.n !== 2 && q.n !== 9)) assert.ok(x - f[p.id].x >= 10, `Nr. ${p.n} 10 m hinter der Gasse`);
+  for (const n of [12, 13, 11, 14]) {
+    const b = f['h' + n];
+    assert.ok(ten.x - b.x >= 6, `Nr. ${n} tief`);
+    // Anlauf 5 m nach vorn: Der Pass in den Lauf wird noch hinter der 10 gefangen, kein Vorpass-Risiko
+    assert.equal(forwardPassRisk(ten, { x: b.x + 5, y: b.y }, 'h', true), 0);
+  }
+  // Der Gegner stellt sich wie gewohnt auf, ebenso die 7er-Gasse
+  assert.notDeepEqual(lineoutFormation(x, -1, 'g', s.players, 4).h10, ten);
 });

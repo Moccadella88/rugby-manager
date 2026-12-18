@@ -52,6 +52,16 @@ export const LINEOUT_DEF_MALUS = 2;
 
 export interface LineoutGroup { target: LineoutTarget; catcher: string; lifters: string[] }
 
+/**
+ * Kurze Gasse (4 + Einwerfer) des einwerfenden Teams: [Abstand hinter der Gasse, Abstand zur Seitenlinie] in Metern.
+ * Die 10 steht an der Abseitslinie (10 m), Nr. 6 und 7 links und rechts von ihr, Nr. 8 versetzt dahinter als Pod.
+ * Die Backs stehen 19 bis 21 m tief: Nach 5 m Anlauf fangen sie den Pass noch mindestens 4 m hinter der 10 (kein Vorpass-Risiko).
+ */
+export const LO4_TEN: [number, number] = [10, 20];
+export const LO4_POD: [number, number][] = [[10.5, -2.5], [10.5, 2.5], [12, 5]];
+export const LO4_BACKS: Record<number, [number, number]> = { 12: [19, 28], 13: [20, 36], 11: [21, 46], 14: [19, 56] };
+export const LO4_FB: [number, number] = [27, 40];
+
 /** Reihenfolge der Stürmer in der Gasse (der Hooker wirft ein): Lifter, Fänger, Lifter … Schlussmann */
 const ORDER: Record<number, number[][]> = { 7: [[1, 4, 3], [6, 5, 7], [8]], 4: [[1, 4, 3], [5]] };
 
@@ -97,6 +107,16 @@ export function lineoutFormation(x: number, edgeY: number, thrower: TeamId, play
     // Stürmer außerhalb der Gasse stehen in der Hintermannschaft und sind in der nächsten Phase zusätzliche Läufer
     const inLine = new Set(lineoutPlayers(players, t, count));
     const spare = [6, 7, 8].map(n => t + n).filter(id => !inLine.has(id));
+    if (t === thrower && count === 4) {
+      // Kurze Gasse: Die freien Stürmer bilden einen Pod um die 10 (an der 10-m-Abseitslinie, Law 18),
+      // die Backs stehen tief dahinter und laufen den Pass in den Lauf an
+      const [dx10, y10] = LO4_TEN;
+      f[t + '10'] = { x: x + side * dx10, y: Y(y10) };
+      spare.forEach((id, i) => { const [dx, dy] = LO4_POD[i] ?? LO4_POD[LO4_POD.length - 1]; f[id] = { x: x + side * dx, y: Y(y10 + dy) }; });
+      for (const [n, [dx, y]] of Object.entries(LO4_BACKS)) f[t + n] = { x: x + side * dx, y: Y(y) };
+      f[t + '15'] = { x: clamp(x + side * LO4_FB[0], 6, 114), y: Y(LO4_FB[1]) };
+      continue;
+    }
     spare.forEach((id, i) => { f[id] = { x: x + side * 10, y: Y(20 + i * 6) }; });
     const bk: Record<number, [number, number]> = { 10: [10, 17], 12: [10.5, 25 + spare.length * 4], 13: [11, 33 + spare.length * 4], 11: [13, 45], 14: [12, 58] };
     for (const n in bk) f[t + n] = { x: x + side * bk[n][0], y: Y(Math.min(bk[n][1], 66)) };
