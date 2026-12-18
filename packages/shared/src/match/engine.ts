@@ -19,7 +19,7 @@ import {
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
 } from './plays.ts';
-import { MAX_CHAIN, RuleError, passDifficulty, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, LineoutSetup, MatchEvent, MatchState, MaulState, Order, PodOption, RuckDefense } from './types.ts';
 
@@ -121,6 +121,8 @@ export class MatchEngine {
   aiPods: string[][] = [];
   /** Ballbesitz hat in diesem Befehl gewechselt (für die 22-Regel) */
   newPossession = false;
+  /** Law 18: Wo die laufende Ballbesitz-Sequenz dieses Zugs begann (Heim: Zugbeginn, Gast: Beginn der Angriffsphase) */
+  seqStart: { team: TeamId; x: number } | null = null;
 
   constructor(s: MatchState) {
     this.s = s;
@@ -247,6 +249,7 @@ export class MatchEngine {
     const f = this.s.flags;
     const before = this.homeBallX();
     this.newPossession = false;
+    this.seqStart = before !== null ? { team: 'h', x: before } : null;
     this.bound = new Set(f.bound ?? []);
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
@@ -1249,11 +1252,12 @@ export class MatchEngine {
       const r = this.P(pc.to), ro0 = ord.get(r.id), inRun = !!ro0 && (ro0.type === 'run' || ro0.type === 'step');
       const cp = inRun && ro0 && 'x' in ro0 ? catchPoint(c, r, ro0) : { x: r.x, y: r.y };
       const dd = dist(c, cp), near = this.team('g').some(g => dist(g, cp) < 6) || (!!ct && chain === 1);
-      const quick = chain > 1 ? 1 : 0;
+      // Folgepass der Kette: im Stand gefangen, der Ball ist leichter zu kontrollieren
+      const stand = chain > 1 ? STAND_BONUS : 0;
       const res = this.duel({
         title: chain > 1 ? `${chain}. Pass der Kette` : inRun ? 'Pass in den Lauf' : 'Pass',
-        a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.', bonus: c.pas + r.bsi },
-        b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: (inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck') + (quick ? '/direkt' : ''), bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) + quick },
+        a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.' + (stand ? '+im Stand' : ''), bonus: c.pas + r.bsi + stand },
+        b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) },
         tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
       });
       this.anim(300 + dd * 22, inRun ? [[r, cp]] : [], { to: { x: cp.x + 0.9, y: cp.y - 0.9 }, h: 0.12 }, inRun ? 'lin' : undefined);
@@ -1272,8 +1276,8 @@ export class MatchEngine {
       });
       mv.push(...this.homeMoves(next ? ordStill : ord, r, r, Ep));
       this.anim(Math.max(300, 600 * Ep), mv);
-      if (next) { this.log(`Nr. ${r.n} fängt und spielt den Ball direkt weiter.`); pc = rk; continue; }
-      if (rk?.type === 'kick') { this.log(`Nr. ${r.n} fängt im Stand und kickt sofort.`); return this.doKick(r, rk); }
+      if (next) { this.log(`Nr. ${r.n} fängt im Stand und passt weiter.`); pc = rk; continue; }
+      if (rk?.type === 'kick') { this.log(`Nr. ${r.n} fängt im Stand und kickt sofort.`); return this.doKick(r, rk, false, true); }
       const pr = this.team('g').filter(g => !g.off && dist(g, r) <= 2).sort((a, b) => dist(a, r) - dist(b, r))[0];
       if (pr) { this.s.flags.contact = { carrier: r.id, def: pr.id }; this.log(`Nr. ${r.n} fängt im Stand, Weiß Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`); return; }
       this.log(`Nr. ${r.n} ${r.name} fängt im Stand und hat Zeit. Deine Entscheidung!`, 'ok');
@@ -1649,12 +1653,12 @@ export class MatchEngine {
     return 'knock';
   }
 
-  doKick(c: PlayerState, o: Extract<Order, { type: 'kick' }>, cross = false): void {
+  doKick(c: PlayerState, o: Extract<Order, { type: 'kick' }>, cross = false, stand = false): void {
     const dd = dist(c, o), free = !!o.free, pen = !!o.pen, grub = !!o.grub;
     if (pen) this.log(`Nr. ${c.n} ${c.name} kickt den Penalty zur Seitenlinie.`, 'ok');
     const r = this.duel({
       title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : grub ? 'Grubber vom Boden' : cross ? 'Cross-Kick' : 'Kick',
-      a: { who: `Nr. ${c.n} ${c.name}`, stat: 'Kicken', bonus: c.kck },
+      a: { who: `Nr. ${c.n} ${c.name}`, stat: stand ? 'Kicken+im Stand' : 'Kicken', bonus: c.kck + (stand ? STAND_BONUS : 0) },
       b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : 15)) },
       tie: 'a', win: 'Präziser Kick!', lose: 'Der Kick verzieht.',
     });
@@ -1699,6 +1703,7 @@ export class MatchEngine {
    */
   aiAttack(start: Vec, phase = 0, carry = false): void {
     const at = { x: start.x, y: start.y };
+    this.seqStart = { team: 'g', x: at.x };
     // Nach einem Ruck nimmt erst der Gedrängehalb den Ball auf (Aufstellung nur so weit, wie jeder laufen kann);
     // im offenen Spiel (Fang, Konter) behält ihn der Ballträger
     const kickNow = (fn: () => void) => { if (!carry) this.aiReform(at.x, at.y); return fn(); };
@@ -2234,6 +2239,20 @@ export class MatchEngine {
     return this.bounce(k, from, L, T, offs, o);
   }
 
+  /**
+   * Law 18: Hat das kickende Team den Ball selbst in die eigene 22 (half = Hälfte) gebracht, etwa durch einen Pass oder Lauf zurück?
+   * Heim: über mehrere Züge gemerkt (bis Ruck/Tackling dort oder neuer Ballbesitz) und innerhalb des Zugs; Gast: innerhalb der Angriffsphase.
+   */
+  carriedBack(kt: TeamId, fromX: number, half: boolean): boolean {
+    const sq = this.seqStart?.team === kt ? this.seqStart : null;
+    if (kt === 'h') {
+      const line = half ? HALFWAY : MARK_LINE;
+      return !!(half ? this.s.flags.takenHalf : this.s.flags.taken22) || (!!sq && !this.newPossession && sq.x > line && fromX <= line);
+    }
+    const line = half ? HALFWAY : OPP_22;
+    return !!sq && sq.x < line && fromX >= line;
+  }
+
   /** Kick direkt ins Aus (Law 18): Lineout-Ort je nach eigener 22 und ob der Ball in die 22 zurückgebracht wurde. */
   directTouch(k: PlayerState, from: Vec, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean }): void {
     const kt = k.team, opp: TeamId = kt === 'h' ? 'g' : 'h', side = L.y < 0 ? 0 : H;
@@ -2242,12 +2261,15 @@ export class MatchEngine {
     // Crossing-Punkt auf der Seitenlinie
     const cy = side, t = (cy - from.y) / ((L.y - from.y) || 1e-9), cx = clamp(from.x + (L.x - from.x) * clamp(t, 0, 1), 1, 119);
     const in22 = kt === 'h' ? from.x <= MARK_LINE : from.x >= OPP_22;
-    const back = kt === 'h' && !!this.s.flags.taken22;
+    const back = this.carriedBack(kt, from.x, false);
     const gain = in22 && !back;
     // Ohne Raumgewinn: Lineout auf Höhe des Kicks oder wo der Ball ins Aus ging, je nachdem was näher an der eigenen Mallinie liegt
     const lx = gain ? cx : kt === 'h' ? Math.min(from.x, cx) : Math.max(from.x, cx);
     if (gain) this.log('Direkt ins Aus aus der eigenen 22: Raumgewinn zählt, Lineout, wo der Ball ins Aus ging.');
-    else if (in22 && back) this.log('Direkt ins Aus, aber Heim hat den Ball selbst in die eigene 22 gebracht: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).', 'bad');
+    else if (in22 && back) {
+      this.log(`Direkt ins Aus, aber ${this.s.teamNames[kt]} hat den Ball selbst in die eigene 22 gebracht: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).`, kt === 'h' ? 'bad' : 'ok');
+      return this.lineout(lx, side, opp, `Kick direkt ins Aus, aber der Ball wurde vom kickenden Team selbst in die eigene 22 gebracht, etwa durch einen Pass oder Lauf zurück (Law 18): Dann zählt der Raumgewinn nicht, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`);
+    }
     else this.log('Direkt ins Aus von außerhalb der eigenen 22: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).', kt === 'h' ? 'bad' : 'ok');
     return this.lineout(lx, side, opp, gain
       ? `Kick direkt ins Aus aus der eigenen 22 (Law 18): Der Raumgewinn zählt, die Lineout ist dort, wo der Ball ins Aus ging. Der Gegner wirft ein, weil ${kt === 'h' ? 'Rot' : 'Weiß'} zuletzt am Ball war.`
@@ -2363,7 +2385,9 @@ export class MatchEngine {
       // 50:22 (Law 18): Kick aus der eigenen Hälfte, Aufsprung im Feld, ins Aus in der gegnerischen 22, kein Restart
       const ownHalf = kt === 'h' ? from.x <= HALFWAY : from.x >= HALFWAY;
       const opp22 = kt === 'h' ? edge.pt.x >= OPP_22 : edge.pt.x <= MARK_LINE;
-      const notBack = kt === 'g' || !this.s.flags.takenHalf;
+      // Hat das kickende Team den Ball selbst in die eigene Hälfte gebracht (z. B. Pass zurück), gibt es kein 50:22 (Law 18)
+      const notBack = !this.carriedBack(kt, from.x, true);
+      if (!o.restart && ownHalf && opp22 && !notBack) this.log(`Kein 50:22: ${this.s.teamNames[kt]} hat den Ball selbst in die eigene Hälfte gebracht (Law 18).`);
       if (!o.restart && ownHalf && opp22 && notBack) {
         this.banner('50:22');
         this.log(`50:22! Der Ball springt in der gegnerischen 22 ins Aus: Einwurf ${this.s.teamNames[kt]}.`, kt === 'h' ? 'ok' : 'bad');

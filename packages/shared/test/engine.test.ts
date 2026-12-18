@@ -1055,14 +1055,14 @@ test('Passkette: Empfänger passt direkt weiter (10 → 12 → 13), Regeln gelte
   assert.equal(MAX_CHAIN, 3);
   assert.throws(() => normalizeOrders(s1, long), RuleError);
   assert.equal(normalizeOrders(s1, long.slice(0, 3)).length, 3);
-  // Aktionsleiste: Empfänger bekommt "Direkt weiterpassen"
+  // Aktionsleiste: Empfänger bekommt "Im Stand fangen und passen"
   assert.ok(availableActions(s0, [chain[0]], ['h12'])!.actions.some(a => a.id === 'pass'));
   // Engine: Ball geht über beide Stationen
   let ok = 0;
   for (let seed = 1; seed <= 10; seed++) {
     const r = applyCommand(place(tenAt(seed, 50, 35)), { type: 'turn', orders: chain });
     const l = logs(r.events);
-    if (r.state.carrier === 'h13') { ok++; assert.ok(l.some(t => /spielt den Ball direkt weiter/.test(t)), l.join(' / ')); }
+    if (r.state.carrier === 'h13') { ok++; assert.ok(l.some(t => /fängt im Stand und passt weiter/.test(t)), l.join(' / ')); }
   }
   assert.ok(ok >= 5, `${ok}`);
 });
@@ -1263,4 +1263,36 @@ test('Durchbrechen: Kraft, Tempo und Gewicht gegen Kraft, Tackletechnik (mit Bon
   const same = { ...c, rt: { ...c.rt!, spd: 50 }, spd: speedOf(50), tck: c.str };
   assert.ok(powerBonus(same, same).b > powerBonus(same, same).a);
   assert.ok(breakChance(same, same) < 0.5);
+});
+
+test('Law 18: Ball selbst in die eigene 22 gebracht (z. B. Pass zurück), Kick direkt ins Aus → Lineout auf Höhe des Kicks; gilt auch für 50:22', () => {
+  const logs = (e: MatchEngine) => e.finish().filter(v => v.type === 'log').map(v => (v as { text: string }).text).join(' / ');
+  const run = (team: 'h' | 'g', seqX: number, fromX: number) => {
+    const e = new MatchEngine(structuredClone(started(4)));
+    e.seqStart = { team, x: seqX };
+    const k = e.s.players.find(p => p.id === team + '10')!;
+    e.directTouch(k, { x: fromX, y: 20 }, { x: team === 'h' ? fromX + 25 : fromX - 25, y: -2 }, {});
+    return { lo: e.s.flags.lineoutSet ?? null, ls: e.s, log: logs(e) };
+  };
+  // Heim: Ruck bei 40 m (vor der 22), Pass zurück auf die 10 bei 28 m, Kick direkt ins Aus → kein Raumgewinn
+  const back = run('h', 40, 28);
+  assert.match(back.log, /selbst in die eigene 22/);
+  // Ball schon in der 22 erhalten → Raumgewinn zählt
+  assert.match(run('h', 25, 28).log, /Raumgewinn zählt/);
+  // Gast gespiegelt: Phase bei 85 m, Kick aus 95 m
+  assert.match(run('g', 85, 95).log, /selbst in die eigene 22/);
+  assert.match(run('g', 92, 95).log, /Raumgewinn zählt/);
+  // 50:22: Ball in die eigene Hälfte zurückgebracht zählt nicht
+  const e = new MatchEngine(structuredClone(started(4)));
+  e.seqStart = { team: 'h', x: 64 };
+  assert.equal(e.carriedBack('h', 55, true), true);
+  assert.equal(e.carriedBack('h', 66, true), false);
+  e.seqStart = { team: 'g', x: 55 };
+  assert.equal(e.carriedBack('g', 65, true), true);
+});
+
+test('Im Stand fangen und passen/kicken: Genauigkeitsbonus statt Malus', () => {
+  const s = started(6);
+  const c = s.players.find(p => p.id === 'h10')!, r = s.players.find(p => p.id === 'h12')!;
+  assert.ok(passChance(s, c, r, r, false, true) >= passChance(s, c, r, r, false, false));
 });
