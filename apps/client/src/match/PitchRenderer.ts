@@ -222,9 +222,18 @@ export class PitchRenderer {
     this.app.stage.hitArea = new PIXI.Rectangle(0, 0, w, h);
   }
 
+  /** Heimfans: Tribüne hinter dem linken Malfeld (im Stadion fest, also immer links auf dem Bildschirm) */
+  private fans: PIXI.Text | null = null;
+
   private drawPitch(): void {
     const g = this.pitch, S = this.S, OX = this.OX, OY = this.OY;
     g.clear();
+    if (!this.fans) {
+      this.fans = new PIXI.Text('HEIMFANS ROT', { fontFamily: 'Barlow Condensed, Arial Narrow, Arial', fontWeight: '700', fontSize: 13, fill: 0xffd0d4, letterSpacing: 2 });
+      this.fans.anchor.set(0.5); this.fans.rotation = -Math.PI / 2; this.fans.alpha = 0.75;
+      this.app.stage.addChildAt(this.fans, 1);
+    }
+    { const [fx, fy] = this.toS(this.flip ? W - 5 : 5, H / 2); this.fans.position.set(fx, fy); }
     g.beginFill(0x1f5a2b); g.drawRect(0, 0, this.app.screen.width, this.app.screen.height); g.endFill();
     for (let i = 0; i < 12; i++) { g.beginFill(i % 2 ? 0x2f7f3c : 0x358b43); g.drawRect(OX + i * 10 * S, OY, 10 * S, H * S); g.endFill(); }
     g.beginFill(0x0b2a12, 0.2); g.drawRect(OX, OY, 10 * S, H * S); g.drawRect(OX + 110 * S, OY, 10 * S, H * S); g.endFill();

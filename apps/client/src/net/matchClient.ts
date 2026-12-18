@@ -72,7 +72,9 @@ export class LocalMatchClient implements MatchClient {
       this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: lineupToTeam(SAMPLE_SQUADS.g) } });
     } catch (err) { onError(err instanceof Error ? err.message : 'Fehler'); return; }
     this.lastAt = performance.now();
-    this.send({ type: 'kickoff' });
+    // Vor dem Anstoß: Coin Toss, der Spieler entscheidet im Match-Bildschirm
+    const st = this.state;
+    queueMicrotask(() => this.onUpdate({ state: st, events: [] }));
   }
 
   send(cmd: Command): void {

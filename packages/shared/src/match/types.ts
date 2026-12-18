@@ -103,6 +103,14 @@ export interface RuckDefense {
 /** Kick-off-Aufstellung: Stürmer auf einer Seite (oben oder unten), Hintermannschaft auf der anderen, oder gleichmäßig verteilt */
 export type KickoffStyle = 'splitTop' | 'splitBottom' | 'even';
 
+/** Coin Toss (Law 12): Der Gewinner wählt Kick-off oder Seite, der Gegner bekommt das andere. */
+export type TossChoice = { choice: 'kick' } | { choice: 'end'; swap: boolean };
+export interface Toss {
+  winner: TeamId;
+  /** Entscheidung des Gasts, falls er gewinnt: Kick-off oder Seite (swap = Seiten getauscht) */
+  guest: TossChoice;
+}
+
 export interface Tactics {
   kickoff: KickoffStyle;
 }
@@ -126,7 +134,16 @@ export interface MatchState {
   tactics?: Tactics;
   /** Spieluhr in Echtzeit (fehlt bei älteren Spielständen: ohne Uhr) */
   clock?: MatchClock;
+  /** Ergebnis des Coin Toss (vor dem Anstoß) */
+  toss?: Toss;
+  /** Seitenwahl: swap = Heim spielt in der 1. Halbzeit auf das andere Tor (Bildschirm gespiegelt); first = wer die 1. Halbzeit anstößt */
+  ends?: { swap: boolean; first: TeamId };
+  /** Wind zu Spielbeginn aus Sicht des Bildschirms (ungespiegelt), für die Seitenwahl */
+  wind0?: Wind;
 }
+
+/** Wird das Feld gerade gespiegelt dargestellt (Heim spielt nach links)? */
+export const screenFlip = (s: Pick<MatchState, 'clock' | 'ends'>): boolean => (s.clock?.half === 2) !== !!s.ends?.swap;
 
 export interface MatchClock {
   /** Spieldauer in Minuten (10 bis 80, in 10er-Schritten), je Halbzeit die Hälfte */
@@ -172,7 +189,8 @@ export type SetPlay =
   | { play: 'pod'; pod: number; option: PodOption; to?: string };
 
 export type Command =
-  | { type: 'kickoff' }
+  /** Anstoß; toss = Entscheidung von Heim nach dem Coin Toss (fehlt: Gast stößt an, Seiten wie gewohnt) */
+  | { type: 'kickoff'; toss?: TossChoice }
   | { type: 'turn'; orders: Order[] }
   /** Straftritt aufs Tor */
   | { type: 'goal' }

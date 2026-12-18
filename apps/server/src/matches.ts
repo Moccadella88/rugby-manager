@@ -18,9 +18,9 @@ export class MatchStore {
       g: lineupToTeam(SAMPLE_SQUADS.g),
     };
     const initial = createMatch({ id, seed, teams, minutes: minutes === undefined ? undefined : Number(minutes) });
-    const res = applyCommand(initial, { type: 'kickoff' });
-    this.matches.set(id, { state: res.state, commands: [{ cmd: { type: 'kickoff' }, dt: 0 }], lastAt: Date.now() });
-    return res;
+    // Vor dem Anstoß steht der Coin Toss: Der Client schickt den Kick-off mit der Entscheidung
+    this.matches.set(id, { state: initial, commands: [], lastAt: Date.now() });
+    return { state: initial, events: [] };
   }
 
   get(id: string): MatchState | undefined {

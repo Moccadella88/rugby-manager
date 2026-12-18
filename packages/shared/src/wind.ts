@@ -19,10 +19,22 @@ export function windDrift(wind: Wind, from: Vec, to: Vec): Vec {
 }
 
 /** Windeinfluss auf Torkicks Richtung Gast-Tor: Seiten- und Gegenwind erhöhen den Mindestwert. */
-export function goalWind(wind: Wind, from: Vec): { wd: Vec; pen: number } {
-  const wd = windDrift(wind, from, POSTS);
-  return { wd, pen: Math.round(Math.abs(wd.y) / 2.5) + Math.max(0, Math.round(-wd.x / 4)) };
+export function goalWind(wind: Wind, from: Vec, to: Vec = POSTS): { wd: Vec; pen: number } {
+  const wd = windDrift(wind, from, to), dir = to.x >= from.x ? 1 : -1;
+  return { wd, pen: Math.round(Math.abs(wd.y) / 2.5) + Math.max(0, Math.round((-dir * wd.x) / 4)) };
 }
+
+/** Der Wind ändert sich während des Spiels leicht: je Phase ein wenig Richtung und Stärke (fest aus Seed und Phase). */
+export function driftWind(wind: Wind, seed: number, phase: number): Wind {
+  let h = (seed ^ Math.imul(phase + 1, 0x9e3779b1)) >>> 0;
+  const next = () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32; };
+  const a = wind.a + (next() - 0.5) * 0.12;
+  const r = next(), s = Math.max(2, Math.min(40, wind.s + (r < 0.15 ? -1 : r > 0.85 ? 1 : 0)));
+  return { a, s };
+}
+
+/** Wind gespiegelt (Seitenwechsel, Darstellung spiegelt die x-Achse) */
+export const mirrorWind = (w: Wind): Wind => ({ ...w, a: Math.PI - w.a });
 
 const DIRS = ['rechts', 'rechts unten', 'unten', 'links unten', 'links', 'links oben', 'oben', 'rechts oben'];
 

@@ -363,3 +363,15 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 - **Abbau:** Kondition ab der 2. Woche ohne Training −1 je Woche, ab der 5. −2 (Untergrenze 60 % des Saisonhöchststands). Andere Bereiche nach 8 Wochen −0,5 je Monat (Untergrenze 90 %). Tempo ab 30 Jahren −0,3, ab 33 −0,6 je Monat.
 - **Teamwerte (1 bis 100, 50 neutral):** Bonus oder Malus im Spiel = (Wert − 50)/50, also −1 bis +1. Lineout-Abstimmung (Training: Standards der Forwards) wirkt auf die Abstimmungsprobe von Fänger und Liftern. Set-Plays (Training: Set-Plays) wirkt auf Loop, Crosslauf und Dummy, sowohl auf das Lesen der Abwehr als auch auf die Pässe. Pod-Play (Training: Pod-Play der Forwards) wirkt auf Pass auf den Pod, Pop-Pass, Pass hinter den Pod und die Täuschung. Zuwachs je Einheit mit ganzer Gruppe 6 Punkte bei 50, weniger je höher der Wert; ohne Training ab der 2. Woche −2 je Woche bis 20.
 - **Ballwechsel nach Kick:** Nimmt der Gegner einen Kick auf, ist das ein normaler Ballwechsel und kein Turnover; es gibt keine Turnover-Meldung.
+
+
+## Law 12: Coin Toss und Seitenwahl
+
+- Vor dem Anstoß wird eine Münze geworfen. Der Gewinner wählt den Kick-off oder die Seite, der Gegner bekommt das andere. Die 2. Halbzeit stößt das andere Team an.
+- Gewinnt Rot, wählst du in der Aktionsleiste: Kick-off (Weiß nimmt die Seite mit Rückenwind) oder eine Seite (Weiß stößt an). Gewinnt Weiß, nimmt es bei kräftigem Wind die Seite mit Rückenwind, sonst meist den Kick-off; dann wählst du die Seite.
+- **Wind:** Er dreht und schwankt während des Spiels leicht (je Phase etwas Richtung, gelegentlich ±1 km/h). Torkicks beider Teams berücksichtigen Seiten- und Gegenwind Richtung des jeweiligen Tors.
+- **Heimfans:** Sie sitzen hinter dem linken Malfeld. Torkicks von Weiß auf dieses Tor (Penalty, Conversion, Drop-Goal) bekommen +0,5 auf den Mindestwert.
+
+## Law 19: Scrum
+
+- Das einwerfende Team bestimmt das Timing: +1 in der Scrum-Probe und es gewinnt bei Gleichstand.

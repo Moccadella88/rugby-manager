@@ -3,7 +3,7 @@ import { SAMPLE_TEAMS, TEAM_NEUTRAL, type TeamId, type TeamInfo } from '../playe
 import { rollWind } from '../wind.ts';
 import { kickoffFormation } from './formations.ts';
 import { RuleError } from './rules.ts';
-import { MATCH_MINUTES, type MatchState } from './types.ts';
+import { MATCH_MINUTES, type MatchState, type Toss, type TossChoice } from './types.ts';
 
 /**
  * Legt ein neues Match an (vor dem Anstoß). Der erste Befehl ist { type: 'kickoff' }.
@@ -34,7 +34,22 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     flags: { mark: null, fk: null, pen: null, adv: null, contact: null, pods: null },
     clock: { minutes, half: 1, ms: 0, over: false },
     team: { h: teamValues(teams.h), g: teamValues(teams.g) },
+    toss: rollToss(opts.seed, wind),
+    wind0: wind,
   };
+}
+
+/**
+ * Coin Toss (Law 12), fest aus dem Seed (ohne den Spiel-Zufall zu verbrauchen).
+ * Gewinnt der Gast, nimmt er bei kräftigem Wind die Seite mit Rückenwind für die 1. Halbzeit, sonst meist den Kick-off.
+ */
+function rollToss(seed: number, wind: { a: number; s: number }): Toss {
+  const h = Math.imul(seed ^ 0x5f3759df, 0x45d9f3b) >>> 0;
+  const winner: TeamId = h & 1 ? 'h' : 'g';
+  const strong = wind.s >= 15 && Math.abs(Math.cos(wind.a)) > 0.4;
+  // Gast greift nach links an (−x): Rückenwind, wenn der Wind nach links weht; sonst Seiten tauschen
+  const guest: TossChoice = strong || (h >>> 1) % 3 === 0 ? { choice: 'end', swap: Math.cos(wind.a) > 0 } : { choice: 'kick' };
+  return { winner, guest };
 }
 
 const teamValues = (t: TeamInfo) => ({ sync: t.sync ?? TEAM_NEUTRAL, setplay: t.setplay ?? TEAM_NEUTRAL, pod: t.pod ?? TEAM_NEUTRAL });

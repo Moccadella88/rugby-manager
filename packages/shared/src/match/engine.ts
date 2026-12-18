@@ -12,7 +12,7 @@ import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry
 import { dropKickRange, jumpBonus, kickRange, packWeight, passRange, teamBonus, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
-import { goalWind, windDrift, windText } from '../wind.ts';
+import { driftWind, goalWind, mirrorWind, windDrift, windText } from '../wind.ts';
 import {
   aiPodRuckFormation, aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, type Formation,
 } from './formations.ts';
@@ -21,7 +21,10 @@ import {
 } from './plays.ts';
 import { MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
-import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, LineoutSetup, MatchEvent, MatchState, MaulState, Order, PodOption, RuckDefense } from './types.ts';
+import { screenFlip, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
+
+/** Pfiffe der Heimfans hinter dem Tor: Malus für Torkicks des Gasts */
+export const FANS_MALUS = 0.5;
 
 interface DuelSpec {
   title: string;
@@ -199,7 +202,7 @@ export class MatchEngine {
       }
       case 'kickoff':
         if (this.s.phase !== 0) throw new RuleError('Das Spiel läuft bereits.');
-        this.act(() => this.kickoff(true));
+        this.act(() => this.coinToss(cmd.toss));
         return;
       case 'turn': {
         if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
@@ -335,6 +338,8 @@ export class MatchEngine {
 
   endPhase(): void {
     const f = this.s.flags;
+    // Der Wind dreht und schwankt während des Spiels leicht
+    this.s.wind = driftWind(this.s.wind, this.s.seed, this.s.phase);
     // Law 7: Vorteil beim Straftritt ist erst nach 30 m erlaufenem Raumgewinn vorbei (gekickte Meter zählen nicht)
     const held = this.s.ball.held ? this.P(this.s.ball.held) : null;
     if (f.adv && held?.team === 'h' && held.x >= f.adv.x + advGain(f.adv.kind)) { this.log(`Vorteil vorbei: Heim hat ${advGain(f.adv.kind)} m Raum gewonnen.`, 'ok'); f.adv = null; }
@@ -408,6 +413,48 @@ export class MatchEngine {
     return this.prevPods?.find(g => g.includes(id)) ?? null;
   }
 
+  /* ---------- Coin Toss und Seitenwahl (Law 12) ---------- */
+
+  /**
+   * Der Gewinner des Coin Toss wählt Kick-off oder Seite, der Gegner bekommt das andere.
+   * Seite tauschen heißt: Heim spielt in der 1. Halbzeit auf das andere Tor; die Engine rechnet weiter mit Heim nach +x,
+   * deshalb wird der Wind gespiegelt und das Feld gespiegelt dargestellt.
+   */
+  coinToss(choice?: TossChoice): void {
+    const t = this.s.toss, w = this.s.wind;
+    // Gast wählt die Seite mit Rückenwind für die 1. Halbzeit (er greift auf dem Bildschirm nach links an)
+    const guestSwap = Math.cos(w.a) > 0;
+    let swap = false, first: TeamId = 'g';
+    if (t && choice) {
+      if (t.winner === 'h') {
+        if (choice.choice === 'kick') { first = 'h'; swap = guestSwap; this.log(`Coin Toss: ${this.s.teamNames.h} gewinnt und wählt den Kick-off. ${this.s.teamNames.g} wählt die Seite${swap ? ' und tauscht' : ''}.`); }
+        else { swap = choice.swap; this.log(`Coin Toss: ${this.s.teamNames.h} gewinnt und wählt die Seite${swap ? ' (getauscht)' : ''}. ${this.s.teamNames.g} stößt an.`); }
+      } else if (t.guest.choice === 'kick') {
+        swap = choice.choice === 'end' ? choice.swap : false;
+        first = 'g';
+        this.log(`Coin Toss: ${this.s.teamNames.g} gewinnt und wählt den Kick-off. ${this.s.teamNames.h} wählt die Seite${swap ? ' und tauscht' : ''}.`);
+      } else {
+        swap = t.guest.swap; first = 'h';
+        this.log(`Coin Toss: ${this.s.teamNames.g} gewinnt und wählt die Seite${swap ? ' (getauscht)' : ''}. ${this.s.teamNames.h} stößt an.`);
+      }
+    }
+    this.s.ends = { swap, first };
+    if (swap) { this.s.wind = mirrorWind(this.s.wind); this.ev.push({ type: 'side', flip: screenFlip(this.s) }); }
+    return first === 'h' ? this.homeKickoff() : this.kickoff(true);
+  }
+
+  /** Torkick des Gasts: Wind Richtung eigenes Tor und Heimfans hinter dem Tor (−0,5). */
+  guestGoalExtra(from: Vec): { pen: number; note: string } {
+    const gw = goalWind(this.s.wind, from, OWN_POSTS), fans = this.fansBehind('g') ? FANS_MALUS : 0;
+    return { pen: gw.pen + fans, note: `${gw.pen ? `, Wind +${gw.pen}` : ''}${fans ? `, Pfiffe der Heimfans +${String(fans).replace('.', ',')}` : ''}` };
+  }
+
+  /** Sitzen die Heimfans hinter dem Tor, auf das dieses Team kickt? (Fans hinter dem linken Malfeld des Bildschirms) */
+  fansBehind(kt: TeamId): boolean {
+    const leftIsLow = !screenFlip(this.s);
+    return kt === 'g' ? leftIsLow : !leftIsLow;
+  }
+
   /* ---------- Spieluhr ---------- */
 
   /** Zeit der laufenden Halbzeit ist abgelaufen (die Halbzeit endet beim nächsten toten Ball) */
@@ -433,12 +480,13 @@ export class MatchEngine {
       this.banner('HALBZEIT');
       this.log(`Halbzeit! ${this.s.teamNames.h} ${this.s.score.h} : ${this.s.score.g} ${this.s.teamNames.g}. Seitenwechsel.`);
       // Seitenwechsel: Die Teams tauschen die Seiten, der Wind kommt für sie jetzt aus der Gegenrichtung
-      this.s.wind = { ...this.s.wind, a: Math.atan2(-Math.sin(this.s.wind.a), -Math.cos(this.s.wind.a)) };
-      this.ev.push({ type: 'side', flip: true });
-      this.log(windText(this.s.wind, this.s.clock?.half === 2));
+      this.s.wind = mirrorWind(this.s.wind);
+      this.ev.push({ type: 'side', flip: screenFlip(this.s) });
+      this.log(windText(this.s.wind, screenFlip(this.s)));
       this.wait(1500);
-      // Die zweite Halbzeit stößt das Team an, das die erste nicht angestoßen hat (Law 12): Heim
-      this.homeKickoff();
+      // Die zweite Halbzeit stößt das Team an, das die erste nicht angestoßen hat (Law 12)
+      if (this.s.ends?.first === 'h') this.kickoff(false);
+      else this.homeKickoff();
       return true;
     }
     c.over = true;
@@ -648,7 +696,7 @@ export class MatchEngine {
     this.hold(k.id);
     this.s.carrier = k.id;
     this.banner('KICK-OFF');
-    this.log(`Kick-off durch ${this.s.teamNames.g}, Aufstellung ${KICKOFF_TEXT[style]}. Heim fängt mit 2er-Pods im Sturm. ${windText(this.s.wind, this.s.clock?.half === 2)}`);
+    this.log(`Kick-off durch ${this.s.teamNames.g}, Aufstellung ${KICKOFF_TEXT[style]}. Heim fängt mit 2er-Pods im Sturm. ${windText(this.s.wind, screenFlip(this.s))}`);
     this.wait(800);
     const aim = kickoffAim(style, this.rnd(), this.rnd());
     const T = { x: HALFWAY - aim.depth, y: aim.y };
@@ -711,8 +759,9 @@ export class MatchEngine {
   penaltyAwayGo(x: number, y: number): void {
     const k = this.bestKicker('g');
     if (x <= 45 && !k.off) {
-      const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12);
-      this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor.`, 'bad');
+      const ge = this.guestGoalExtra({ x, y });
+      const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12) + ge.pen;
+      this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor${ge.note}.`, 'bad');
       this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
       this.hold(k.id);
       const roll = this.d6(), tot = roll + k.kck, ok = tot >= diff;
@@ -836,8 +885,8 @@ export class MatchEngine {
   scrumDuel(feed: TeamId, pack: (t: TeamId) => number): DuelResult {
     return this.duel({
       title: 'Scrum',
-      a: { who: 'Heim-Packung', stat: feed === 'h' ? 'Kraft+Gewicht+Einwurf' : 'Kraft+Gewicht', bonus: pack('h') + (feed === 'h' ? 1 : 0) },
-      b: { who: 'Gast-Packung', stat: feed === 'g' ? 'Kraft+Gewicht+Einwurf' : 'Kraft+Gewicht', bonus: pack('g') + (feed === 'g' ? 1 : 0) },
+      a: { who: 'Heim-Packung', stat: feed === 'h' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht', bonus: pack('h') + (feed === 'h' ? 1 : 0) },
+      b: { who: 'Gast-Packung', stat: feed === 'g' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht', bonus: pack('g') + (feed === 'g' ? 1 : 0) },
       tie: feed === 'h' ? 'a' : 'b', win: 'Heim gewinnt das Scrum!', lose: 'Gast gewinnt das Scrum!',
     });
   }
@@ -1976,9 +2025,9 @@ export class MatchEngine {
     this.wait(1000);
     const k = this.bestKicker('g'), gy = clamp(c.y, 5, 65), spot = { x: OWN_TRY + 15, y: gy };
     this.anim(900, [[k, spot]], { to: { x: spot.x - 0.9, y: spot.y }, h: 0 });
-    const gw = goalWind(this.s.wind, spot), diff = 4 + Math.floor(Math.abs(gy - 35) / 9) + gw.pen;
+    const ge = this.guestGoalExtra(spot), diff = 4 + Math.floor(Math.abs(gy - 35) / 9) + ge.pen;
     const roll = this.d6(), ok = roll + k.kck >= diff;
-    this.log(`Conversion Gast: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}.`);
+    this.log(`Conversion Gast: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}${ge.note}.`);
     this.anim(900, [], { to: { x: OWN_TRY - 2, y: ok ? 35 : 41 }, h: 2.2 });
     if (ok) { this.s.score.g += 2; this.scoreEv(); this.log('Conversion des Gasts sitzt. +2', 'bad'); }
     else this.log('Conversion des Gasts verfehlt.', 'ok');
@@ -1991,9 +2040,9 @@ export class MatchEngine {
     const c = this.P(this.s.carrier), k = this.aiKickerByPass(c, ['g10']);
     // Ohne anspielbaren Kicker versucht der Ballträger es nur selbst, wenn er gut kicken kann
     if (k === c && c.n !== 10 && c.kck < 2.5) return this.aiRun(c, phase, 'Lauf statt Drop-Goal');
-    const d = dist(k, OWN_POSTS), diff = 3 + Math.floor(d / 10) + Math.floor(Math.abs(k.y - 35) / 12);
+    const ge = this.guestGoalExtra(k), d = dist(k, OWN_POSTS), diff = 3 + Math.floor(d / 10) + Math.floor(Math.abs(k.y - 35) / 12) + ge.pen;
     const roll = this.d6(), ok = roll + k.kck >= diff;
-    this.log(`Drop-Goal-Versuch von Gast Nr. ${k.n} ${k.name}: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}.`, 'bad');
+    this.log(`Drop-Goal-Versuch von Gast Nr. ${k.n} ${k.name}: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}${ge.note}.`, 'bad');
     this.anim(800 + d * 12, [], { to: { x: OWN_TRY - 1.5, y: ok ? 35 : 42 }, h: 2 });
     if (ok) {
       this.s.score.g += 3; this.scoreEv();
@@ -2422,7 +2471,7 @@ export class MatchEngine {
     const f = conversionFormation(spot, k.id, this.team('h'), this.team('g'));
     this.anim(1100, this.formationMoves(f), { to: spot, h: 0 });
     const gw = goalWind(this.s.wind, spot), off = Math.abs(gy - 35), diff = 4 + Math.floor(off / 9) + gw.pen;
-    this.log(`Conversion in Linie mit der Ablage, ${Math.round(off)} m neben der Mitte. ${windText(this.s.wind, this.s.clock?.half === 2)}`);
+    this.log(`Conversion in Linie mit der Ablage, ${Math.round(off)} m neben der Mitte. ${windText(this.s.wind, screenFlip(this.s))}`);
     const r = this.duel({
       title: 'Conversion',
       a: { who: `Nr. 10 ${k.name}`, stat: 'Kicken', bonus: k.kck },

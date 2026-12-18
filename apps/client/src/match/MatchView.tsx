@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
-  colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
+  colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -110,9 +110,10 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
         case 'duel': await new Promise<void>(res => { duelDone.current = () => { setDuel(null); res(); }; setDuel(ev); }); break;
       }
     }
+    r.setFlip(screenFlip(u.state));
     r.sync(u.state);
     played.current = 0;
-    setFlipped(u.state.clock?.half === 2);
+    setFlipped(screenFlip(u.state));
     setState(u.state);
     setScore(u.state.score);
     setOrders([]);
@@ -362,6 +363,34 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     }
   };
 
+  /** Coin Toss vor dem Anstoß (Law 12): Kick-off oder Seite wählen */
+  const tossBar = () => {
+    const t = state!.toss, w = state!.wind0 ?? state!.wind;
+    const go = (toss: TossChoice) => send({ type: 'kickoff', toss });
+    // Rot greift ohne Tausch in der 1. Halbzeit nach rechts an
+    const windFor = (right: boolean) => { const c = Math.cos(w.a) * (right ? 1 : -1); return w.s < 8 ? 'kaum Wind' : c > 0.3 ? 'mit Rückenwind' : c < -0.3 ? 'gegen den Wind' : 'mit Seitenwind'; };
+    const fans = 'Die Heimfans sitzen hinter dem linken Malfeld: Torkicks von Weiß auf dieses Tor bekommen +0,5 auf den Mindestwert.';
+    const sides = <>
+      <button onClick={() => go({ choice: 'end', swap: false })}>Rot spielt zuerst nach rechts ({windFor(true)})</button>
+      <button onClick={() => go({ choice: 'end', swap: true })}>Rot spielt zuerst nach links ({windFor(false)})</button>
+    </>;
+    if (!t) return <><b>Anpfiff</b><button className="go-inline" onClick={() => send({ type: 'kickoff' })}>Kick-off ▸</button></>;
+    if (t.winner === 'h') return <>
+      <b>Coin Toss: Rot gewinnt!</b>
+      <span className="mt">Wähle den Kick-off (Weiß wählt dann die Seite) oder die Seite (Weiß stößt dann an). Wind {w.s} km/h, er dreht im Spiel leicht. {fans}</span>
+      <button onClick={() => go({ choice: 'kick' })}>Kick-off wählen</button>{sides}
+    </>;
+    if (t.guest.choice === 'kick') return <>
+      <b>Coin Toss: Weiß gewinnt und wählt den Kick-off</b>
+      <span className="mt">Du wählst die Seite. Wind {w.s} km/h, er dreht im Spiel leicht. {fans}</span>{sides}
+    </>;
+    return <>
+      <b>Coin Toss: Weiß gewinnt und wählt die Seite</b>
+      <span className="mt">Weiß spielt in der 1. Halbzeit {t.guest.swap ? 'nach rechts' : 'nach links'}, Rot stößt an. {fans}</span>
+      <button className="go-inline" onClick={() => go({ choice: 'kick' })}>Zum Kick-off ▸</button>
+    </>;
+  };
+
   /** Optionen eines Spielzugs (Crosslauf, Pod) in der Aktionsleiste */
   const playOptions = () => {
     if (!state) return null;
@@ -497,11 +526,12 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
             {banner && <div key={banner.key} className="banner" onAnimationEnd={() => setBanner(null)}>{banner.text}</div>}
             {duel && <DuelOverlay duel={duel} onDone={duelDone.current} />}
           </div>
-"          <div className="acts" aria-live="polite">
+          <div className="acts" aria-live="polite">
             {!busy && state && (state.flags.adv || state.flags.gadv) && <span className="why">{colorText(state.flags.adv
               ? `Vorteil für Rot läuft (sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.adv.why}. Du kannst jetzt etwas riskieren. Verliert Rot den Ball, gibt es den ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} für Rot.`
               : `Vorteil für Weiß läuft (sonst ${state.flags.gadv!.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.gadv!.why}.`)}</span>}
             {busy ? <span className="mt">Aktion läuft …</span>
+              : state && state.phase === 0 ? tossBar()
               : state?.flags.ruckDef ? defenseBar()
               : state?.flags.notice ? <><b>{state.flags.notice.kind === 'pen' ? 'Penalty für Weiß' : 'Free Kick für Weiß'}</b><span className="mt why">{colorText(`Grund: ${state.flags.notice.why}.`)}</span><button className="go-inline" onClick={() => send({ type: 'ack' })}>Verstanden, weiter ▸</button></>
               : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>

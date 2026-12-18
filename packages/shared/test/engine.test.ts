@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  breakChance, powerBonus, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  breakChance, powerBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -736,10 +736,10 @@ test('Spieluhr: Halbzeit mit Seitenwechsel beim nächsten toten Ball, danach Abp
   assert.equal(s.clock?.minutes, 10);
   const r = new Rng(5);
   let half = false, side = false, over = false;
-  const wind0 = s.wind.a;
   let ms = s.clock!.ms;
   for (let i = 0; i < 3000 && !over; i++) {
     // Die Zeit für die Entscheidung zählt nicht: Die Uhr läuft nur während der Animationen
+    const windBefore = s.wind.a;
     const res = applyCommand(s, randomCommand(s, r), 20_000);
     const animMs = res.events.reduce((a, e) => a + (e.type === 'anim' ? e.ms : 0), 0);
     if (!res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT') && !res.state.clock?.over) assert.ok(Math.abs(res.state.clock!.ms - ms - animMs) < 1e-6, 'Uhr = Animationszeit');
@@ -748,7 +748,8 @@ test('Spieluhr: Halbzeit mit Seitenwechsel beim nächsten toten Ball, danach Abp
     if (res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT')) {
       half = true;
       assert.equal(s.clock?.half, 2);
-      assert.ok(Math.abs(Math.cos(s.wind.a) + Math.cos(wind0)) < 1e-9, 'Wind dreht relativ zu den Teams');
+      // Seitenwechsel: Der Wind kommt für die Teams aus der Gegenrichtung (dazu die leichte Drehung je Phase)
+      assert.ok(Math.cos(s.wind.a) * Math.cos(windBefore) < 0 || Math.abs(Math.cos(windBefore)) < 0.2, 'Wind dreht relativ zu den Teams');
     }
     if (res.events.some(e => e.type === 'side')) side = true;
     over = !!s.clock?.over;
@@ -1307,4 +1308,41 @@ test('Kurzer Pass unter 5 m bekommt immer einen Bonus aufs Ankommen', () => {
   const near = passChance(s, c, r, r, false);
   r.y = c.y + 5.1;
   assert.ok(near - passChance(s, c, r, r, false) > 0.05, 'Sprung an der 5-m-Grenze durch den Bonus');
+});
+
+test('Coin Toss (Law 12): Gewinner wählt Kick-off oder Seite, der Gegner das andere; Wind ändert sich leicht', () => {
+  // Seeds für beide Gewinner finden
+  const find = (w: 'h' | 'g', guest?: 'kick' | 'end') => {
+    for (let seed = 1; seed < 500; seed++) {
+      const t = createMatch({ id: 'c', seed }).toss!;
+      if (t.winner === w && (!guest || t.guest.choice === guest)) return seed;
+    }
+    throw new Error('kein Seed');
+  };
+  // Heim gewinnt, wählt Kick-off: Heim stößt an (Ziel wählen), Gast wählt die Seite
+  let s = applyCommand(createMatch({ id: 'c', seed: find('h') }), { type: 'kickoff', toss: { choice: 'kick' } }).state;
+  assert.equal(s.ends?.first, 'h');
+  assert.equal(s.flags.restart?.kind, 'kickoff');
+  // Heim gewinnt, wählt Seite getauscht: Gast stößt an, Feld gespiegelt, Wind gespiegelt
+  const m = createMatch({ id: 'c', seed: find('h') });
+  const res = applyCommand(m, { type: 'kickoff', toss: { choice: 'end', swap: true } });
+  s = res.state;
+  assert.equal(s.ends?.first, 'g');
+  assert.equal(screenFlip(s), true);
+  assert.ok(res.events.some(e => e.type === 'side' && e.flip));
+  assert.ok(Math.abs(Math.cos(s.wind.a) + Math.cos(m.wind.a)) < 0.3);
+  // Gast gewinnt und nimmt die Seite: Heim stößt an
+  s = applyCommand(createMatch({ id: 'c', seed: find('g', 'end') }), { type: 'kickoff', toss: { choice: 'kick' } }).state;
+  assert.equal(s.ends?.first, 'h');
+  // Gast gewinnt und nimmt den Kick-off: Heim wählt die Seite
+  s = applyCommand(createMatch({ id: 'c', seed: find('g', 'kick') }), { type: 'kickoff', toss: { choice: 'end', swap: true } }).state;
+  assert.equal(s.ends?.first, 'g');
+  assert.equal(s.ends?.swap, true);
+  // Wind: kleine Änderung je Phase, deterministisch
+  const w0 = { a: 1, s: 20 };
+  const w1 = driftWind(w0, 7, 3);
+  assert.ok(Math.abs(w1.a - w0.a) <= 0.06 && Math.abs(w1.s - w0.s) <= 1);
+  assert.deepEqual(driftWind(w0, 7, 3), w1);
+  // Gegenwind auf das Tor des Gasts erschwert seine Torkicks
+  assert.ok(goalWind({ a: 0, s: 30 }, { x: 40, y: 35 }, { x: 10, y: 35 }).pen > goalWind({ a: Math.PI, s: 30 }, { x: 40, y: 35 }, { x: 10, y: 35 }).pen);
 });
