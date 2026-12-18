@@ -2,6 +2,7 @@
  * Spielzüge (Set-Plays) und Pod-System: Regeln und Prüfungen, die Client und Server gleich anwenden.
  */
 import { dist } from '../geometry.ts';
+import { moraleBonus } from '../fans.ts';
 import { kickRange, passRange, type PlayerState, type TeamId } from '../players.ts';
 import { RuleError, canPass, findPlayer, type MenuAction } from './rules.ts';
 import type { MatchState, SetPlay } from './types.ts';
@@ -225,7 +226,7 @@ export function commitOptions(s: MatchState): CommitOption[] {
   const out: CommitOption[] = [];
   for (let n = 0; n <= max; n++) {
     const b = rd.kind === 'ruck' ? ruckDefenseBonus(s, n) : maulDefenseBonus(s, n);
-    const chance = rd.kind === 'maul' && n === 0 ? 0 : beatChance(b.home, b.guest);
+    const chance = rd.kind === 'maul' && n === 0 ? 0 : beatChance(b.home + moraleBonus(s.crowd, 'h'), b.guest + moraleBonus(s.crowd, 'g'));
     out.push({ n, chance, label: n === 0 ? (rd.kind === 'ruck' ? 'Keiner, Linie halten' : 'Nicht binden') : `${n} Spieler` });
   }
   return out;

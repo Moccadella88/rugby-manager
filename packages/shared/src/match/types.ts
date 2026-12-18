@@ -1,3 +1,4 @@
+import type { Crowd } from '../fans.ts';
 import type { Vec } from '../geometry.ts';
 import type { PlayerState, TeamId } from '../players.ts';
 import type { Wind } from '../wind.ts';
@@ -140,6 +141,8 @@ export interface MatchState {
   clock?: MatchClock;
   /** Ergebnis des Coin Toss (vor dem Anstoß) */
   toss?: Toss;
+  /** Zuschauer: daraus der Moralbonus beider Teams in jeder Probe */
+  crowd?: Crowd;
   /** Seitenwahl: swap = Heim spielt in der 1. Halbzeit auf das andere Tor (Bildschirm gespiegelt); first = wer die 1. Halbzeit anstößt */
   ends?: { swap: boolean; first: TeamId };
   /** Wind zu Spielbeginn aus Sicht des Bildschirms (ungespiegelt), für die Seitenwahl */

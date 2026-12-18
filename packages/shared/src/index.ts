@@ -14,3 +14,4 @@ export * from './match/engine.ts';
 export * from './match/create.ts';
 export * from './protocol.ts';
 export * from './club.ts';
+export * from './fans.ts';

@@ -370,7 +370,7 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 - Vor dem Anstoß wird eine Münze geworfen. Der Gewinner wählt den Kick-off oder die Seite, der Gegner bekommt das andere. Die 2. Halbzeit stößt das andere Team an.
 - Gewinnt Rot, wählst du in der Aktionsleiste: Kick-off (Weiß wählt dann die Seite) oder eine Seite (Weiß stößt an). Gewinnt Weiß, nimmt es bei kräftigem Wind meist die Seite, sonst den Kick-off; dann wählst du die Seite. Darf Weiß die Seite wählen, nutzt es den Rückenwind mal gleich in der 1. Halbzeit (etwa 60 %) und spart ihn mal für die 2. Halbzeit auf. Der Spielbericht sagt, was Weiß gewählt hat.
 - **Wind:** Er dreht und schwankt während des Spiels leicht (je Phase etwas Richtung, gelegentlich ±1 km/h). Torkicks beider Teams berücksichtigen Seiten- und Gegenwind Richtung des jeweiligen Tors.
-- **Heimfans:** Sie sitzen hinter dem linken Malfeld. Torkicks von Weiß auf dieses Tor (Penalty, Conversion, Drop-Goal) bekommen +0,5 auf den Mindestwert.
+- **Heimfans:** Sie sitzen hinter dem linken Malfeld (Beschriftung auf dem Feld). Ihre Wirkung ist ein allgemeiner Moralbonus, siehe „Fans und Moral“.
 
 ## Law 19: Scrum
 
@@ -389,3 +389,9 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 ## Spieluhr: Zeit außerhalb der Animationen
 
 - Neben der Laufzeit vergeht auch Zeit, wenn sich Ruck und Maul bilden und Standards aufgestellt werden: Ruck 5 s, Maul 8 s, Free Kick 15 s, 22-m-Drop-out 15 s, Lineout 20 s, Gedränge 30 s, Penalty 30 s, Versuch mit Erhöhung 60 s.
+
+## Fans und Moral (Managerteil)
+
+- Fan-Faktor = eigene Fans / Plätze. Gästefans zeigen Reisebereitschaft: Sind welche da, kommen +0,5 dazu. Beispiel 50.000 Plätze, 90 % Heimfans: Heim 0,9, Gast 0,1 + 0,5 = 0,6.
+- Moralbonus in jeder Probe (Duelle, Würfe, Fangen, Torkicks): +0,5 × Fan-Faktor, im Beispiel Heim +0,45 und Gast +0,3. In der Würfelanzeige steht dann „+Fans“. Angezeigte Chancen (Pass, Durchbrechen, Ruck-Abwehr, Lineout-Abstimmung) rechnen ihn mit ein.
+- Freundschaftsspiel ohne Ticketverkauf: 5.000 Plätze, 4.500 Heim- und 500 Gästefans. Später bestimmen Ticketverkauf, Popularität, Reisebereitschaft, Entfernung und Form des Gasts, wie viele Gästefans kommen.

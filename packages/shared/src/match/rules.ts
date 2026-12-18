@@ -1,4 +1,5 @@
 import { colorText } from '../colors.ts';
+import { moraleBonus, type Crowd } from '../fans.ts';
 /**
  * Regelprüfungen, die Client (Menü, Hinweise) und Server (Validierung) gleich anwenden.
  */
@@ -45,7 +46,7 @@ export const STAND_BONUS = 0.5;
 
 export const passChance = (s: MatchState, c: PlayerState, r: PlayerState, at: Vec, inRun: boolean, chained = false): number => {
   const d = dist(c, at), near = s.players.some(g => g.team !== c.team && !g.off && dist(g, at) < 6);
-  const a = c.pas + r.bsi + (chained ? STAND_BONUS : 0) + shortPassBonus(d), b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0);
+  const a = c.pas + r.bsi + (chained ? STAND_BONUS : 0) + shortPassBonus(d) + moraleBonus(s.crowd, c.team), b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0);
   let ok = 0;
   for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) >= Math.round((y + b) * 10)) ok++;
   return ok / 36;
@@ -69,8 +70,8 @@ export function powerBonus(c: PlayerState, d: PlayerState, edge = 0): { a: numbe
 }
 
 /** Wahrscheinlichkeit, dass der Durchbruch gelingt (Gleichstand gewinnt der Tackler) */
-export function breakChance(c: PlayerState, d: PlayerState, edge = 0): number {
-  const { a, b } = powerBonus(c, d, edge);
+export function breakChance(c: PlayerState, d: PlayerState, edge = 0, crowd?: Crowd): number {
+  const pb = powerBonus(c, d, edge), a = pb.a + moraleBonus(crowd, c.team), b = pb.b + moraleBonus(crowd, d.team);
   let ok = 0;
   for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) > Math.round((y + b) * 10)) ok++;
   return ok / 36;
@@ -136,7 +137,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     if (f.contact && f.contact.carrier === p.id) {
       const d = findPlayer(s, f.contact.def);
       title = `Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}`;
-      actions.push({ id: 'c_power', label: `Durchbrechen (${Math.round(breakChance(p, d) * 100)} %)` }, { id: 'c_step', label: 'Side-Step' });
+      actions.push({ id: 'c_power', label: `Durchbrechen (${Math.round(breakChance(p, d, 0, s.crowd) * 100)} %)` }, { id: 'c_step', label: 'Side-Step' });
       if (s.players.some(r => canOffload(p, r))) actions.push({ id: 'c_offload', label: 'Offload' });
       actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden' }, { id: 'pass', label: 'Passen' });
       const co = orders.find(o => o.player === p.id);

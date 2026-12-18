@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  breakChance, powerBonus, STOP, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  breakChance, powerBonus, STOP, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
-  const s = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' }).state;
+  // Mechanik-Tests ohne Moralbonus der Fans (eigener Test unten)
+  const m = createMatch({ id: 't', seed });
+  delete m.crowd;
+  const s = applyCommand(m, { type: 'kickoff' }).state;
   // Eigener Drop-out wartet auf ein Ziel: für die Tests direkt aus dem offenen Spiel weiter
   s.flags.restart = null;
   return s;
@@ -1394,4 +1397,22 @@ test('Abwehr Mann-gegen-Mann: Verteidiger werden quer der Reihe nach ihren Gegen
   assert.equal(m.get('g13')!.id, 'b');
   assert.equal(m.get('g11')!.id, 'c');
   assert.ok(![...m.values()].some(a => a.id === 'd'), 'der äußerste Angreifer bleibt frei (Überzahl)');
+});
+
+test('Fans: Moralbonus aus dem Anteil der Fans, Gästefans mit Reisebereitschaft +0,5; wirkt in jeder Probe', () => {
+  const c = defaultCrowd('h');
+  assert.equal(fanFactor(c, 'h'), 0.9);
+  assert.equal(fanFactor(c, 'g'), 0.6);
+  assert.equal(fanFactor({ capacity: 50000, home: 'h', fans: { h: 45000, g: 5000 } }, 'g'), 0.6);
+  assert.equal(fanFactor({ capacity: 1000, home: 'h', fans: { h: 1000, g: 0 } }, 'g'), 0, 'ohne Gästefans kein Reisebonus');
+  assert.equal(moraleBonus(c, 'h'), 0.45);
+  assert.equal(moraleBonus(c, 'g'), 0.3);
+  // Im Spiel: Proben zeigen den Fan-Anteil
+  const s = applyCommand(createMatch({ id: 'f', seed: 5 }), { type: 'kickoff' });
+  assert.ok(s.state.crowd);
+  const duels = s.events.filter(e => e.type === 'duel') as { a: { stat?: string } }[];
+  assert.ok(duels.every(d => /\+Fans/.test(d.a.stat ?? '')), 'Fans in jeder Probe');
+  // Durchbrechen: Heimfans verbessern die Chance
+  const p = s.state.players.find(q => q.id === 'h8')!, d = s.state.players.find(q => q.id === 'g10')!;
+  assert.ok(breakChance(p, d, 0, { capacity: 1000, home: 'h', fans: { h: 1000, g: 0 } }) >= breakChance(p, d));
 });

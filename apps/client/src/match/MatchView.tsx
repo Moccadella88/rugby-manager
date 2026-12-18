@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
-  colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, type TossChoice,
+  colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -369,7 +369,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     const go = (toss: TossChoice) => send({ type: 'kickoff', toss });
     // Rot greift ohne Tausch in der 1. Halbzeit nach rechts an
     const windFor = (right: boolean) => { const c = Math.cos(w.a) * (right ? 1 : -1); return w.s < 8 ? 'kaum Wind' : c > 0.3 ? 'mit Rückenwind' : c < -0.3 ? 'gegen den Wind' : 'mit Seitenwind'; };
-    const fans = 'Die Heimfans sitzen hinter dem linken Malfeld: Torkicks von Weiß auf dieses Tor bekommen +0,5 auf den Mindestwert.';
+    const cr = state!.crowd, de = (v: number) => String(v).replace('.', ',');
+    const fans = cr ? `Zuschauer: ${cr.fans.h.toLocaleString('de-DE')} Rot, ${cr.fans.g.toLocaleString('de-DE')} Weiß (${cr.capacity.toLocaleString('de-DE')} Plätze). Moral in jeder Probe: Rot +${de(moraleBonus(cr, 'h'))}, Weiß +${de(moraleBonus(cr, 'g'))}.` : '';
     const sides = <>
       <button onClick={() => go({ choice: 'end', swap: false })}>Rot spielt zuerst nach rechts ({windFor(true)})</button>
       <button onClick={() => go({ choice: 'end', swap: true })}>Rot spielt zuerst nach links ({windFor(false)})</button>
@@ -456,7 +457,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
       <b>Einwurf ({count} Spieler): Wohin?</b>
       {lineoutTargets(state.players, 'h', count).map((t: LineoutTarget) => (
         <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>
-          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, teamBonus(state.team?.h.sync)))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
+          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, teamBonus(state.team?.h.sync) + moraleBonus(state.crowd, 'h')))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
         </button>
       ))}
       <span className="mt">Der Einwurf hängt vom Passen des Hookers (Nr. 2) ab: Er kann schief kommen (Scrum für den Gegner) oder gerade, aber zu kurz oder zu lang, dann wird um den freien Ball gerangelt. Danach muss die Gruppe zusammenpassen: Fänger (Fangen) und Lifter (Kraft) gehen gemeinsam hoch, sonst fällt der Ball ebenfalls frei. Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
