@@ -34,13 +34,18 @@ export const grubRange = (p: PlayerState): number => Math.round(Math.min(kickRan
 
 export const passDifficulty = (d: number): number => Math.round((0.5 + d / 6) * 10) / 10;
 
+/** Kurzer Pass unter 5 m: immer ein Bonus auf das Ankommen */
+export const SHORT_PASS = 5;
+export const SHORT_PASS_BONUS = 0.5;
+export const shortPassBonus = (d: number): number => (d < SHORT_PASS ? SHORT_PASS_BONUS : 0);
+
 /** Chance, dass ein Pass ankommt (W6 + Passen + Ballsicherheit gegen W6 + Schwierigkeit, Gleichstand für den Passgeber). */
 /** Im Stand gefangen: Der Ball ist leichter zu kontrollieren, der folgende Pass oder Kick wird genauer */
 export const STAND_BONUS = 0.5;
 
 export const passChance = (s: MatchState, c: PlayerState, r: PlayerState, at: Vec, inRun: boolean, chained = false): number => {
   const d = dist(c, at), near = s.players.some(g => g.team !== c.team && !g.off && dist(g, at) < 6);
-  const a = c.pas + r.bsi + (chained ? STAND_BONUS : 0), b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0);
+  const a = c.pas + r.bsi + (chained ? STAND_BONUS : 0) + shortPassBonus(d), b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0);
   let ok = 0;
   for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) >= Math.round((y + b) * 10)) ok++;
   return ok / 36;

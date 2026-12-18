@@ -19,7 +19,7 @@ import {
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
 } from './plays.ts';
-import { MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, LineoutSetup, MatchEvent, MatchState, MaulState, Order, PodOption, RuckDefense } from './types.ts';
 
@@ -1256,7 +1256,7 @@ export class MatchEngine {
       const stand = chain > 1 ? STAND_BONUS : 0;
       const res = this.duel({
         title: chain > 1 ? `${chain}. Pass der Kette` : inRun ? 'Pass in den Lauf' : 'Pass',
-        a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.' + (stand ? '+im Stand' : ''), bonus: c.pas + r.bsi + stand },
+        a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.' + (stand ? '+im Stand' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: c.pas + r.bsi + stand + shortPassBonus(dd) },
         b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) },
         tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
       });
@@ -1438,7 +1438,7 @@ export class MatchEngine {
     const td = this.drillBonus(from.team, kind);
     const res = this.duel({
       title,
-      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : ''), bonus: from.pas + to.bsi + drill + td },
+      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: from.pas + to.bsi + drill + td + shortPassBonus(dd) },
       // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
       b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) },
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
@@ -1808,7 +1808,7 @@ export class MatchEngine {
     // Pässe: W6 + Passen + Ballsicherheit gegen Distanz, je Station
     let from = nine;
     for (const to of path) {
-      const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd);
+      const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd) - shortPassBonus(pd);
       this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: to.x + 0.9, y: to.y - 0.9 }, h: 0.1 }, 'lin');
       if (pr !== 6 && pr + from.pas + to.bsi < need) {
         this.log(`Gast: Pass von Nr. ${from.n} auf Nr. ${to.n} fällt herunter (W6 ${pr}, ${Math.round(pd)} m).`, 'ok');

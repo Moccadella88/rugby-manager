@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1295,4 +1295,16 @@ test('Im Stand fangen und passen/kicken: Genauigkeitsbonus statt Malus', () => {
   const s = started(6);
   const c = s.players.find(p => p.id === 'h10')!, r = s.players.find(p => p.id === 'h12')!;
   assert.ok(passChance(s, c, r, r, false, true) >= passChance(s, c, r, r, false, false));
+});
+
+test('Kurzer Pass unter 5 m bekommt immer einen Bonus aufs Ankommen', () => {
+  assert.equal(shortPassBonus(4.9), 0.5);
+  assert.equal(shortPassBonus(5), 0);
+  const s = started(6);
+  const c = structuredClone(s.players.find(p => p.id === 'h10')!), r = structuredClone(s.players.find(p => p.id === 'h12')!);
+  for (const g of s.players) if (g.team === 'g') g.x = 115;
+  r.x = c.x; r.y = c.y + 4.9;
+  const near = passChance(s, c, r, r, false);
+  r.y = c.y + 5.1;
+  assert.ok(near - passChance(s, c, r, r, false) > 0.05, 'Sprung an der 5-m-Grenze durch den Bonus');
 });
