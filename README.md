@@ -8,7 +8,7 @@ Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die
 
 | Bereich | Stand |
 | --- | --- |
-| Match-Engine (`packages/shared`) | Fertig portiert, 86 Tests grün (77 Engine, 9 Training): Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
+| Match-Engine (`packages/shared`) | Fertig portiert, 87 Tests grün (78 Engine, 9 Training): Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
 | Server (`apps/server`) | Fastify + Socket.IO, Matches im Speicher, Server führt alle Befehle aus |
 | Spielzüge und Pods | Loop (10-12-10), Crosslauf mit Dummy-Option, Pod-System 1-3-3-1 nach dem Ruck mit Crash, Pop-Pass und Pass hinter den Pod. Gelungene Täuschungen binden Verteidiger und geben +1 im nächsten Kontakt. Pods hängen später am Teamskill, in der Demo immer aktiv. Am Ruck gebundene Spieler (Ballträger, Tackler, Ruck-Spieler) fehlen in Pods und Abwehr |
 | Lineout, Maul, Scrum | Lineout mit 4 oder 7 Spielern in Gruppen aus Fänger und zwei Liftern plus Schlussmann; Einwurf vorne, Mitte oder hinten, der Gegner rät, wo er hebt (−2 Timing). Nach gewonnener Gasse Maul (bis 3 Schübe) oder schnell zur 9. Scrum: der Ball kommt bei der Nr. 8 heraus |
@@ -95,7 +95,7 @@ Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exak
 
 ## Hinweis zur Entstehung
 
-Engine, Server und Client wurden nach `pnpm install` geprüft: 86 Tests grün (Engine und Training), `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
+Engine, Server und Client wurden nach `pnpm install` geprüft: 87 Tests grün (Engine und Training), `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
 
 ## Begriffe
 

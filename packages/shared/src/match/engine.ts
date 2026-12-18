@@ -18,7 +18,7 @@ import {
   aiPodRuckFormation, aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, type Formation,
 } from './formations.ts';
 import {
-  POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
+  POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
   blitzBallOption,
 } from './plays.ts';
 import { INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
@@ -961,10 +961,13 @@ export class MatchEngine {
     // Pod-System: Pod-Partner sind eingespielt und zählen bis 9 m als Unterstützer
     const pod = podSystem(this.s).active ? this.podMates(c.id) : null;
     const sup = this.team('h').filter(p => p !== c && !p.off && p.x <= c.x + 1 && (dist(p, c) <= 5 || (!!pod?.includes(p.id) && dist(p, c) <= 9))).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 3);
+    // Weitere Heim-Spieler, die es in 3 Sekunden zum Ruck schaffen (falls Weiß viele hineinschickt)
+    const late = this.team('h').filter(p => p !== c && !p.off && !sup.includes(p) && p.x <= c.x + 1 && canSupport(p, c)).sort((a, b) => dist(a, c) - dist(b, c));
     const podHelp = !!pod && sup.some(p => pod.includes(p.id) && dist(p, c) > 5);
     if (podHelp) this.log('Pod-Unterstützung: Die Pod-Partner sind sofort am Ruck.', 'ok');
     // Gast: der Tackler liegt am Ruck; die KI wägt ab, wie viele Spieler sie zusätzlich hineinschickt
-    const near = this.team('g').filter(p => dist(p, c) <= 6).sort((a, b) => dist(a, c) - dist(b, c));
+    // Nur wer den Ruck in 3 Sekunden erreicht, kann helfen (Law 15: von der eigenen Seite)
+    const near = this.team('g').filter(p => !p.off && canSupport(p, c)).sort((a, b) => dist(a, c) - dist(b, c));
     const tk = near[0] && dist(near[0], c) <= 5 ? near[0] : null;
     const want = c.x >= OPP_22 ? 2 : c.x >= HALFWAY ? (this.rnd() < 0.5 ? 1 : 2) : this.rnd() < 0.4 ? 0 : 1;
     // Zusätzliche Gast-Spieler dürfen nur von ihrer Seite (onside) in den Ruck
@@ -972,6 +975,9 @@ export class MatchEngine {
     const gk = tk ? Math.min(want + (sup.length <= 1 ? 1 : 0), 2, joiners.length) : 0;
     const gBound = tk ? [tk, ...joiners.slice(0, gk)] : [];
     if (gk) this.log(`${this.s.teamNames.g} schickt ${gk} Spieler zusätzlich in den Ruck.`);
+    // Heim antwortet in den 3 Sekunden mit weiteren Unterstützern, um den Ball zu sichern (zusammen höchstens 4)
+    const more = late.slice(0, Math.max(0, Math.min(4 - sup.length, Math.ceil(gBound.length / 2) + 1 - sup.length)));
+    if (more.length) { this.log(`${this.s.teamNames.h} schickt Nr. ${more.map(p => p.n).join(', ')} nach, um den Ball zu sichern.`, 'ok'); sup.push(...more); }
     const bound = [c, ...sup, ...gBound].map(p => p.id);
     const hs = sup.length + hb;
     const gs = gBound.length + extra;
@@ -2173,7 +2179,7 @@ export class MatchEngine {
     if (fh && !fg) this.advGuest(c, FOUL.hands('Heim', this.culprit('h', c)));
     // Der Gast hat den Ball und präsentiert ihn (+2); Heim kämpft mit Tackler (Jackal) und den geschickten Spielern
     const gs = bonus.guest, hs = bonus.home;
-    const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c)].map(p => p.id);
+    const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c, helpers.length)].map(p => p.id);
     const ra = this.d6(), rb = this.d6(), mh = this.morale('h'), mg = this.morale('g');
     // Gast hat den Ball (+1 Ballpräsentation) und gewinnt bei Gleichstand
     if (rb + hs + mh > ra + gs + mg) {

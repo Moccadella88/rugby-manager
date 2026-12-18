@@ -169,8 +169,14 @@ export const JACKAL_TCK = 2.4;
 export const RUCK_COMMIT_MAX = 3;
 /** Höchstzahl Heim-Stürmer gegen einen Maul */
 export const MAUL_COMMIT_MAX = 6;
-/** Nur Spieler bis zu dieser Entfernung können rechtzeitig in Ruck oder Maul gehen */
-export const COMMIT_REACH = 15;
+/** Unterstützer an Ruck und Maul: Nur wer die Distanz in dieser Zeit (Sekunden) überbrückt, steht zur Verfügung */
+export const SUPPORT_SECONDS = 3;
+/** Schafft der Spieler mit seinem Tempo den Weg zum Ruck in SUPPORT_SECONDS? */
+export function canSupport(p: PlayerState, at: { x: number; y: number }): boolean {
+  return dist(p, at) <= p.spd * SUPPORT_SECONDS;
+}
+/** Höchstzahl der Gast-Unterstützer am eigenen Ruck */
+export const GUEST_RUCK_MAX = 4;
 
 /**
  * Wer bei n zusätzlichen Spielern in Ruck oder Maul geht: die nächsten freien Heim-Spieler (beim Maul nur Stürmer).
@@ -182,14 +188,21 @@ export function commitHelpers(s: MatchState, n: number): PlayerState[] {
   const at = { x: rd.x, y: rd.y };
   return s.players
     // Nur wer auf der eigenen Seite steht (onside), darf von hinten in Ruck oder Maul eintreten (Law 15/16)
-    .filter(p => p.team === 'h' && !p.off && p.id !== rd.tackler && dist(p, at) <= COMMIT_REACH && p.x <= at.x + 1 && (rd.kind === 'ruck' || p.n <= 8))
+    .filter(p => p.team === 'h' && !p.off && p.id !== rd.tackler && canSupport(p, at) && p.x <= at.x + 1 && (rd.kind === 'ruck' || p.n <= 8))
     .sort((a, b) => dist(a, at) - dist(b, at))
     .slice(0, Math.max(0, n));
 }
 
-/** Gast-Unterstützer am Ruck (bis 5 m, höchstens 3) */
-export function guestRuckers(s: MatchState, carrier: PlayerState): PlayerState[] {
-  return s.players.filter(p => p.team === 'g' && !p.off && p !== carrier && dist(p, carrier) <= 5 && p.x >= carrier.x - 1).sort((a, b) => dist(a, carrier) - dist(b, carrier)).slice(0, 3);
+/**
+ * Gast-Unterstützer am eigenen Ruck: wer schon dicht dran ist (bis 5 m, höchstens 3) geht rein. Schickt Heim n Spieler,
+ * schickt der Gast innerhalb der 3 Sekunden weitere nach, um den Ball zu sichern (nur wer es rechtzeitig schafft, höchstens 4).
+ */
+export function guestRuckers(s: MatchState, carrier: PlayerState, homeN = 0): PlayerState[] {
+  const ok = s.players.filter(p => p.team === 'g' && !p.off && p !== carrier && p.x >= carrier.x - 1 && canSupport(p, carrier))
+    .sort((a, b) => dist(a, carrier) - dist(b, carrier));
+  const close = Math.min(3, ok.filter(p => dist(p, carrier) <= 5).length);
+  // Die Angreifer reagieren später als die Verteidiger, die zuerst am Ball sind: etwa einer nach je zwei Heim-Spielern
+  return ok.slice(0, Math.min(GUEST_RUCK_MAX, Math.max(close, Math.ceil(homeN / 2) + 1)));
 }
 
 /** Wahrscheinlichkeit, dass W6 + a echt größer ist als W6 + b */
@@ -206,7 +219,7 @@ export function ruckDefenseBonus(s: MatchState, n: number): { home: number; gues
   const tk = rd.tackler ? s.players.find(p => p.id === rd.tackler) : undefined;
   const helpers = commitHelpers(s, n);
   const jackal = [...(tk ? [tk] : []), ...helpers].some(p => p.tck >= JACKAL_TCK) ? 1 : 0;
-  return { home: helpers.length + jackal, guest: guestRuckers(s, c).length + 2 };
+  return { home: helpers.length + jackal, guest: guestRuckers(s, c, helpers.length).length + 2 };
 }
 
 /** Werte des Maul-Duells: Gast schiebt mit der ganzen Packung (+4, dazu Gewichtsvorteil), Heim mit n Stürmern. */

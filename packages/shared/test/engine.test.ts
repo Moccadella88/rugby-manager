@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -912,6 +912,27 @@ test('Vorteil beim Straftritt: Grund im Log, vorbei erst nach 30 m, Ballverlust 
   const fe = f.finish();
   assert.ok(fe.some(x => x.type === 'banner' && x.text === 'VORTEIL VORBEI · PENALTY'));
   assert.ok(fe.some(x => x.type === 'log' && /Vorteil vorbei - Penalty für Rot \(Test\) entfällt/.test(x.text)));
+});
+
+test('Ruck-Unterstützung: nur wer in 3 Sekunden da ist, die Angreifer schicken weitere nach', () => {
+  const s = structuredClone(started(4));
+  const c = s.players.find(p => p.id === 'g8')!, tk = s.players.find(p => p.id === 'h7')!;
+  c.x = 60; c.y = 35; tk.x = 59; tk.y = 35;
+  s.flags.ruckDef = { kind: 'ruck', carrier: c.id, tackler: tk.id, x: 60, y: 35, phase: 0, max: RUCK_COMMIT_MAX };
+  // Heim: einer knapp in Reichweite, einer knapp außerhalb (Tempo × 3 s)
+  const inR = s.players.find(p => p.id === 'h6')!, outR = s.players.find(p => p.id === 'h12')!;
+  inR.x = 60 - inR.spd * 3 + 0.5; inR.y = 35; outR.x = 60 - outR.spd * 3 - 0.5; outR.y = 35;
+  for (const p of s.players) if (p.team === 'h' && p !== tk && p !== inR && p !== outR) { p.x = 5; p.y = 5; }
+  const h = commitHelpers(s, 3).map(p => p.id);
+  assert.ok(h.includes('h6'), 'in Reichweite');
+  assert.ok(!h.includes('h12'), 'zu weit weg');
+  assert.ok(!canSupport(outR, c) && canSupport(inR, c));
+  // Gast: nur einer dicht dran, weitere in Reichweite. Schickt Heim mehr, sichert der Gast mit mehr Spielern
+  const gs = s.players.filter(p => p.team === 'g' && p !== c);
+  gs.forEach((p, i) => { p.x = i === 0 ? 62 : i < 4 ? 70 : 110; p.y = 35 + i; });
+  assert.equal(guestRuckers(s, c, 0).length, 1);
+  assert.equal(guestRuckers(s, c, 3).length, 3);
+  assert.ok(guestRuckers(s, c, 3).every(p => canSupport(p, c)));
 });
 
 test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {

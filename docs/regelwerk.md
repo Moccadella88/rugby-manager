@@ -414,3 +414,11 @@ Fliegt ein Kick im offenen Spiel über die Abwehr, reagiert das fangende Team sc
 - Wählt der Fänger den Lauf, sind sie direkt als Unterstützer da.
 - Für jede Anspielstation übernimmt der nächste freie Mitspieler deren alte Position und deckt den Raum gegen einen Konter ab.
 - Kick-offs, Drop-outs und Grubber sind ausgenommen, dort gelten die festen Aufstellungen.
+
+## Ruck und Maul: Unterstützer im 3-Sekunden-Umkreis
+
+Helfen kann nur, wer die Distanz zum Ruck oder Maul in 3 Sekunden überbrückt (Entfernung ≤ Tempo in m/s × 3) und von der eigenen Seite kommt (Law 15/16). Wer weiter weg steht, steht nicht zur Verfügung.
+
+- **Abwehr am Ruck des Gasts:** Die Auswahl „1 bis 3 Spieler“ zeigt nur Spieler, die es rechtzeitig schaffen.
+- **Weiß sichert nach:** Wer dicht dran ist (bis 5 m), geht ohnehin rein. Schickt Rot Spieler, schickt Weiß innerhalb der 3 Sekunden etwa einen pro zwei Rot-Spieler nach (höchstens 4), weil die Verteidiger zuerst am Ball sind.
+- **Ruck von Rot:** Weiß kann nur mit Spielern im 3-Sekunden-Umkreis kontern. Schickt Weiß viele, schickt Rot aus demselben Umkreis Unterstützer nach (zusammen höchstens 4).

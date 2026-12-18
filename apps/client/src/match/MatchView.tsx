@@ -445,7 +445,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
         </button>}
         <span className="mt">Blitz kostet Kondition, alle müssen danach wieder hinter die Abseitslinie. Raum: Linie rückt 4 m auf, Bonus im ersten Tackle. Ball: Chance, den ersten Pass rauszufangen (Entfernung, Tempo, Ballsicherheit). Misslingt es, klafft dort eine Lücke. Gegen einen Kick läuft der Blitz ins Leere.</span>
       </>}
-      <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Rot). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
+      <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Nur wer den Ruck in 3 Sekunden erreicht, steht zur Verfügung. Weiß schickt dann ebenfalls Unterstützer nach. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Rot). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
     </>;
   };
 
