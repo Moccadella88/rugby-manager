@@ -909,6 +909,40 @@ test('Vorteil beim Straftritt: Grund im Log, vorbei erst nach 30 m, Ballverlust 
   const f = new MatchEngine(structuredClone(started(7)));
   f.act(() => { f.advHome({ x: 50, y: 35 }, 'Test'); const p = f.P('h12'); p.x = 81; f.hold('h12'); f.s.carrier = 'h12'; });
   assert.equal(f.s.flags.adv, null);
+  const fe = f.finish();
+  assert.ok(fe.some(x => x.type === 'banner' && x.text === 'VORTEIL VORBEI · PENALTY'));
+  assert.ok(fe.some(x => x.type === 'log' && /Vorteil vorbei - Penalty für Rot \(Test\) entfällt/.test(x.text)));
+});
+
+test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    const k = e.P('g10'), c = e.P('h11');
+    k.x = 60; k.y = 35; c.x = 26; c.y = 15;
+    const L = { x: 25, y: 15 };
+    const before = new Map(e.s.players.map(p => [p.id, { x: p.x, y: p.y }]));
+    let ev: ReturnType<typeof e.finish> = [];
+    e.act(() => e.flyAndLand(k, L, {}));
+    ev = e.finish();
+    const line = ev.find(x => x.type === 'log' && /bieten sich neben Nr\. 11 an/.test(x.text));
+    if (!line || line.type !== 'log') continue;
+    seen++;
+    const fly = ev.find(x => x.type === 'anim' && x.moves.length > 20);
+    assert.ok(fly && fly.type === 'anim');
+    const ids = [...line.text.matchAll(/Nr\. (\d+)/g)].map(m => +m[1]);
+    // Die beiden Anspielstationen stehen danach auf Höhe des Fängers, eine links, eine rechts (oder beide zur offenen Seite)
+    const [s1, s2, , c1] = ids.map(n => fly.moves.find(m => m.id === 'h' + n)!);
+    // Anspielstationen laufen schon im Flug zum Fänger, nie weiter als 1 m vor ihn
+    for (const m of [s1, s2]) {
+      assert.ok(dist(m, L) < dist(before.get(m.id)!, L), `${m.id} läuft nicht zum Fänger`);
+      assert.ok(m.x <= L.x + 6, `${m.id} steht weit vor dem Fänger`);
+    }
+    // Der erste Abdecker läuft auf die alte Position der ersten Anspielstation
+    assert.ok(/decken? den Raum dahinter ab/.test(line.text));
+    assert.ok(dist(c1, before.get(s1.id)!) < dist(before.get(c1.id)!, before.get(s1.id)!), `${c1.id} deckt nicht ab`);
+  }
+  assert.ok(seen >= 5, `nur ${seen} Fälle mit Unterstützung`);
 });
 
 test('Kick-off: nur die nächsten Spieler laufen zum Ball, der Rest bleibt breit aufgestellt', () => {

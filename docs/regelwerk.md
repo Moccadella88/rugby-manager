@@ -58,7 +58,7 @@ Diese Laws legen den Rahmen fest. Im Match sind sie meist feste Regel oder Teil 
 
 ## Laws 7–8: Vorteil und Punkte
 
-Vorteil beim Straftritt läuft lange: erst nach 30 m erlaufenem Raumgewinn ist er vorbei. Bringt er nichts, gibt es den ursprünglichen Straftritt mit allen Optionen (Kick aufs Tor, Kick to Touch, Antippen und laufen, Scrum).
+Vorteil beim Straftritt läuft lange: erst nach 30 m erlaufenem Raumgewinn ist er vorbei. Der Schiedsrichter sagt das an: „Vorteil vorbei - Penalty“ (oder „- Scrum“) mit dem Grund, damit klar ist, welche Sanktion entfällt. Das gilt auch, wenn während des Vorteils ein Try fällt. Bringt er nichts, gibt es den ursprünglichen Straftritt mit allen Optionen (Kick aufs Tor, Kick to Touch, Antippen und laufen, Scrum).
 
 **Vorteil (Law 7).** Nach World Rugby muss der Vorteil klar und echt sein, eine bloße Gelegenheit reicht nicht. Umsetzung:
 
@@ -405,3 +405,12 @@ Am Ruck des Gasts wählt Heim neben der Zahl der Spieler im Ruck auch die Abwehr
 - **Blitz (Ball):** Der Verteidiger mit der besten Chance läuft in den ersten flachen Pass (auf die Nr. 10 oder den nächsten Back). Probe: W6 + Ballsicherheit + Tempo − Entfernung/4 (+ Fans) ≥ 6. Gelingt sie, hat Heim den Ball am Abfangpunkt. Misslingt sie, ist er vorbeigelaufen und an seiner Stelle klafft eine Lücke, die Weiß im selben Angriff nutzen kann. Die angezeigte Chance ist eine Schätzung für den erwarteten ersten Pass.
 - **Kondition:** Ein Blitz zählt wie zwei zusätzliche Phasen für die Müdigkeit der Abwehr. Müde Verteidiger stehen danach häufiger im Abseits.
 - **Kick:** Kickt Weiß, läuft der Blitz ins Leere.
+
+## Kick fangen: Anspielstationen und Absicherung
+
+Fliegt ein Kick im offenen Spiel über die Abwehr, reagiert das fangende Team schon, während der Ball in der Luft ist:
+
+- Die zwei nächsten Mitspieler, die es rechtzeitig auf Höhe des Fängers schaffen, laufen sich links und rechts von ihm anspielbar (6 m seitlich, 1,5 m dahinter, weil der Pass nach hinten gehen muss). Steht der Fänger an der Seitenlinie, gehen beide zur offenen Seite.
+- Wählt der Fänger den Lauf, sind sie direkt als Unterstützer da.
+- Für jede Anspielstation übernimmt der nächste freie Mitspieler deren alte Position und deckt den Raum gegen einen Konter ab.
+- Kick-offs, Drop-outs und Grubber sind ausgenommen, dort gelten die festen Aufstellungen.

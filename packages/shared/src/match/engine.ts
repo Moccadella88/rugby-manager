@@ -88,6 +88,8 @@ const FOUL = {
   scrum: (t: string) => `Die ${t}-Packung bricht unter dem Druck ein und lässt das Scrum zusammenfallen. Ein Scrum muss stabil gehalten werden, Einknicken oder Zusammenbrechen wird bestraft (Law 19)`,
 };
 
+/** Anspielstationen beim Fang eines Kicks: seitlicher Abstand zum Fänger und wie weit dahinter (Meter) */
+const SUPPORT_W = 6, SUPPORT_BACK = 1.5;
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
 const ADV_GAIN = 30;
 /** Beim Scrum-Vorteil (Knock-on) reicht weniger Raumgewinn, bis er vorbei ist */
@@ -365,8 +367,8 @@ export class MatchEngine {
     this.s.wind = driftWind(this.s.wind, this.s.seed, this.s.phase);
     // Law 7: Vorteil beim Straftritt ist erst nach 30 m erlaufenem Raumgewinn vorbei (gekickte Meter zählen nicht)
     const held = this.s.ball.held ? this.P(this.s.ball.held) : null;
-    if (f.adv && held?.team === 'h' && held.x >= f.adv.x + advGain(f.adv.kind)) { this.log(`Vorteil vorbei: Heim hat ${advGain(f.adv.kind)} m Raum gewonnen.`, 'ok'); f.adv = null; }
-    if (f.gadv && held?.team === 'g' && held.x <= f.gadv.x - advGain(f.gadv.kind)) { this.log(`Vorteil vorbei: Gast hat ${advGain(f.gadv.kind)} m Raum gewonnen.`); f.gadv = null; }
+    if (f.adv && held?.team === 'h' && held.x >= f.adv.x + advGain(f.adv.kind)) this.advOver('h', `Heim hat ${advGain(f.adv.kind)} m Raum gewonnen`);
+    if (f.gadv && held?.team === 'g' && held.x <= f.gadv.x - advGain(f.gadv.kind)) this.advOver('g', `Gast hat ${advGain(f.gadv.kind)} m Raum gewonnen`);
     if (f.offside && --f.offside.n <= 0) f.offside = null;
     for (const p of this.s.players) {
       if (p.off && --p.off === 0) {
@@ -622,6 +624,16 @@ export class MatchEngine {
     this.s.flags.adv = { x: at.x, y: at.y, why, kind };
     this.banner(kind === 'scrum' ? 'VORTEIL · SCRUM' : 'VORTEIL · PENALTY');
     this.log(`${kind === 'scrum' ? 'Fehler' : 'Foul'}: ${why}. Vorteil Heim (sonst ${kind === 'scrum' ? 'Scrum' : 'Penalty'}), es wird weitergespielt (vorbei nach ${advGain(kind)} m erlaufenem Raumgewinn).`, 'ok');
+  }
+
+  /** Vorteil ist vorbei (Law 7): Der Schiedsrichter sagt an, welche Sanktion damit entfällt. */
+  advOver(t: TeamId, why: string): void {
+    const f = this.s.flags, a = t === 'h' ? f.adv : f.gadv;
+    if (!a) return;
+    if (t === 'h') f.adv = null; else f.gadv = null;
+    const sanc = a.kind === 'scrum' ? 'Scrum' : 'Penalty', team = t === 'h' ? 'Heim' : 'Gast';
+    this.banner(`VORTEIL VORBEI · ${sanc.toUpperCase()}${t === 'g' ? ' GAST' : ''}`);
+    this.log(`Vorteil vorbei - ${sanc} für ${team} (${a.why}) entfällt: ${why}.`, t === 'h' ? 'ok' : undefined);
   }
 
   /** Vorteil für Gast (Law 7). */
@@ -2180,7 +2192,7 @@ export class MatchEngine {
   /** Versuch des Gasts, Conversion, danach Kick-off durch Heim (das Team, das den Versuch kassiert hat). */
   aiTry(c: PlayerState): void {
     this.addTime(STOP.conversion);
-    this.s.flags.adv = null; this.s.flags.gadv = null;
+    this.advOver('g', 'der Try zählt'); this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.g += 5; this.scoreEv();
     this.banner('TRY GAST');
     this.log(`Try für ${this.s.teamNames.g}: Nr. ${c.n} ${c.name} legt ab. +5`, 'bad');
@@ -2390,6 +2402,33 @@ export class MatchEngine {
       new Set(active.filter(p => p.team === team && p !== best && p !== chase && !skip(p)).sort((a, b) => dist(a, L) - dist(b, L)).slice(0, n).map(p => p.id));
     const recTeam: TeamId = kt === 'h' ? 'g' : 'h';
     const helpers = near(recTeam, 3, () => false), chasers = near(kt, 3, p => offs.has(p.id));
+    // Offenes Spiel (Überkick): Die zwei nächsten Mitspieler des Fängers laufen sich schon im Flug auf seiner Höhe anspielbar frei,
+    // links und rechts etwas hinter ihm (der Pass muss nach hinten gehen). Andere Spieler übernehmen ihre bisherigen Positionen
+    // und decken den Raum gegen einen Konter ab.
+    const support = new Map<string, Vec>(), cover = new Map<string, Vec>();
+    const catcher = first[recTeam]?.p;
+    if (catcher && !o.restart && !o.grub) {
+      // Anspielbar ist nur, wer im Flug auf Höhe des Fängers oder dahinter kommt: Spieler weit vor dem Fänger scheiden aus
+      const ahead = (p: PlayerState) => (L.x - p.x) * dir - Math.max(0, T - REACT) * p.spd * 0.95;
+      const sup = active.filter(p => p.team === recTeam && p !== catcher && p.n !== 9 && !offs.has(p.id) && ahead(p) <= SUPPORT_BACK)
+        .sort((a, b) => dist(a, L) - dist(b, L)).slice(0, 2);
+      const room = (y: number) => y >= 4 && y <= H - 4;
+      const sides: number[] = sup.map(q => (q.y >= L.y ? 1 : -1));
+      if (sides.length === 2 && sides[0] === sides[1]) sides[1] = -sides[0];
+      sup.forEach((q, i) => {
+        let side = sides[i];
+        if (!room(L.y + side * SUPPORT_W)) side = -side;
+        const wide = sup.length === 2 && !room(L.y + sides[1 - i] * SUPPORT_W) ? 2 : 1;
+        support.set(q.id, inField({ x: L.x + dir * SUPPORT_BACK, y: clamp(L.y + side * SUPPORT_W * wide, 3, H - 3) }));
+        helpers.delete(q.id);
+      });
+      const free = active.filter(p => p.team === recTeam && p !== catcher && !support.has(p.id) && !helpers.has(p.id) && p.n !== 9 && !offs.has(p.id));
+      for (const q of sup) {
+        const c = free.filter(p => !cover.has(p.id)).sort((a, b) => dist(a, q) - dist(b, q))[0];
+        if (c) cover.set(c.id, { x: q.x, y: q.y });
+      }
+      if (sup.length) this.log(`${recTeam === 'h' ? 'Rot' : 'Weiß'}: ${sup.map(q => `Nr. ${q.n}`).join(' und ')} ${sup.length === 1 ? 'bietet sich' : 'bieten sich'} neben Nr. ${catcher.n} an${cover.size ? `, ${[...cover.keys()].map(id => `Nr. ${this.P(id).n}`).join(' und ')} ${cover.size === 1 ? 'deckt' : 'decken'} den Raum dahinter ab` : ''}.`);
+    }
     const moves: [PlayerState, Vec][] = active.map(p => {
       // Fänger und (beim Luftkampf) der Jäger laufen unter den Ball
       const contest = high && !!rec && p === chase;
@@ -2397,7 +2436,9 @@ export class MatchEngine {
       if (contest) return [p, inField({ x: L.x + dir * 0.7, y: L.y })] as [PlayerState, Vec];
       let toward: Vec;
       const side = p.y >= L.y ? 1 : -1;
-      if (helpers.has(p.id)) toward = { x: L.x + dir * 2.5, y: L.y + side * 2.5 };
+      if (support.has(p.id)) toward = support.get(p.id)!;
+      else if (cover.has(p.id)) toward = cover.get(p.id)!;
+      else if (helpers.has(p.id)) toward = { x: L.x + dir * 2.5, y: L.y + side * 2.5 };
       // Die 9 des fangenden Teams läuft zum Fänger, um nach dem nächsten Kontakt den Ball zu spielen
       else if (p.team === recTeam && p.n === 9 && !offs.has(p.id)) toward = { x: L.x + dir * 3, y: L.y };
       else if (chasers.has(p.id)) toward = { x: L.x - dir * 4, y: L.y + side * 3 };
@@ -2626,7 +2667,7 @@ export class MatchEngine {
   /** Versuch (5) und sichtbare Erhöhung in Linie mit der Ablage (Law 8), danach Anstoß. */
   tryScored(c: PlayerState): void {
     this.addTime(STOP.conversion);
-    this.s.flags.adv = null; this.s.flags.gadv = null;
+    this.advOver('h', 'der Try zählt'); this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.h += 5; this.scoreEv();
     this.banner('TRY!');
     this.log(`Try! Nr. ${c.n} ${c.name} legt ab. +5`, 'ok');
