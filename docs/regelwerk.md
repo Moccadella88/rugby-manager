@@ -368,7 +368,7 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 ## Law 12: Coin Toss und Seitenwahl
 
 - Vor dem Anstoß wird eine Münze geworfen. Der Gewinner wählt den Kick-off oder die Seite, der Gegner bekommt das andere. Die 2. Halbzeit stößt das andere Team an.
-- Gewinnt Rot, wählst du in der Aktionsleiste: Kick-off (Weiß nimmt die Seite mit Rückenwind) oder eine Seite (Weiß stößt an). Gewinnt Weiß, nimmt es bei kräftigem Wind die Seite mit Rückenwind, sonst meist den Kick-off; dann wählst du die Seite.
+- Gewinnt Rot, wählst du in der Aktionsleiste: Kick-off (Weiß wählt dann die Seite) oder eine Seite (Weiß stößt an). Gewinnt Weiß, nimmt es bei kräftigem Wind meist die Seite, sonst den Kick-off; dann wählst du die Seite. Darf Weiß die Seite wählen, nutzt es den Rückenwind mal gleich in der 1. Halbzeit (etwa 60 %) und spart ihn mal für die 2. Halbzeit auf. Der Spielbericht sagt, was Weiß gewählt hat.
 - **Wind:** Er dreht und schwankt während des Spiels leicht (je Phase etwas Richtung, gelegentlich ±1 km/h). Torkicks beider Teams berücksichtigen Seiten- und Gegenwind Richtung des jeweiligen Tors.
 - **Heimfans:** Sie sitzen hinter dem linken Malfeld. Torkicks von Weiß auf dieses Tor (Penalty, Conversion, Drop-Goal) bekommen +0,5 auf den Mindestwert.
 

@@ -1346,3 +1346,15 @@ test('Coin Toss (Law 12): Gewinner wählt Kick-off oder Seite, der Gegner das an
   // Gegenwind auf das Tor des Gasts erschwert seine Torkicks
   assert.ok(goalWind({ a: 0, s: 30 }, { x: 40, y: 35 }, { x: 10, y: 35 }).pen > goalWind({ a: Math.PI, s: 30 }, { x: 40, y: 35 }, { x: 10, y: 35 }).pen);
 });
+
+test('Coin Toss: Weiß nutzt den Rückenwind mal gleich, mal spart es ihn für die 2. Halbzeit auf', () => {
+  let tail = 0, save = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const m = createMatch({ id: 'w', seed }), sw = m.toss!.guestSwap!;
+    if (m.wind.s < 8 || Math.abs(Math.cos(m.wind.a)) < 0.3) continue;
+    // Weiß greift ohne Tausch nach links an: Rückenwind, wenn der Wind nach links weht
+    const tailwind = (Math.cos(m.wind.a) < 0) !== sw;
+    if (tailwind) tail++; else save++;
+  }
+  assert.ok(tail > save && save > 10, `Rückenwind gleich ${tail}, aufgespart ${save}`);
+});

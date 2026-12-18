@@ -422,12 +422,12 @@ export class MatchEngine {
    */
   coinToss(choice?: TossChoice): void {
     const t = this.s.toss, w = this.s.wind;
-    // Gast wählt die Seite mit Rückenwind für die 1. Halbzeit (er greift auf dem Bildschirm nach links an)
-    const guestSwap = Math.cos(w.a) > 0;
+    // Gast wählt seine Seite: Rückenwind gleich nutzen oder für die 2. Halbzeit aufsparen (beim Coin Toss festgelegt)
+    const guestSwap = t?.guestSwap ?? Math.cos(w.a) > 0;
     let swap = false, first: TeamId = 'g';
     if (t && choice) {
       if (t.winner === 'h') {
-        if (choice.choice === 'kick') { first = 'h'; swap = guestSwap; this.log(`Coin Toss: ${this.s.teamNames.h} gewinnt und wählt den Kick-off. ${this.s.teamNames.g} wählt die Seite${swap ? ' und tauscht' : ''}.`); }
+        if (choice.choice === 'kick') { first = 'h'; swap = guestSwap; this.log(`Coin Toss: ${this.s.teamNames.h} gewinnt und wählt den Kick-off. ${this.s.teamNames.g} wählt die Seite${swap ? ' und tauscht' : ''}${this.guestWindNote(swap)}.`); }
         else { swap = choice.swap; this.log(`Coin Toss: ${this.s.teamNames.h} gewinnt und wählt die Seite${swap ? ' (getauscht)' : ''}. ${this.s.teamNames.g} stößt an.`); }
       } else if (t.guest.choice === 'kick') {
         swap = choice.choice === 'end' ? choice.swap : false;
@@ -435,12 +435,20 @@ export class MatchEngine {
         this.log(`Coin Toss: ${this.s.teamNames.g} gewinnt und wählt den Kick-off. ${this.s.teamNames.h} wählt die Seite${swap ? ' und tauscht' : ''}.`);
       } else {
         swap = t.guest.swap; first = 'h';
-        this.log(`Coin Toss: ${this.s.teamNames.g} gewinnt und wählt die Seite${swap ? ' (getauscht)' : ''}. ${this.s.teamNames.h} stößt an.`);
+        this.log(`Coin Toss: ${this.s.teamNames.g} gewinnt und wählt die Seite${swap ? ' (getauscht)' : ''}${this.guestWindNote(swap)}. ${this.s.teamNames.h} stößt an.`);
       }
     }
     this.s.ends = { swap, first };
     if (swap) { this.s.wind = mirrorWind(this.s.wind); this.ev.push({ type: 'side', flip: screenFlip(this.s) }); }
     return first === 'h' ? this.homeKickoff() : this.kickoff(true);
+  }
+
+  /** Wie spielt der Gast in der 1. Halbzeit mit dieser Seitenwahl? */
+  guestWindNote(swap: boolean): string {
+    const w = this.s.wind0 ?? this.s.wind;
+    if (w.s < 8) return '';
+    const c = -Math.cos(w.a) * (swap ? -1 : 1);
+    return c > 0.3 ? ', Rückenwind in der 1. Halbzeit' : c < -0.3 ? ', spart sich den Rückenwind für die 2. Halbzeit auf' : '';
   }
 
   /** Torkick des Gasts: Wind Richtung eigenes Tor und Heimfans hinter dem Tor (−0,5). */

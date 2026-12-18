@@ -109,6 +109,8 @@ export interface Toss {
   winner: TeamId;
   /** Entscheidung des Gasts, falls er gewinnt: Kick-off oder Seite (swap = Seiten getauscht) */
   guest: TossChoice;
+  /** Seite, die der Gast nimmt, wenn er wählen darf (Rückenwind gleich nutzen oder für die 2. Halbzeit aufsparen) */
+  guestSwap?: boolean;
 }
 
 export interface Tactics {

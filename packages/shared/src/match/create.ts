@@ -47,9 +47,12 @@ function rollToss(seed: number, wind: { a: number; s: number }): Toss {
   const h = Math.imul(seed ^ 0x5f3759df, 0x45d9f3b) >>> 0;
   const winner: TeamId = h & 1 ? 'h' : 'g';
   const strong = wind.s >= 15 && Math.abs(Math.cos(wind.a)) > 0.4;
-  // Gast greift nach links an (−x): Rückenwind, wenn der Wind nach links weht; sonst Seiten tauschen
-  const guest: TossChoice = strong || (h >>> 1) % 3 === 0 ? { choice: 'end', swap: Math.cos(wind.a) > 0 } : { choice: 'kick' };
-  return { winner, guest };
+  // Gast greift nach links an (−x): Rückenwind in der 1. Halbzeit, wenn der Wind nach links weht (sonst Seiten tauschen).
+  // Mal nutzt er den Rückenwind gleich, mal spart er ihn für die 2. Halbzeit auf (etwa 60 zu 40).
+  const tailFirst = ((h >>> 3) % 5) < 3;
+  const guestSwap = tailFirst ? Math.cos(wind.a) > 0 : Math.cos(wind.a) <= 0;
+  const guest: TossChoice = strong || (h >>> 1) % 3 === 0 ? { choice: 'end', swap: guestSwap } : { choice: 'kick' };
+  return { winner, guest, guestSwap };
 }
 
 const teamValues = (t: TeamInfo) => ({ sync: t.sync ?? TEAM_NEUTRAL, setplay: t.setplay ?? TEAM_NEUTRAL, pod: t.pod ?? TEAM_NEUTRAL });

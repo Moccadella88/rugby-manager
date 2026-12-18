@@ -377,7 +377,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     if (!t) return <><b>Anpfiff</b><button className="go-inline" onClick={() => send({ type: 'kickoff' })}>Kick-off ▸</button></>;
     if (t.winner === 'h') return <>
       <b>Coin Toss: Rot gewinnt!</b>
-      <span className="mt">Wähle den Kick-off (Weiß wählt dann die Seite) oder die Seite (Weiß stößt dann an). Wind {w.s} km/h, er dreht im Spiel leicht. {fans}</span>
+      <span className="mt">Wähle den Kick-off (Weiß wählt dann die Seite) oder die Seite (Weiß stößt dann an). Rückenwind kannst du gleich nutzen oder für die 2. Halbzeit aufsparen. Wind {w.s} km/h, er dreht im Spiel leicht. {fans}</span>
       <button onClick={() => go({ choice: 'kick' })}>Kick-off wählen</button>{sides}
     </>;
     if (t.guest.choice === 'kick') return <>
@@ -386,7 +386,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     </>;
     return <>
       <b>Coin Toss: Weiß gewinnt und wählt die Seite</b>
-      <span className="mt">Weiß spielt in der 1. Halbzeit {t.guest.swap ? 'nach rechts' : 'nach links'}, Rot stößt an. {fans}</span>
+      <span className="mt">Weiß spielt in der 1. Halbzeit {t.guest.swap ? 'nach rechts' : 'nach links'} ({windFor(!!t.guest.swap) === 'gegen den Wind' ? 'gegen den Wind, Weiß spart sich den Rückenwind für die 2. Halbzeit auf' : windFor(!!t.guest.swap)}), Rot stößt an. {fans}</span>
       <button className="go-inline" onClick={() => go({ choice: 'kick' })}>Zum Kick-off ▸</button>
     </>;
   };
