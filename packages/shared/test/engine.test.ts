@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, KICK_MAX, freeKickRange, POSTS, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -968,6 +968,55 @@ test('Härtere Sanktion: Läuft ein Penalty-Vorteil, wird aus einem Free Kick ei
   assert.ok(ev.some(x => x.type === 'log' && /härtere Sanktion, Penalty statt Free Kick/.test(x.text)));
 });
 
+test('Kickweite: höchstens 60 m, Drop-Kick kürzer, Free Kick nie über 60 m', () => {
+  const s = started(1);
+  for (const p of s.players) {
+    assert.ok(kickRange(p) <= KICK_MAX && freeKickRange(p) <= KICK_MAX, `${p.id} ${kickRange(p)}`);
+    assert.ok(dropKickRange(p) < kickRange(p));
+  }
+  const top = { ...findPlayer(s, 'h10'), rt: { ...findPlayer(s, 'h10').rt!, kck: 100, str: 100, tec: 100 } };
+  assert.equal(kickRange(top), 60);
+  assert.ok(kickRange(findPlayer(s, 'h10')) < 60);
+  // Penalty zur Seitenlinie: Ziel wird auf 60 m gekürzt
+  const t = structuredClone(s); t.flags.pen = 'h10'; t.carrier = 'h10'; t.ball.held = 'h10';
+  const k = findPlayer(t, 'h10'); k.x = 20; k.y = 35;
+  const [o] = normalizeOrders(t, [{ player: 'h10', type: 'kick', x: 110, y: -2, free: true, pen: true }]);
+  assert.ok(dist(k, o as { x: number; y: number }) <= KICK_MAX + 0.01);
+});
+
+test('Passempfänger: Im Stand fangen und Drop Kick, nur in Reichweite', () => {
+  const s = tenHasBall(3);
+  const r = findPlayer(s, 'h12'), c = findPlayer(s, 'h10');
+  c.x = 82; c.y = 30; r.x = 80; r.y = 36;
+  const menu = availableActions(s, [{ player: 'h10', type: 'pass', to: 'h12' }], ['h12'])!;
+  assert.ok(menu.actions.some(a => a.id === 'rdrop'), menu.actions.map(a => a.id).join(','));
+  const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'pass', to: 'h12' }, { player: 'h12', type: 'kick', x: POSTS.x, y: POSTS.y, drop: true }] });
+  assert.ok(res.events.some(e => e.type === 'duel' && e.title === 'Drop-Goal') || res.events.some(e => e.type === 'banner' && e.text === 'VORPASS') || res.events.some(e => e.type === 'duel' && e.title === 'Pass' && !e.win));
+  // Zu weit weg: keine Option, und der Befehl wird abgelehnt
+  const far = tenHasBall(3);
+  findPlayer(far, 'h10').x = 32; findPlayer(far, 'h12').x = 30;
+  assert.ok(!availableActions(far, [{ player: 'h10', type: 'pass', to: 'h12' }], ['h12'])!.actions.some(a => a.id === 'rdrop'));
+  assert.throws(() => normalizeOrders(far, [{ player: 'h10', type: 'pass', to: 'h12' }, { player: 'h12', type: 'kick', x: POSTS.x, y: POSTS.y, drop: true }]), RuleError);
+});
+
+test('Grubber im Angriff: flach, kurze Reichweite, darf Richtung Seitenlinie gehen', () => {
+  const s = tenHasBall(4);
+  const c = findPlayer(s, 'h10');
+  c.x = 50; c.y = 60;
+  const menu = availableActions(s, [], ['h10'])!;
+  assert.ok(menu.actions.some(a => a.id === 'grub'));
+  const [o] = normalizeOrders(s, [{ player: 'h10', type: 'kick', x: 90, y: 72, grub: true }]);
+  assert.ok(o.type === 'kick' && o.grub && dist(c, o) <= grubRange(c) + 0.01);
+  let out = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const t = tenHasBall(seed); const k = findPlayer(t, 'h10'); k.x = 50; k.y = 64;
+    const r = applyCommand(t, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 70, y: 72, grub: true }] });
+    assert.ok(r.events.some(e => e.type === 'duel' && e.title === 'Grubber'));
+    if (logs(r.events).some(x => /springt ins Seitenaus/.test(x))) out++;
+  }
+  assert.ok(out > 0, 'Grubber springt auch mal ins Aus');
+});
+
 test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {
   let seen = 0;
   for (let seed = 1; seed <= 10; seed++) {
@@ -1300,7 +1349,7 @@ test('Cross-Kick: Jäger steht flach, Ball hoch in den Raum vor ihn; Grubber vom
   const a = applyCommand(g, { type: 'turn', orders: [] });
   assert.ok(logs(a.events).some(t => /nimmt den Ball vom Boden auf/.test(t)));
   const b = applyCommand(g, { type: 'turn', orders: [k] });
-  assert.ok(logs(b.events).some(t => /grubbert den Ball vom Boden/.test(t)));
+  assert.ok(logs(b.events).some(t => /setzt einen flachen Grubber/.test(t)));
 });
 
 test('Einwurf hängt vom Hooker ab: kommt an, verfehlt den Fänger oder schief', () => {

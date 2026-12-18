@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
+  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -32,7 +32,7 @@ const HINT: Record<Mode, string> = {
   podOpt: 'Pod-Spielzug: Wähle die Option. Der Gegner sieht drei mögliche Ballträger.',
   podTo: 'Pod-Spielzug: Klicke den grün markierten Empfänger an.',
   crossKick: 'Cross-Kick: Klicke den grün markierten Jäger an (meist der Flügel). Er stellt sich flach auf, der Kicker schlägt den Ball hoch in den Raum vor ihn.',
-  grub: 'Grubber: Klicke aufs Feld, wohin der Ball flach weitergekickt wird (gelber Kreis). Esc bricht ab.',
+  grub: 'Grubber: Klicke aufs Feld, wohin der Ball flach gekickt wird (gelber Kreis). Er springt öfter und ist schwer zu kontrollieren. Springt er im Feld auf und dann ins Aus, zählt der Raumgewinn (Lineout für den Gegner). Esc bricht ab.',
 };
 
 /** Modi, in denen ein grün markierter Mitspieler angeklickt wird */
@@ -171,7 +171,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     }
     if (kicking(m)) {
       // Kicker: der Ballträger, oder der ausgewählte Passempfänger (fängt im Stand und kickt)
-      if (m === 'grub' && s.flags.ground) setOrder({ player: s.flags.ground.id, type: 'kick', x: w.x, y: w.y, grub: true });
+      if (m === 'grub') setOrder({ player: s.flags.ground?.id ?? s.carrier, type: 'kick', x: w.x, y: w.y, grub: true });
       else {
         const c = ps.length === 1 && ps[0].id !== s.carrier && m === 'kick' ? ps[0] : findPlayer(s, s.carrier);
         setOrder({ player: c.id, type: 'kick', x: w.x, y: w.y, free: m !== 'kick', pen: m === 'touch' });
@@ -307,8 +307,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
       }
       // Kreis nur beim Kick (Reichweite); beim Laufen zählt nur die Richtung
       if (mode === 'restart' && state.flags.restart) { const k = P(state.flags.restart.kicker); o.ranges.push({ at: k, r: dropKickRange(k) }); }
-      if (mode === 'grub' && state.flags.ground) { const p = P(state.flags.ground.id); o.ranges.push({ at: p, r: grubRange(p) }); }
-      else if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: kickRange(p) + (mode === 'kick' ? 0 : 15) }); }
+      if (mode === 'grub') { const p = P(state.flags.ground?.id ?? state.carrier); o.ranges.push({ at: p, r: grubRange(p) }); }
+      else if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: mode === 'kick' ? kickRange(p) : freeKickRange(p) }); }
       if (mode === 'pass' || mode === 'offload') {
         const c = mode === 'pass' ? passerOf(state, orders, sel) : P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
         const used = c.id !== state.carrier ? passChain(orders, state.carrier) : [];
@@ -353,6 +353,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
       case 'play_loop': return setMode('loop');
       case 'play_cross': return setMode('cross');
       case 'play_crosskick': return setMode('crossKick');
+      // Passempfänger fängt im Stand und tritt sofort einen Drop Kick aufs Tor
+      case 'rdrop': return sel.length === 1 ? setOrder({ player: sel[0], type: 'kick', x: POSTS.x, y: POSTS.y, drop: true }) : undefined;
       case 'pickup': return send({ type: 'turn', orders: orders.filter(o => o.type === 'run' && o.player !== state.flags.ground?.id) });
       case 'pass':
         { const pc = passerOf(state, orders, sel);

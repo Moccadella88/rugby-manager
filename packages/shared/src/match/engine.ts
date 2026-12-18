@@ -241,7 +241,7 @@ export class MatchEngine {
         this.act(() => this.goalKick(c, 'pen'));
         return;
       case 'drop':
-        if (!homeBall || f.pen || f.fk || f.contact || dist(c, POSTS) > 45 || c.x >= TRY) throw new RuleError('Drop-Goal ist hier nicht möglich.');
+        if (!homeBall || f.pen || f.fk || f.contact || dist(c, POSTS) > dropKickRange(c) || c.x >= TRY) throw new RuleError(`Drop-Goal ist hier nicht möglich (Reichweite Nr. ${c.n}: ${dropKickRange(c)} m).`);
         this.act(() => this.goalKick(c, 'drop'));
         return;
       case 'pscrum':
@@ -837,7 +837,7 @@ export class MatchEngine {
   }
 
   /** Straftritt aufs Tor oder Drop-Goal: Mindestwert nach Entfernung, Winkel und Wind. */
-  goalKick(c: PlayerState, kind: 'pen' | 'drop'): void {
+  goalKick(c: PlayerState, kind: 'pen' | 'drop', stand = false): void {
     let k = c;
     if (kind === 'pen') {
       k = this.bestKicker('h');
@@ -850,7 +850,7 @@ export class MatchEngine {
     const diff = 2 + Math.floor(d / 10) + Math.floor(side / 12) + (kind === 'drop' ? 1 : 0) + gw.pen;
     const r = this.duel({
       title: kind === 'pen' ? 'Penalty aufs Tor' : 'Drop-Goal',
-      a: { who: `Nr. ${k.n} ${k.name}`, stat: 'Kicken', bonus: k.kck },
+      a: { who: `Nr. ${k.n} ${k.name}`, stat: stand ? 'Kicken+im Stand' : 'Kicken', bonus: k.kck + (stand ? STAND_BONUS : 0) },
       b: { who: `${Math.round(d)} m bis zum Tor${gw.pen ? `, Wind +${gw.pen}` : ''}`, fixed: diff },
       tie: 'a', win: 'Zwischen den Stangen! +3', lose: 'Vorbei!',
     });
@@ -1459,6 +1459,7 @@ export class MatchEngine {
       mv.push(...this.homeMoves(next ? ordStill : ord, r, r, Ep));
       this.anim(Math.max(300, 600 * Ep), mv);
       if (next) { this.log(`Nr. ${r.n} fängt im Stand und passt weiter.`); pc = rk; continue; }
+      if (rk?.type === 'kick' && rk.drop) { this.log(`Nr. ${r.n} fängt im Stand und tritt sofort einen Drop Kick aufs Tor.`); return this.goalKick(r, 'drop', true); }
       if (rk?.type === 'kick') { this.log(`Nr. ${r.n} fängt im Stand und kickt sofort.`); return this.doKick(r, rk, false, true); }
       const pr = this.team('g').filter(g => !g.off && dist(g, r) <= 2).sort((a, b) => dist(a, r) - dist(b, r))[0];
       if (pr) { this.s.flags.contact = { carrier: r.id, def: pr.id }; this.log(`Nr. ${r.n} fängt im Stand, Weiß Nr. ${pr.n} ist sofort da. Kontakt: deine Entscheidung!`); return; }
@@ -1840,7 +1841,7 @@ export class MatchEngine {
     const dd = dist(c, o), free = !!o.free, pen = !!o.pen, grub = !!o.grub;
     if (pen) this.log(`Nr. ${c.n} ${c.name} kickt den Penalty zur Seitenlinie.`, 'ok');
     const r = this.duel({
-      title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : grub ? 'Grubber vom Boden' : cross ? 'Cross-Kick' : 'Kick',
+      title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : grub ? 'Grubber' : cross ? 'Cross-Kick' : 'Kick',
       a: { who: `Nr. ${c.n} ${c.name}`, stat: stand ? 'Kicken+im Stand' : 'Kicken', bonus: c.kck + (stand ? STAND_BONUS : 0) },
       b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : 15)) },
       tie: 'a', win: 'Präziser Kick!', lose: 'Der Kick verzieht.',
@@ -1849,7 +1850,7 @@ export class MatchEngine {
     const wd = windDrift(this.s.wind, c, o);
     const L = { x: clamp(o.x + wd.x + Math.cos(a) * sc, 0.5, W - 0.5), y: o.y + wd.y + Math.sin(a) * sc };
     if (Math.hypot(wd.x, wd.y) >= 3) this.log(`Der Wind versetzt den Ball um ${Math.round(Math.hypot(wd.x, wd.y))} m.`);
-    this.log(`Nr. ${c.n} ${grub ? 'grubbert den Ball vom Boden' : cross ? 'schlägt den Cross-Kick' : 'kickt'} ${Math.round(dd)} m${sc > 2 ? `, ${Math.round(sc)} m neben das Ziel` : ''}.`);
+    this.log(`Nr. ${c.n} ${grub ? 'setzt einen flachen Grubber' : cross ? 'schlägt den Cross-Kick' : 'kickt'} ${Math.round(dd)} m${sc > 2 ? `, ${Math.round(sc)} m neben das Ziel` : ''}.`);
     return this.flyAndLand(c, grub ? { x: L.x, y: clamp(L.y, 0.5, H - 0.5) } : L, { free, pen, grub, cross });
   }
 

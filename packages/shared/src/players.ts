@@ -191,7 +191,15 @@ export const SAMPLE_TEAMS: Record<TeamId, TeamInfo> = {
 /** Passweite: 12 m + 5 × Passen + 2 × Kraft. */
 export const passRange = (p: PlayerStats): number => Math.round(12 + p.pas * 5 + p.str * 2);
 /** Kickweite: 20 m + 6 × Kicken + Kraft + 5 × Kicktechnik (Boni 0–3; Frei- und Straftritte +15 m). */
-export const kickRange = (p: PlayerStats): number => Math.round(20 + p.kck * 6 + p.str + (p.tec ?? 0) * 5);
+/** Größte Kickweite aus der Hand (m): nur mit 100 in Kicken, Kraft und Kicktechnik */
+export const KICK_MAX = 60;
+/** Kickweite aus der Hand: 20 m plus bis zu 40 m aus Kicken (45 %), Kicktechnik (30 %) und Kraft (25 %), höchstens KICK_MAX */
+export const kickRange = (p: PlayerStats): number => {
+  const r = p.rt ? { k: p.rt.kck, s: p.rt.str, t: p.rt.tec } : { k: (p.kck / 3.7) * 100, s: (p.str / 3.7) * 100, t: ((p.tec ?? 0) / 3.7) * 100 };
+  return Math.min(KICK_MAX, Math.round(20 + (40 * (0.45 * r.k + 0.25 * r.s + 0.3 * r.t)) / 100));
+};
+/** Penalty oder Free Kick ohne Gegnerdruck: 15 m weiter, aber nie über KICK_MAX */
+export const freeKickRange = (p: PlayerStats): number => Math.min(KICK_MAX, kickRange(p) + 15);
 /** Drop-Kick (Kick-off, 22-m-Drop-out, Drop-Goal): der Ball wird erst nach dem Aufspringen getroffen, etwas kürzer als aus der Hand */
 export const DROP_RANGE = 0.9;
 export const dropKickRange = (p: PlayerStats): number => Math.round(kickRange(p) * DROP_RANGE);

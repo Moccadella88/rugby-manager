@@ -175,7 +175,7 @@ export type Order =
   | { player: string; type: 'step'; x: number; y: number }
   | { player: string; type: 'pass'; to: string }
   /** free = Frei- oder Straftritt (ohne Druck, +15 m), pen = Straftritt zur Seitenlinie */
-  | { player: string; type: 'kick'; x: number; y: number; free?: boolean; pen?: boolean; grub?: boolean }
+  | { player: string; type: 'kick'; x: number; y: number; free?: boolean; pen?: boolean; grub?: boolean; drop?: boolean }
   | { player: string; type: 'contact'; how: ContactHow; to?: string };
 
 /* ---------- Spielzüge (Set-Plays) ---------- */

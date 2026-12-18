@@ -5,7 +5,7 @@ import { moraleBonus, type Crowd } from '../fans.ts';
  */
 import { H, MARK_LINE, POSTS, TRY, W } from '../constants.ts';
 import { clamp, dist, inField, stepToward, type Vec } from '../geometry.ts';
-import { kickRange, passRange, ratingOf, speedOf, type PlayerState, type TeamId } from '../players.ts';
+import { dropKickRange, freeKickRange, kickRange, passRange, ratingOf, speedOf, type PlayerState, type TeamId } from '../players.ts';
 import type { ContactHow, MatchState, Order } from './types.ts';
 
 export class RuleError extends Error {
@@ -187,19 +187,22 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       // Der Halbspieler am Ruck (meist die 9) kann direkt aus dem Ruck kicken (Box-Kick)
       const atRuck = !!f.bound?.length && f.bound.some(id => dist(findPlayer(s, id), p) <= 4);
       actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: atRuck ? 'Kicken aus dem Ruck (Box-Kick)' : 'Kicken' });
-      if (dist(p, POSTS) <= 45 && p.x < TRY) actions.push({ id: 'drop', label: 'Drop-Goal' });
+      if (dist(p, POSTS) <= dropKickRange(p) && p.x < TRY) actions.push({ id: 'drop', label: `Drop-Goal (bis ${dropKickRange(p)} m)` });
+      if (!f.ground && p.x < TRY) actions.push({ id: 'grub', label: 'Grubber (flach, springt unberechenbar)' });
       if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Free Kick)' });
     }
   } else if (recv) {
     actions.push({ id: 'catch', label: 'Im Stand fangen' }, { id: 'kick', label: 'Im Stand fangen und kicken' }, { id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
     if (passChain(orders, s.carrier).indexOf(single!.id) < MAX_CHAIN) actions.push({ id: 'pass', label: 'Im Stand fangen und passen' });
+    const dg = dist(single!, POSTS);
+    if (dg <= dropKickRange(single!) && single!.x < TRY && !f.pen && !f.fk) actions.push({ id: 'rdrop', label: `Im Stand fangen und Drop Kick (${Math.round(dg)} m)` });
     const ro = orders.find(o => o.player === single!.id);
     const to = ro?.type === 'pass' ? findPlayer(s, ro.to) : null;
     const po = orders.find(o => o.type === 'pass' && o.to === single!.id);
     const passer = po ? findPlayer(s, po.player) : null, chained = !!po && po.player !== s.carrier;
     const catchAt = passer && ro && (ro.type === 'run' || ro.type === 'step') ? catchPoint(passer, single!, ro) : single!;
     const chance = passer ? ` · Pass ${Math.round(dist(passer, catchAt))} m, kommt zu ${Math.round(passChance(s, passer, single!, catchAt, catchAt !== single, chained) * 100)} % an, Vorpass-Risiko ${Math.round(forwardPassRisk(passer, catchAt, passer.team, catchAt !== single) * 100)} %` : '';
-    note = (ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt im Stand und passt auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand') + (ro?.type === 'kick' || to ? ' (im Stand +0,5 Genauigkeit)' : '') + chance;
+    note = (ro?.type === 'kick' && ro.drop ? 'Gewählt: fängt im Stand und tritt einen Drop Kick aufs Tor' : ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt im Stand und passt auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand') + (ro?.type === 'kick' || to ? ' (im Stand +0,5 Genauigkeit)' : '') + chance;
   } else {
     actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });
   }
@@ -271,6 +274,21 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
           out.push({ player: p.id, type: 'kick', x: t.x, y: t.y, grub: true });
           break;
         }
+        // Drop Kick aufs Tor durch den Passempfänger: fängt im Stand und tritt sofort
+        if (o.drop) {
+          if (isCarrier || !isReceiver(input, p.id)) throw new RuleError('Drop Kick im Stand gibt es nur für den Passempfänger. Der Ballträger wählt Drop-Goal.');
+          if (inContact || f.pen || f.fk) throw new RuleError('Hier ist kein Drop Kick möglich.');
+          if (dist(p, POSTS) > dropKickRange(p) + 2) throw new RuleError(`Zu weit für einen Drop Kick: Nr. ${p.n} schafft höchstens ${dropKickRange(p)} m.`);
+          out.push({ player: p.id, type: 'kick', x: POSTS.x, y: POSTS.y, drop: true });
+          break;
+        }
+        // Grubber des Ballträgers im offenen Spiel: flach, kürzer, darf Richtung Seitenlinie zielen
+        if (o.grub) {
+          if (!isCarrier || inContact || f.pen || f.fk) throw new RuleError('Den Grubber kickt nur der Ballträger im offenen Spiel.');
+          const t = stepToward(p, { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -3, H + 3) }, grubRange(p));
+          out.push({ player: p.id, type: 'kick', x: t.x, y: t.y, grub: true });
+          break;
+        }
         const recvKick = !isCarrier && isReceiver(input, p.id);
         if (recvKick && (o.free || o.pen)) throw new RuleError('Nach einem Pass ist nur ein Kick aus dem Spiel möglich.');
         if (recvKick && f.fkMark) throw new RuleError('Mark (Law 17): Den Free Kick führt der Fänger selbst aus. Kicke selbst oder tippe an und spiele weiter.');
@@ -282,7 +300,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         if (!free && (f.fk === p.id || f.pen === p.id)) throw new RuleError('Wähle die Option des Frei- oder Penalty.');
         // Kickziele dürfen auf oder hinter der Seitenlinie liegen (Kick ins Aus)
         const raw = { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -3, H + 3) };
-        const t = stepToward(p, raw, kickRange(p) + (free ? 15 : 0));
+        const t = stepToward(p, raw, free ? freeKickRange(p) : kickRange(p));
         out.push({ player: p.id, type: 'kick', x: t.x, y: t.y, free, pen });
         break;
       }

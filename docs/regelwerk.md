@@ -435,3 +435,10 @@ Jeder Pass kann versehentlich nach vorn gehen. Das Risiko hängt davon ab, wie t
 ## Law 8: Im Zweifel die härtere Sanktion
 
 Läuft ein Penalty-Vorteil und begeht derselbe Gegner ein weiteres Vergehen, das nur einen Free Kick ergäbe (etwa im Scrum), gibt es trotzdem den Penalty, am für das nicht fehlbare Team günstigeren Ort.
+
+## Kickweite, Drop Kick im Stand und Grubber
+
+- **Kickweite aus der Hand:** 20 m plus bis zu 40 m aus Kicken (45 %), Kicktechnik (30 %) und Kraft (25 %). 60 m schafft nur, wer überall 100 hat. Penalty und Free Kick ohne Druck gehen 15 m weiter, aber nie über 60 m. Wind kann den Ball ein paar Meter weiter tragen, und nach dem Aufsprung rollt er noch.
+- **Drop Kick:** 90 % der Kickweite aus der Hand. Drop-Goal bietet das Spiel nur an, wenn das Tor in dieser Reichweite liegt.
+- **Im Stand fangen und Drop Kick:** Steht ein Passempfänger in Drop-Kick-Reichweite zum Tor, kann er im Stand fangen und sofort aufs Tor treten (+0,5 im Stand).
+- **Grubber (Angriff):** Der Ballträger kickt flach, höchstens 18 m + 3 × Kicken. Der Ball springt öfter und ist für die Abwehr schwer zu kontrollieren. Springt er im Feld auf und dann ins Aus, ist die Lineout dort, wo er ins Aus ging (Law 18), mit Einwurf für den Gegner. So lässt sich auch außerhalb der eigenen 22 Raum gewinnen, man gibt aber den Ballbesitz ab.
