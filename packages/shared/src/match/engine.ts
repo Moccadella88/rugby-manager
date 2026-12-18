@@ -19,7 +19,7 @@ import {
 } from './formations.ts';
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
-  blitzBallOption,
+  blitzBallOption, breakPower,
 } from './plays.ts';
 import { forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
@@ -112,6 +112,8 @@ const DROP_MALUS = 1;
 const TEN_M_FOUL = 0.25;
 /** Kick-off zu kurz: Chance, dass ein deutlich früher ankommender Jäger den Ball versehentlich berührt (Law 12) */
 const KO_TOUCH = 0.3;
+/** Platzvergabe im offenen Spiel: Aufpreis (m²), wenn ein Stürmer einen Back-Platz füllt oder umgekehrt, und für fremde Spieler auf 10 und 15 */
+const SLOT_SWITCH = 150, SLOT_KEY = 60;
 /**
  * Müdigkeit je ganzes Spiel (unabhängig von der eingestellten Spiellänge): Grundverlust Stürmer bzw. Backs,
  * dazu je gelaufenem Meter und je Phase mit Kontakt. Halbzeit: Erholung.
@@ -607,8 +609,10 @@ export class MatchEngine {
       if (!t) return 1e6;
       const sn = Number(sid.slice(1));
       let c = (p.x - t.x) ** 2 + (p.y - t.y) ** 2;
-      if ((sn <= 8) !== (p.n <= 8)) c += 300;
-      if ((sn === 10 || sn === 15) && p.n !== sn) c += 200;
+      // Im offenen Spiel gibt es keine feste Reihenfolge: Wer nah ist, füllt den Platz. Stürmer und Backs bleiben
+      // eher in ihrem Bereich, die Positionen 10 und 15 bevorzugt die gelernten Spieler, aber nicht um jeden Preis
+      if ((sn <= 8) !== (p.n <= 8)) c += SLOT_SWITCH;
+      if ((sn === 10 || sn === 15) && p.n !== sn) c += SLOT_KEY;
       return c;
     };
     for (let pass = 0, changed = true; changed && pass < 40; pass++) {
@@ -974,6 +978,19 @@ export class MatchEngine {
     const bySlot = new Map([...owner].map(([pid, sid]) => [sid, pid]));
     // Pod: nur wer seinen Pod-Platz auch erreicht (bis 4 m), gehört dazu
     const pods = active ? all.map(g => g.filter(sid => bySlot.has(sid) && dist(at.get(bySlot.get(sid)!) ?? t[sid], t[sid]) <= 4).map(sid => bySlot.get(sid)!)).filter(g => g.length >= 2) : [];
+    // Ballempfänger im Pod ist der durchbruchstärkste Spieler: Er tauscht den Platz vorne in der Mitte mit dem bisherigen Führer
+    for (const g of pods) {
+      const best = g.reduce((a, b) => (breakPower(this.P(b)) > breakPower(this.P(a)) ? b : a), g[0]);
+      if (best === g[0]) continue;
+      const ia = mv.findIndex(([p]) => p.id === g[0]), ib = mv.findIndex(([p]) => p.id === best);
+      if (ia >= 0 && ib >= 0) {
+        // Plätze tauschen, aber jeder läuft nur so weit, wie er es während des Rucks schafft
+        const [pa, ta] = mv[ia], [pb, tb] = mv[ib];
+        mv[ia] = [pa, inField(stepToward(pa, tb, pa.spd * REFORM_REACH))];
+        mv[ib] = [pb, inField(stepToward(pb, ta, pb.spd * REFORM_REACH))];
+      }
+      g.splice(g.indexOf(best), 1); g.unshift(best);
+    }
     this.anim(1000, mv);
     this.hold(half.id);
     this.s.carrier = half.id;

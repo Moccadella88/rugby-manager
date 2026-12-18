@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1877,4 +1877,27 @@ test('Liveticker: Autopilot mit Szenenkommentar bis zum Abpfiff, Tries und Abpfi
   const tries = (s.stats?.h.tries ?? 0) + (s.stats?.g.tries ?? 0);
   assert.equal(lines.filter(l => l.kind === 'try').length, tries);
   assert.ok(lines.every(l => l.min >= 1 && l.min <= 20 && l.text.length > 5));
+});
+
+test('Offenes Spiel: Pod-Ballempfänger ist der durchbruchstärkste Spieler, Plätze füllt, wer nah ist', () => {
+  let checked = 0, other10 = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = afterRuck(seed);
+    for (const g of s.flags.pods ?? []) {
+      const ps = g.map(id => findPlayer(s, id));
+      assert.equal(Math.max(...ps.map(breakPower)), breakPower(ps[0]), `Pod ${g.join('-')}`);
+      checked++;
+    }
+    // Die 10 ist am Ruck gebunden: ein anderer Spieler übernimmt ihren Platz in der Struktur
+    const st = structuredClone(started(seed));
+    const ten = st.players.find(p => p.id === 'h10')!; ten.x = 50; ten.y = 30;
+    const e = new MatchEngine(st);
+    e.act(() => e.reform(50, 30, ['h10', 'g4']));
+    e.finish();
+    const slot10 = ruckFormation(50, 30).h10;
+    const near = e.s.players.filter(p => p.team === 'h' && p.id !== 'h10').sort((a, b) => dist(a, slot10) - dist(b, slot10))[0];
+    if (dist(near, slot10) < 6) other10++;
+  }
+  assert.ok(checked > 10, `${checked}`);
+  assert.ok(other10 >= 10, `${other10}`);
 });

@@ -159,6 +159,9 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
  * Pods der neuen Phase: die festen Pod-Gruppen ohne gebundene (Ballträger, Ruck-Spieler) oder vom Platz gestellte Stürmer.
  * Ein Pod braucht mindestens 2 freie Spieler; der erste freie Spieler wird Pod-Führer.
  */
+/** Durchbruchstärke für die Wahl des Pod-Ballempfängers: Kraft, Tempo, Gewicht und Side-Step */
+export const breakPower = (p: PlayerState): number => p.str + (p.spd - 6) * 0.25 + Math.max(-1, Math.min(1, (p.wt - 100) / 30)) + p.sst * 0.3;
+
 export function formPods(players: PlayerState[], bound: readonly string[] = [], team: TeamId = 'h'): string[][] {
   const free = (id: string) => !bound.includes(id) && !players.find(p => p.id === id)?.off;
   return POD_GROUPS.map(g => g.map(n => team + n).filter(free)).filter(g => g.length >= 2);
