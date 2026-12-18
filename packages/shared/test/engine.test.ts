@@ -1358,12 +1358,12 @@ test('Passkette: Empfänger passt direkt weiter (10 → 12 → 13), Regeln gelte
   assert.ok(availableActions(s0, [chain[0]], ['h12'])!.actions.some(a => a.id === 'pass'));
   // Engine: Ball geht über beide Stationen
   let ok = 0;
-  for (let seed = 1; seed <= 10; seed++) {
+  for (let seed = 1; seed <= 30; seed++) {
     const r = applyCommand(place(tenAt(seed, 50, 35)), { type: 'turn', orders: chain });
     const l = logs(r.events);
     if (r.state.carrier === 'h13') { ok++; assert.ok(l.some(t => /fängt im Stand und passt weiter/.test(t)), l.join(' / ')); }
   }
-  assert.ok(ok >= 4, `${ok}`);
+  assert.ok(ok >= 10, `${ok}`);
 });
 
 test('Situationen werden erklärt: Lineout nach Kick ins Aus mit "Warum?"', () => {
@@ -1793,4 +1793,51 @@ test('Pod hinterlaufen: Back bekommt den Ball im Lauf hinter dem Pod und führt 
     }
   }
   assert.ok(tried > 5 && ok > 3, `${tried}/${ok}`);
+});
+
+test('Box-Kick: so hoch wie möglich, zwei Jäger; jeder Kick wird gejagt, Abseitsspieler bleiben stehen (Law 10)', () => {
+  let box = 0, two = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.act(() => e.reform(50, 30, ['h1', 'h3', 'g2', 'g6']));
+    e.finish();
+    const s = e.s;
+    s.carrier = 'h9'; s.ball.held = 'h9';
+    const nine = findPlayer(s, 'h9');
+    // Die gebundenen Spieler liegen am Ruck direkt neben der 9
+    ['h1', 'h3', 'g2', 'g6'].forEach((id, i) => { const p = findPlayer(s, id); p.x = nine.x + 1.5 + (i % 2); p.y = nine.y + (i < 2 ? -1 : 1); });
+    assert.ok(s.flags.bound?.some(id => dist(findPlayer(s, id), nine) <= 4), 'Ruck neben der 9');
+    const r = applyCommand(s, { type: 'turn', orders: [{ player: 'h9', type: 'kick', x: nine.x + 25, y: nine.y }] });
+    const d = r.events.find(x => x.type === 'duel' && x.title === 'Box-Kick');
+    if (!d) continue;
+    box++;
+    if (r.events.some(x => x.type === 'log' && /jagen dem Box-Kick hinterher/.test(x.text))) two++;
+  }
+  assert.ok(box >= 15 && two >= 10, `${box}/${two}`);
+  // Normaler Kick aus dem offenen Spiel: kein Box-Kick, Abseitsspieler außerhalb von 10 m bleiben stehen
+  const s = tenAt(3, 50, 35);
+  const fwd = findPlayer(s, 'h4'); fwd.x = 70; fwd.y = 10;
+  const r = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: 85, y: 50 }] });
+  assert.ok(!r.events.some(x => x.type === 'duel' && x.title === 'Box-Kick'));
+  const fly = r.events.find(x => x.type === 'anim' && x.moves.some(m => m.id === 'h4'));
+  if (fly && fly.type === 'anim') { const m = fly.moves.find(m => m.id === 'h4')!; assert.ok(dist(m, { x: 70, y: 10 }) < 0.01, 'Abseits: bleibt stehen'); }
+});
+
+test('Cross-Kick platzieren und breite Hintermannschaft im offenen Spiel', () => {
+  // Breite: Flügel an der offenen Seitenlinie, Backs über die Feldbreite verteilt
+  const f = ruckFormation(50, 20);
+  assert.ok(f.h14.y >= 60, `${f.h14.y}`);
+  assert.ok(f.h13.y - f.h12.y >= 8 && f.h12.y - f.h10.y >= 6);
+  let placed = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = tenAt(seed, 50, 20);
+    const w = crossKickTargets(s)[0];
+    if (!w) continue;
+    const aim = { x: 75, y: 60 };
+    const r = applyCommand(s, { type: 'play', setPlay: { play: 'crosskick', partner: w.id, x: aim.x, y: aim.y } });
+    const fly = r.events.find(x => x.type === 'anim' && x.ball && x.ball.h >= 1);
+    if (fly && fly.type === 'anim' && fly.ball && dist(fly.ball, aim) < 12) placed++;
+  }
+  assert.ok(placed >= 10, `${placed}`);
+  assert.throws(() => applyCommand(tenAt(1, 50, 20), { type: 'play', setPlay: { play: 'crosskick', partner: crossKickTargets(tenAt(1, 50, 20))[0].id, x: 70 } as never }), RuleError);
 });

@@ -101,7 +101,10 @@ export function podTargets(s: MatchState, pod: number, option: 'pop' | 'back' | 
   if (!ids) return [];
   const lead = findPlayer(s, ids[0]);
   if (option === 'pop') return ids.slice(1).map(id => findPlayer(s, id)).filter(p => !p.off);
-  return s.players.filter(p => p.team === 'h' && !p.off && p.n >= 9 && p.id !== s.carrier && p.x <= lead.x + 0.5 && dist(lead, p) <= passRange(lead) + 2);
+  // Hinter den Pod: nur Backs auf der Seite, von der der Ball auf den Pod gespielt wird. Sie hinterlaufen den Pod zur anderen Seite.
+  const nine = findPlayer(s, s.carrier), mates = ids.map(id => findPlayer(s, id));
+  const cy = mates.reduce((a, p) => a + p.y, 0) / mates.length, from = Math.sign(nine.y - cy) || 1;
+  return s.players.filter(p => p.team === 'h' && !p.off && p.n >= 9 && p.id !== s.carrier && p.x <= lead.x + 0.5 && dist(lead, p) <= passRange(lead) + 2 && (p.y - cy) * from > 0);
 }
 
 /** Prüft einen Spielzug. Wirft RuleError mit deutscher Meldung. */
@@ -122,7 +125,8 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
       return { play: 'cross', partner: sp.partner, option: sp.option };
     case 'crosskick':
       if (!has(crossKickTargets(s), sp.partner)) throw new RuleError(`Cross-Kick: Der Jäger muss ein Back sein, mindestens ${CROSSKICK_MIN_WIDE} m seitlich vom Kicker, neben oder hinter dem Ball und in Kickweite.`);
-      return { play: 'crosskick', partner: sp.partner };
+      if ((sp.x === undefined) !== (sp.y === undefined) || (sp.x !== undefined && (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)))) throw new RuleError('Cross-Kick: Ungültiges Ziel.');
+      return sp.x !== undefined ? { play: 'crosskick', partner: sp.partner, x: sp.x, y: sp.y } : { play: 'crosskick', partner: sp.partner };
     case 'pod': {
       const pods = activePods(s);
       if (!pods.length) throw new RuleError('Pod-Spielzüge gibt es direkt nach einem gewonnenen Ruck.');

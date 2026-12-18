@@ -228,7 +228,7 @@ export type Order =
 export type CrossOption = 'give' | 'dummy' | 'dummyPass';
 /**
  * Pod-Spielzug: Pod-Führer rennt selbst rein, legt kurz auf einen Pod-Partner ab, passt hinter den Pod
- * oder der Back hinterläuft den Pod und bekommt den Ball im Lauf (behind): Der Pod dient als Schild.
+ * (back): Ein Back von der Ballseite hinterläuft den Pod und bekommt den Ball im Lauf, der Pod dient als Schild. behind ist dasselbe (älterer Name).
  */
 export type PodOption = 'crash' | 'pop' | 'back' | 'behind';
 
@@ -238,7 +238,7 @@ export type SetPlay =
   /** Crosslauf mit Dummy-Option; to = Empfänger außen bei dummyPass */
   | { play: 'cross'; partner: string; option: CrossOption; to?: string }
   /** Cross-Kick: hoher Kick in den freien Raum auf einen flach stehenden Jäger (meist den Flügel) */
-  | { play: 'crosskick'; partner: string }
+  | { play: 'crosskick'; partner: string; x?: number; y?: number }
   /** Spielzug über einen Pod nach dem Ruck; to = Empfänger bei pop/back */
   | { play: 'pod'; pod: number; option: PodOption; to?: string };
 

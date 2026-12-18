@@ -44,6 +44,27 @@ const LINE_ORDER = [1, 2, 3, 6, 7, 8, 4, 5, 9, 10, 12, 13, 11, 14];
  * bound: am Ruck gebundene Spieler beider Teams; sie bleiben am Ruck und fehlen in Angriff und Abwehrlinie.
  * Ohne Angabe stehen die Gast-Nummern 1 bis 3 am Ruck.
  */
+/**
+ * Hintermannschaft im offenen Spiel breit über das Feld: Die 10 nah am Ruck, 12 und 13 über die Mitte der offenen Seite,
+ * der Flügel an der offenen Seitenlinie, der zweite Flügel auf der geschlossenen Seite (wenn dort genug Platz ist), der Schlussmann tief.
+ * So finden mehrere Stürmer-Pods in der Mitte Platz, und außen gibt es Optionen (auch für den Cross-Kick in den freien Raum).
+ */
+function wideBacks(f: Formation, bx: number, by: number, s: number): void {
+  const open = s > 0 ? 68 - by : by - 2, blind = s > 0 ? by - 2 : 68 - by;
+  const Y = (d: number) => clamp(by + s * d, 2, 68);
+  // Die 10 steht etwas innen hinter dem ersten Pod: Von dort kann sie ihn hinterlaufen
+  f.h10 = { x: bx - 7, y: Y(5) };
+  // Die 12 bleibt in Reichweite der 10 (Crosslauf, Loop), die 13 verbindet zur Außenseite
+  f.h12 = { x: bx - 9, y: Y(5 + clamp(open * 0.2, 7.5, 8.5)) };
+  f.h13 = { x: bx - 11, y: Y(Math.max(22, open * 0.6)) };
+  f.h14 = { x: bx - 12, y: Y(Math.max(28, open - 3)) };
+  f.h11 = blind >= BLIND_WING ? { x: bx - 12, y: clamp(by - s * (blind - 3), 2, 68) } : { x: bx - 15, y: Y(open * 0.85) };
+  f.h15 = { x: bx - 18, y: Y(open * 0.3) };
+}
+
+/** Geschlossene Seite: ab so viel Platz bis zur Seitenlinie steht ein Flügel dort */
+const BLIND_WING = 14;
+
 export function ruckFormation(bx: number, by: number, bound?: readonly string[]): Formation {
   bx = clamp(bx, 14, 100);
   by = clamp(by, 8, 62);
@@ -54,6 +75,7 @@ export function ruckFormation(bx: number, by: number, bound?: readonly string[])
     8: [-8, 0.5], 10: [-7, s * 9], 12: [-9, s * 15], 13: [-11, s * 21], 14: [-13, s * 27], 11: [-14, -s * 10], 15: [-20, s * 8],
   };
   for (const n in hm) f['h' + n] = { x: bx + hm[n][0], y: by + hm[n][1] };
+  wideBacks(f, bx, by, s);
   const b = bound ?? ['g1', 'g2', 'g3'];
   const ys: number[] = [];
   for (let k = 1; k <= 13; k++) for (const sg of [1, -1]) { const y = by + sg * k * 5.2; if (y > 1.5 && y < 68.5) ys.push(y); }
@@ -83,18 +105,15 @@ export function podRuckFormation(bx: number, by: number, pods: readonly (readonl
     f[ids[1]] = { x: bx + dx - 1, y: Y(dy - 2.4) };
     f[ids[2]] = { x: bx + dx - 1, y: Y(dy + 2.4) };
   };
-  const spots: [number, number][] = [[-4, 7], [-4.5, 18], [-5, 25]];
+  // Pods über die Mitte verteilt, die Backs stehen breiter dahinter
+  const open = s > 0 ? 68 - by : by - 2;
+  const spots: [number, number][] = [[-4, 7], [-4.5, Math.max(16, open * 0.34)], [-5, Math.max(24, open * 0.56)]];
   pods.forEach((ids, i) => pod(ids, ...spots[Math.min(i, spots.length - 1)]));
   const free = (id: string) => !bound.includes(id) && !pods.some(p => p.includes(id));
   if (free('h6')) f.h6 = { x: bx - 3.5, y: clamp(by - s * 6, 2, 68) };
-  if (free('h7')) f.h7 = { x: bx - 4.5, y: Y(29) };
+  if (free('h7')) f.h7 = { x: bx - 4.5, y: Y(Math.max(30, open * 0.72)) };
   f.h9 = { x: bx - 1.5, y: by };
-  f.h10 = { x: bx - 9, y: Y(10) };
-  f.h12 = { x: bx - 11, y: Y(19) };
-  f.h13 = { x: bx - 13, y: Y(27) };
-  f.h14 = { x: bx - 14, y: Y(35) };
-  f.h11 = { x: bx - 14, y: clamp(by - s * 12, 2, 68) };
-  f.h15 = { x: bx - 20, y: Y(8) };
+  wideBacks(f, bx, by, s);
   placeBound(f, bx, by, bound.filter(id => id !== 'h9'));
   return finish(f);
 }

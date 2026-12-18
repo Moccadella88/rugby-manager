@@ -13,7 +13,7 @@ const RULES = [
   'Abwehr: Tackelt dein Spieler, entscheidest du, wie viele Spieler in den Ruck gehen (beim Maul: wie viele Stürmer binden). Mehr Spieler erhöhen die Chance auf Ballgewinn, fehlen aber in der nächsten Abwehrlinie.',
   'Abseits nach dem Kick (Law 10): Wer beim Kick vor dem eigenen Kicker steht, ist im Abseits (orange Ring). Er darf nicht zum Ball laufen, muss aus 10 m um den Fänger heraus und darf erst wieder tackeln, wenn der Kicker oder ein Mitspieler von hinten an ihm vorbeigelaufen ist. Laufen oder Passen des Fängers hebt das nicht auf, ein Kick des Gegners schon.',
   'Abseits: Nach langen Sequenzen bleibt manchmal ein müder Verteidiger im Abseits (orange Ring). Greift er ein, gibt es Vorteil, stoppt er den Angriff, gibt es Penalty.',
-  'Spielzüge: Loop (z. B. 10-12-10) und Crosslauf mit Ball, Dummy oder Dummy mit Pass nach außen. Nach einem Ruck: Pod-Spielzüge (Crash, Pop-Pass, hinter den Pod, Pod hinterlaufen).',
+  'Spielzüge: Loop (z. B. 10-12-10) und Crosslauf mit Ball, Dummy oder Dummy mit Pass nach außen. Nach einem Ruck: Pod-Spielzüge (Crash, Pop-Pass, hinter den Pod mit Hinterlaufen).',
   'Penalty: Seitenlinie (eigener Einwurf), Tor (3), Antippen oder Scrum. Fouls bringen Vorteil, bis 30 m Raum erlaufen sind; verlierst du vorher den Ball (auch nach einem Kick), gibt es den Penalty. Der Grund steht im Protokoll. eine Gelbe Karte (6 Phasen) zeigt der Schiedsrichter erst bei der nächsten Unterbrechung.',
 ];
 
