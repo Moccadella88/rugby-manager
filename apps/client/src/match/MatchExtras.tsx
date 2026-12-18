@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { ampelStyle } from '../ui/ampel';
 import {
+  RATING_KEYS, STAT_LABELS, freshMalus, kickRange, passRange, ratingOf, type PlayerDef,
   MAX_SUBS, statRows, type BlitzTactic, type Command, type DepthTactic, type MatchState, type RuckSpeedTactic, type TickerItem,
 } from '@rugby/shared';
 
@@ -14,6 +16,41 @@ export function playedMinutes(s: MatchState, total: number): Record<string, numb
   for (const [sid, m] of wentOut) if (sid) out[sid] = Math.min(m - (cameIn.get(sid) ?? 0), total);
   for (const k of Object.keys(out)) out[k] = Math.max(0, Math.min(total, out[k]));
   return out;
+}
+
+/** Frische im Spiel als Ampel: 100 grün, sinkt mit Laufen, Kontakten und Spielzeit; unter 70 % werden die Werte schwächer */
+export function FreshChip({ fr }: { fr?: number }) {
+  const v = Math.round(fr ?? 100), m = freshMalus(v);
+  return <span className="fit" style={ampelStyle(Math.max(1, (v - 40) * (100 / 60)))} title={m ? `Frische ${v} %: alle Werte −${m.toFixed(1)}, Tempo −${Math.round(m * 50)} %` : `Frische ${v} %: noch kein Malus (ab unter 70 %)`}>{v} %</span>;
+}
+
+/** Kurzwerte wie im Aufstellungsbildschirm */
+const mini = (p: PlayerDef) => `${p.ht} cm · ${p.wt} kg · Tempo ${ratingOf(p, 'spd')} · Kraft ${ratingOf(p, 'str')} · Tackle ${ratingOf(p, 'tck')} · Pass ${ratingOf(p, 'pas')}`;
+
+/** Werte-Vergleich: Spieler auf dem Feld gegen Bankspieler (oder nur ein Spieler) */
+function SubCompare({ a, b }: { a: PlayerDef | null; b: PlayerDef | null }) {
+  if (!a && !b) return <p className="muted">Wähle einen Spieler, um seine Werte zu sehen. Fahre dann über einen Bankspieler, um beide zu vergleichen.</p>;
+  const rows = [
+    { label: 'Frische', va: a?.fr ?? 100, vb: b?.fr ?? 100, max: 100, unit: ' %' },
+    ...RATING_KEYS.map(k => ({ label: STAT_LABELS[k], va: a ? ratingOf(a, k) : 0, vb: b ? ratingOf(b, k) : 0, max: 100, unit: '' })),
+    { label: 'Passweite', va: a ? passRange(a) : 0, vb: b ? passRange(b) : 0, max: 40, unit: ' m' },
+    { label: 'Kickweite', va: a ? kickRange(a) : 0, vb: b ? kickRange(b) : 0, max: 60, unit: ' m' },
+  ];
+  const pct = (v: number, max: number) => Math.max(0, Math.min(100, (v / max) * 100));
+  return (
+    <div className="cmp">
+      <div className="cmp-row cmp-names"><b>{a ? `${a.n} ${a.name}` : ''}</b><i /><span /><i /><b>{b ? `${b.name}` : ''}</b></div>
+      {rows.map(r => (
+        <div className="cmp-row" key={r.label}>
+          <b className={a && b && r.va > r.vb ? 'best' : ''}>{a ? `${Math.round(r.va)}${r.unit}` : ''}</b>
+          <i className="l"><em style={{ width: `${a ? pct(r.va, r.max) : 0}%` }} /></i>
+          <span>{r.label}</span>
+          <i className="r"><em style={{ width: `${b ? pct(r.vb, r.max) : 0}%` }} /></i>
+          <b className={a && b && r.vb > r.va ? 'best' : ''}>{b ? `${Math.round(r.vb)}${r.unit}` : ''}</b>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 const teamName = (s: MatchState, t?: 'h' | 'g') => (t ? (t === 'h' ? 'Rot' : 'Weiß') : '');
@@ -94,6 +131,7 @@ export function StatsBoard({ s, onContinue, simulated }: { s: MatchState; onCont
 export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: Command) => void; onClose: () => void }) {
   const t = s.tactics;
   const [slot, setSlot] = useState<string | null>(null);
+  const [peek, setPeek] = useState<string | null>(null);
   const seg = <T extends string>(label: string, cur: T, opts: [T, string][], set: (v: T) => void, note: string) => (
     <div className="tac">
       <h3>{label}</h3>
@@ -134,8 +172,9 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
                   const pl = pend.find(x => x.slot === p.id);
                   return (
                     <li key={p.id}>
-                      <button className={slot === p.id ? 'on' : ''} disabled={!!p.off || (!pl && left <= 0)} onClick={() => setSlot(slot === p.id ? null : p.id)}>
-                        <b>{p.n}</b> {p.name} <span className="muted">{p.pos}</span>{p.off ? ' · Karte' : ''}
+                      <button className={`sub-row${slot === p.id ? ' on' : ''}`} disabled={!!p.off || (!pl && left <= 0)} onClick={() => setSlot(slot === p.id ? null : p.id)}>
+                        <span className="sub-name"><b>{p.n}</b> {p.name} <span className="muted">{p.pos}</span>{p.off ? ' · Karte' : ''}<small className="lu-mini">{mini(p)}</small></span>
+                        <FreshChip fr={p.fr} />
                       </button>
                       {pl && <span className="pend">→ {bench.find(b => b.id === pl.bench)?.name} <button className="x" onClick={() => send({ type: 'sub', slot: p.id, bench: pl.bench, cancel: true })}>×</button></span>}
                     </li>
@@ -145,13 +184,16 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
               <ul className="sub-list">
                 {bench.map(b => (
                   <li key={b.id}>
-                    <button disabled={!slot || b.used || b.out || pend.some(x => x.bench === b.id)} onClick={() => { if (slot) { send({ type: 'sub', slot, bench: b.id }); setSlot(null); } }}>
-                      <b>{b.n}</b> {b.name} <span className="muted">{b.pos}{b.used ? ' · eingewechselt' : b.out ? ' · ausgewechselt' : ''}</span>
+                    <button className="sub-row" disabled={!slot || b.used || b.out || pend.some(x => x.bench === b.id)} onMouseEnter={() => setPeek(b.id)} onFocus={() => setPeek(b.id)} onMouseLeave={() => setPeek(null)} onClick={() => { if (slot) { send({ type: 'sub', slot, bench: b.id }); setSlot(null); } }}>
+                      <span className="sub-name"><b>{b.n}</b> {b.name} <span className="muted">{b.pos}{b.used ? ' · eingewechselt' : b.out ? ' · ausgewechselt' : ''}</span><small className="lu-mini">{mini(b)}</small></span>
+                      <FreshChip fr={b.fr} />
                     </button>
                   </li>
                 ))}
               </ul>
             </div>
+            <h3>Werte</h3>
+            <SubCompare a={field.find(p => p.id === slot) ?? null} b={bench.find(x => x.id === peek) ?? null} />
             {done.length > 0 && <>
               <h3>Bisherige Wechsel</h3>
               <ul className="ticker">{done.map((x, i) => <li key={i} className="h"><span className="min">{x.min}'</span><span className="tx">{x.inName} für {x.outName}</span></li>)}</ul>

@@ -1841,3 +1841,21 @@ test('Cross-Kick platzieren und breite Hintermannschaft im offenen Spiel', () =>
   assert.ok(placed >= 10, `${placed}`);
   assert.throws(() => applyCommand(tenAt(1, 50, 20), { type: 'play', setPlay: { play: 'crosskick', partner: crossKickTargets(tenAt(1, 50, 20))[0].id, x: 70 } as never }), RuleError);
 });
+
+test('Müdigkeit: Frische sinkt im Spiel, Stürmer stärker, unter 70 % werden die Werte schwächer', () => {
+  const s = simulateToEnd(createMatch({ id: 't', seed: 7, minutes: 80 }));
+  const avg = (ps: { fr?: number }[]) => ps.reduce((a, p) => a + (p.fr ?? 100), 0) / ps.length;
+  const fw = s.players.filter(p => p.team === 'h' && p.n <= 8 && !p.off), bk = s.players.filter(p => p.team === 'h' && p.n > 8 && !p.off);
+  assert.ok(avg(fw) < 75 && avg(fw) > 45, `${avg(fw)}`);
+  assert.ok(avg(fw) < avg(bk));
+  // Unter 70 %: Malus auf die Werte, bezogen auf die Werte zu Spielbeginn
+  const tired = s.players.find(p => (p.fr ?? 100) < 65 && p.s0 && p.fr0 === 100);
+  if (tired) assert.ok(tired.str < (tired.s0!.str ?? 0) || tired.str === 0);
+  const e = new MatchEngine(structuredClone(createMatch({ id: 't', seed: 7 })));
+  const p = e.P('h4'), str = p.str;
+  e.tire(p, 50);
+  assert.equal(p.fr, 50);
+  assert.ok(Math.abs(p.str - Math.max(0, Math.round((str - 0.2) * 10) / 10)) < 0.01);
+  e.tire(p, -50);
+  assert.equal(p.str, str);
+});

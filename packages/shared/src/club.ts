@@ -3,7 +3,7 @@
  * Teamtraining, Einzeltraining, Abbau ohne Training, Spiel-Nachbereitung und Verletzungen.
  * Reine Funktionen: Sie geben einen neuen Vereinsstand zurück und verändern den übergebenen nicht.
  */
-import { RATING_KEYS, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, TEAM_NEUTRAL } from './players.ts';
+import { RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, type PlayerDef, TEAM_NEUTRAL } from './players.ts';
 import { Rng } from './rng.ts';
 import { STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
@@ -373,8 +373,6 @@ export function afterMatch(club: Club, minutes: Record<string, number>): Club {
 
 /* ---------- Kader für Aufstellung und Spiel ---------- */
 
-/** Frische-Malus im Spiel: −0,1 auf alle Würfelboni je 10 % unter 70 %, Tempo bis −15 % bei 40 % */
-export const freshMalus = (fresh: number): number => Math.max(0, (70 - fresh) / 100);
 
 /** Kaderspieler aus den aktuellen Bewertungen neu berechnen (ohne Frische-Malus, für Anzeige und Aufstellung) */
 export function syncSquad(c: Club): Club {
@@ -443,7 +441,10 @@ export function clubTeam(base: Squad, lineup: Lineup, data?: ClubMatchData | nul
     return withFresh(sp, clamp(Number(data.fresh?.[p.id] ?? 100) || 0, 0, 100));
   });
   const n = (v: unknown) => clamp(Number(v) || TEAM_NEUTRAL, 1, 100);
-  return { ...lineupToTeam({ ...base, players }, lineup), sync: n(data.sync), setplay: n(data.setplay), pod: n(data.pod) };
+  const team = lineupToTeam({ ...base, players }, lineup);
+  // Frische zu Spielbeginn: sinkt im Spiel weiter (Müdigkeit)
+  const fr = (d: PlayerDef) => ({ ...d, fr: r1(clamp(Number(data.fresh?.[d.sid ?? ''] ?? 100) || 0, 0, 100)) });
+  return { ...team, players: team.players.map(fr), bench: team.bench?.map(fr), sync: n(data.sync), setplay: n(data.setplay), pod: n(data.pod) };
 }
 
 function withFresh(p: SquadPlayer, fresh: number): SquadPlayer {

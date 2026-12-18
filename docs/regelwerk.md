@@ -489,3 +489,10 @@ Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellunge
 - **Hintermannschaft im Angriff:** Tief stellt die Backs 2,5 m weiter hinten auf (Pässe auf sie +0,5, kaum Vorpass-Risiko). Flach stellt sie 2,5 m näher (Backs im Kontakt +0,5, mehr Vorpass-Risiko).
 - **Ball aus dem Ruck:** Schnell lässt der Abwehr nur 60 % der Zeit zum Neuordnen, kostet aber −0,5 im eigenen Ruck. Langsam gibt +0,5 im Ruck, die Abwehr steht komplett, und die Uhr läuft länger.
 - **Auswechslungen (Law 3):** bis zu 8 Wechsel. Der Einwechselspieler übernimmt Platz und Position. Gewechselt wird beim nächsten toten Ball, vor dem Anstoß und bei Standards sofort. Ausgewechselte dürfen nicht zurück, Spieler mit Karte können nicht ersetzt werden. Die Einsatzminuten aller Spieler zählen danach für Frische und Verletzungen.
+
+## Müdigkeit im Spiel
+
+- Jeder Spieler startet mit seiner Frische aus dem Vereinsteil (ausgeruht 100 %). Im Spiel sinkt sie mit der Spielzeit (Stürmer stärker als Backs), mit jedem gelaufenen Meter und mit jeder Phase im Kontakt (gebunden in Ruck, Scrum oder Maul, Tackling, Ballträger im Kontakt). Gerechnet wird auf ein ganzes Spiel, unabhängig von der eingestellten Spiellänge: Stürmer landen nach 80 Minuten meist bei etwa 65 %, Backs bei etwa 70 %. In der Halbzeit erholen sich alle um 4 Punkte.
+- Unter 70 % werden alle Werte schwächer, wie vor dem Spiel: −0,1 auf alle Würfelboni je 10 % unter 70 %, Tempo bis −15 % bei 40 %. Wer schon müde ins Spiel geht, bekommt nur den zusätzlichen Malus.
+- Anzeige: Frische-Balken in der Spielerkarte und eine Ampel (grün bis rot) bei jedem Spieler im Taktikboard, auch bei der Bank. Ein eingewechselter Spieler kommt mit seiner eigenen Frische.
+- Taktikboard: Wie im Aufstellungsbildschirm stehen bei jedem Spieler Größe, Gewicht, Tempo, Kraft, Tackle und Pass. Wählst du einen Spieler auf dem Feld und fährst über einen Bankspieler, siehst du beide im Vergleich.

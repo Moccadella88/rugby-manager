@@ -179,6 +179,8 @@ export interface MatchState {
   pendingSubs?: { slot: string; bench: string }[];
   /** Ausgeführte Wechsel mit Spielminute */
   subs?: { team: TeamId; slot: string; outName: string; inName: string; outSid?: string; inSid?: string; min: number }[];
+  /** Spieluhr-Stand der letzten Müdigkeits-Abrechnung */
+  fatMs?: number;
   /** Spielstatistik und Ticker (fehlt bei älteren Spielständen) */
   stats?: MatchStats;
   /** Für die Meter-Statistik: wer zuletzt am Phasenende den Ball hatte und wo */

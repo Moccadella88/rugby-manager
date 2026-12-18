@@ -10,7 +10,7 @@ import {
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
 import { moraleBonus } from '../fans.ts';
-import { dropKickRange, jumpBonus, kickRange, packWeight, passRange, teamBonus, weightEdge, type PlayerState, type TeamId } from '../players.ts';
+import { FATIGUE_KEYS, freshMalus, dropKickRange, jumpBonus, kickRange, packWeight, passRange, teamBonus, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
 import { driftWind, goalWind, mirrorWind, windDrift, windText } from '../wind.ts';
@@ -112,6 +112,11 @@ const DROP_MALUS = 1;
 const TEN_M_FOUL = 0.25;
 /** Kick-off zu kurz: Chance, dass ein deutlich früher ankommender Jäger den Ball versehentlich berührt (Law 12) */
 const KO_TOUCH = 0.3;
+/**
+ * Müdigkeit je ganzes Spiel (unabhängig von der eingestellten Spiellänge): Grundverlust Stürmer bzw. Backs,
+ * dazu je gelaufenem Meter und je Phase mit Kontakt. Halbzeit: Erholung.
+ */
+const FAT_FWD = 12, FAT_BACK = 8, FAT_METRE = 0.0032, FAT_CONTACT = 0.12, FAT_HALFTIME = 4;
 /** Box-Kick: Flugzeit = BOX_HANG + Distanz / BOX_HANG_PER (2 bis 3,4 Phasenanteile), höher als ein normaler Kick */
 const BOX_HANG = 1.6, BOX_HANG_PER = 22;
 /** Geöffnetes Scrum: Die übrigen Stürmer stehen erst auf und folgen mit diesem Anteil ihres Tempos */
@@ -160,6 +165,9 @@ export class MatchEngine {
   blitzPress = 0;
   /** Law 18: Wo die laufende Ballbesitz-Sequenz dieses Zugs begann (Heim: Zugbeginn, Gast: Beginn der Angriffsphase) */
   seqStart: { team: TeamId; x: number } | null = null;
+
+  /** Gelaufene Meter je Spieler seit der letzten Müdigkeits-Abrechnung */
+  runM = new Map<string, number>();
 
   constructor(s: MatchState) {
     this.s = s;
@@ -435,7 +443,11 @@ export class MatchEngine {
       this.stat(bx > HALFWAY ? 'h' : 'g', 'territory', ms);
     }
     if (ball) this.loose();
-    const mv = moves.map(([p, t]) => { p.x = t.x; p.y = t.y; return { id: p.id, x: t.x, y: t.y }; });
+    const run = !!this.s.clock && !this.s.clock.over && this.s.phase > 0;
+    const mv = moves.map(([p, t]) => {
+      if (run) this.runM.set(p.id, (this.runM.get(p.id) ?? 0) + Math.hypot(t.x - p.x, t.y - p.y));
+      p.x = t.x; p.y = t.y; return { id: p.id, x: t.x, y: t.y };
+    });
     if (ball) { this.s.ball.x = ball.to.x; this.s.ball.y = ball.to.y; }
     this.ev.push({ type: 'anim', ms, moves: mv, ball: ball ? { x: ball.to.x, y: ball.to.y, h: ball.h } : undefined, ease });
     // Spieluhr: Zeit vergeht nur, während gespielt wird
@@ -516,6 +528,7 @@ export class MatchEngine {
 
   endPhase(): void {
     const f = this.s.flags;
+    this.fatigue();
     // Statistik: Ballbesitz, Territorium und erlaufene Meter je Phase
     const hb = this.s.ball.held ? this.P(this.s.ball.held) : null;
     if (hb?.team === 'h') this.statPhase('h', hb.x);
@@ -535,6 +548,43 @@ export class MatchEngine {
         this.ev.push({ type: 'off', id: p.id, off: 0, x: p.x, y: p.y });
         this.log(`Gast Nr. ${p.n} ${p.name} kehrt nach der Gelben Karte zurück.`);
       }
+    }
+  }
+
+  /**
+   * Müdigkeit: Die Frische sinkt mit der Spielzeit (Stürmer stärker), mit jedem gelaufenen Meter und mit jedem Kontakt
+   * (gebunden in Ruck, Scrum oder Maul, Tackling). Unter 70 % werden alle Werte schwächer (freshMalus), wie vor dem Spiel.
+   * In der Halbzeit erholen sich alle etwas. Spieler auf der Strafbank laufen nicht, erholen sich aber auch nicht.
+   */
+  fatigue(): void {
+    const c = this.s.clock;
+    if (!c) return;
+    const last = this.s.fatMs ?? 0, share = Math.max(0, c.ms - last) / (c.minutes * 60_000);
+    this.s.fatMs = c.ms;
+    const contact = new Set([...this.bound, ...(this.s.flags.bound ?? [])]);
+    const ct = this.s.flags.contact;
+    if (ct) { contact.add(ct.carrier); contact.add(ct.def); }
+    for (const p of this.s.players) {
+      if (p.off) continue;
+      const loss = (p.n <= 8 ? FAT_FWD : FAT_BACK) * share + (this.runM.get(p.id) ?? 0) * FAT_METRE + (contact.has(p.id) ? FAT_CONTACT : 0);
+      this.tire(p, loss);
+    }
+    this.runM.clear();
+  }
+
+  /** Frische senken (oder mit negativem Wert erholen) und die Werte an die Müdigkeit anpassen */
+  tire(p: PlayerState, loss: number): void {
+    if (p.fr0 === undefined) {
+      p.fr0 = p.fr ?? 100;
+      p.s0 = Object.fromEntries(FATIGUE_KEYS.filter(k => p[k] !== undefined).map(k => [k, p[k]]));
+    }
+    p.fr = Math.round(clamp((p.fr ?? 100) - loss, 0, 100) * 10) / 10;
+    const m = Math.round(Math.max(0, freshMalus(p.fr) - freshMalus(p.fr0)) * 10) / 10, s0 = p.s0!;
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    for (const k of FATIGUE_KEYS) {
+      const v = s0[k];
+      if (v === undefined) continue;
+      p[k] = k === 'spd' ? r1(v * (1 - m / 2)) : Math.max(0, r1(v - m));
     }
   }
 
@@ -671,6 +721,8 @@ export class MatchEngine {
       c.half = 2;
       c.ms = (c.minutes * 60_000) / 2;
       this.banner('HALBZEIT');
+      // Halbzeitpause: Alle erholen sich etwas
+      for (const p of this.s.players) if (!p.off || p.off < RED_OFF) this.tire(p, -FAT_HALFTIME);
       this.log(`Halbzeit! ${this.s.teamNames.h} ${this.s.score.h} : ${this.s.score.g} ${this.s.teamNames.g}. Seitenwechsel.`);
       // Seitenwechsel: Die Teams tauschen die Seiten, der Wind kommt für sie jetzt aus der Gegenrichtung
       this.s.wind = mirrorWind(this.s.wind);
@@ -701,7 +753,11 @@ export class MatchEngine {
       if (!p || !b || b.used || b.out || p.off) continue;
       const min = this.s.clock ? Math.floor(this.s.clock.ms / 60_000) : 0;
       const outDef: BenchPlayer = { ...p, id: b.id, n: b.n, out: true };
-      for (const k of ['name', 'sid', 'spd', 'str', 'tck', 'pas', 'kck', 'sst', 'bsi', 'fng', 'ht', 'wt', 'tec', 'rt'] as const) (p as unknown as Record<string, unknown>)[k] = b[k];
+      // Der ausgewechselte Spieler nimmt seine aktuelle Frische mit, seine Werte ohne Müdigkeits-Malus
+      if (p.s0) Object.assign(outDef, p.s0);
+      delete (outDef as PlayerState).s0; delete (outDef as PlayerState).fr0;
+      for (const k of ['name', 'sid', 'spd', 'str', 'tck', 'pas', 'kck', 'sst', 'bsi', 'fng', 'ht', 'wt', 'tec', 'rt', 'fr'] as const) (p as unknown as Record<string, unknown>)[k] = b[k];
+      delete p.s0; delete p.fr0;
       const list = this.s.bench![p.team];
       list.splice(list.indexOf(b), 1, { ...b, used: true }, outDef);
       (this.s.subs ??= []).push({ team: p.team, slot, outName: outDef.name, inName: p.name, outSid: outDef.sid, inSid: p.sid, min });

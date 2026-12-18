@@ -34,6 +34,8 @@ export interface PlayerStats {
 }
 
 export interface PlayerDef extends PlayerStats {
+  /** Frische 0–100 (100 = ausgeruht). Sinkt im Spiel durch Laufen, Kontakte und Spielzeit; unter 70 % werden alle Werte schwächer */
+  fr?: number;
   id: string;
   team: TeamId;
   /** Rückennummer 1–15 */
@@ -44,7 +46,16 @@ export interface PlayerDef extends PlayerStats {
   sid?: string;
 }
 
+/** Frische-Malus: −0,1 auf alle Würfelboni je 10 % unter 70 %, Tempo bis −15 % bei 40 % */
+export const freshMalus = (fresh: number): number => Math.max(0, (70 - fresh) / 100);
+
+/** Werte, die durch Müdigkeit sinken */
+export const FATIGUE_KEYS = ['spd', 'str', 'tck', 'pas', 'kck', 'sst', 'bsi', 'fng', 'tec'] as const;
+
 export interface PlayerState extends PlayerDef, Vec {
+  /** Frische zu Spielbeginn bzw. beim Einwechseln und die Werte zu diesem Zeitpunkt (Grundlage für den Müdigkeits-Malus) */
+  fr0?: number;
+  s0?: Partial<Record<(typeof FATIGUE_KEYS)[number], number>>;
   /** Bevorzugte Breitenposition in der Abwehrlinie */
   lane: number;
   /** Verbleibende Phasen auf der Strafbank (0 = auf dem Feld) */
