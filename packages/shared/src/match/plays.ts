@@ -4,7 +4,7 @@
 import { dist } from '../geometry.ts';
 import { moraleBonus } from '../fans.ts';
 import { kickRange, passRange, type PlayerState, type TeamId } from '../players.ts';
-import { RuleError, canPass, findPlayer, type MenuAction } from './rules.ts';
+import { RuleError, canPass, findPlayer, interceptChance, type MenuAction } from './rules.ts';
 import type { MatchState, SetPlay } from './types.ts';
 
 /** Loop: Partner höchstens so weit weg (kurzer Pass, damit das Herumlaufen klappt). */
@@ -230,4 +230,26 @@ export function commitOptions(s: MatchState): CommitOption[] {
     out.push({ n, chance, label: n === 0 ? (rd.kind === 'ruck' ? 'Keiner, Linie halten' : 'Nicht binden') : `${n} Spieler` });
   }
   return out;
+}
+
+/** Blitz der Heim-Abwehr nach einem Ruck des Gasts: Raum (Linie schießt vor) oder Ball (ein Verteidiger fängt den Pass raus) */
+export type Blitz = 'space' | 'ball';
+
+/**
+ * Erwarteter erster Pass des Gasts vom Ruck (auf die Nr. 10 oder den nächsten Back dahinter) und der Verteidiger
+ * mit der besten Chance, ihn rauszufangen. Nur eine Schätzung: Welchen Pass der Gast spielt, entscheidet er erst nach dem Ruck.
+ */
+export function blitzBallOption(s: MatchState): { id: string; to: string; chance: number } | null {
+  const rd = s.flags.ruckDef;
+  if (!rd || rd.kind !== 'ruck') return null;
+  const at = { x: rd.x, y: rd.y }, bound = new Set(s.flags.bound ?? []);
+  const backs = s.players.filter(p => p.team === 'g' && !p.off && !bound.has(p.id) && p.id !== rd.carrier && p.x >= at.x - 0.3 && p.n >= 9);
+  const rec = backs.find(p => p.n === 10) ?? backs.sort((a, b) => dist(a, at) - dist(b, at))[0];
+  if (!rec) return null;
+  let best: { id: string; to: string; chance: number } | null = null;
+  for (const d of s.players.filter(p => p.team === 'h' && !p.off && !bound.has(p.id) && p.id !== rd.tackler)) {
+    const c = interceptChance(d, at, rec, s.crowd).chance;
+    if (!best || c > best.chance) best = { id: d.id, to: rec.id, chance: c };
+  }
+  return best;
 }

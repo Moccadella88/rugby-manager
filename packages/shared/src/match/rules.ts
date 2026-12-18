@@ -60,10 +60,31 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  * Durchbrechen: Ballträger (Kraft + Tempo + Gewichtsvorteil) gegen Tackler (Kraft + Tackletechnik + Technikbonus + Gewichtsvorteil).
  * Tempo: −1 bei Wert 1, 0 bei 50, +1 bei 100 (mit Müdigkeit). Gewicht: ±1 je 30 kg Unterschied, höchstens ±1.
  */
-export function powerBonus(c: PlayerState, d: PlayerState, edge = 0): { a: number; b: number; tempo: number; weight: number } {
-  // Tempo-Wert 1–100; Müdigkeit (geringeres aktuelles Tempo) senkt ihn anteilig
+/** Tempo als Bonus −1 bis +1 (Wert 50 neutral); Müdigkeit (geringeres aktuelles Tempo) senkt ihn anteilig */
+export function tempoBonus(c: PlayerState): number {
   const tr = ratingOf(c, 'spd') * (c.rt ? Math.min(1, c.spd / speedOf(c.rt.spd)) : 1);
-  const tempo = r1(clamp((tr - 50) / 50, -1, 1));
+  return r1(clamp((tr - 50) / 50, -1, 1));
+}
+
+/** Blitz (Ball): Mindestwert, den W6 + Bonus erreichen muss, um den Pass rauszufangen */
+export const INTERCEPT_NEED = 6;
+/** Je so viele Meter bis zum Passweg −1 */
+export const INTERCEPT_M = 4;
+
+/** Wo und wie gut ein Verteidiger einen Pass von from nach to rausfangen kann: Entfernung + Tempo + Ballsicherheit */
+export function interceptChance(d: PlayerState, from: Vec, to: Vec, crowd?: Crowd): { chance: number; bonus: number; at: Vec; dist: number } {
+  // Nächster Punkt auf dem Passweg (nicht direkt an den Händen des Passgebers)
+  const vx = to.x - from.x, vy = to.y - from.y, l2 = vx * vx + vy * vy || 1;
+  const t = clamp(((d.x - from.x) * vx + (d.y - from.y) * vy) / l2, 0.3, 1);
+  const at = { x: from.x + vx * t, y: from.y + vy * t }, dd = dist(d, at);
+  const bonus = r1(d.bsi + tempoBonus(d) - dd / INTERCEPT_M + moraleBonus(crowd, d.team));
+  let ok = 0;
+  for (let x = 1; x <= 6; x++) if (x + bonus >= INTERCEPT_NEED) ok++;
+  return { chance: ok / 6, bonus, at, dist: dd };
+}
+
+export function powerBonus(c: PlayerState, d: PlayerState, edge = 0): { a: number; b: number; tempo: number; weight: number } {
+  const tempo = tempoBonus(c);
   const w = clamp((c.wt - d.wt) / 30, -1, 1);
   const weight = r1(w);
   return { a: r1(c.str + tempo + Math.max(0, weight) + edge), b: r1(d.str + d.tck + TACKLE_TECH_BONUS + Math.max(0, -weight)), tempo, weight };

@@ -133,6 +133,7 @@ aside{display:grid;gap:14px;align-content:start}
 .seg{display:flex;gap:4px;flex-wrap:wrap}
 .seg button{flex:1;padding:6px 8px;font-size:13px;border:1px solid #3a4048;background:#1c2026;color:inherit;border-radius:6px;cursor:pointer}
 .seg button.on{border-color:#ffd23f;background:#2e2a14;color:#ffd23f}
+.play.on{border-color:#ffd23f;background:#2e2a14;color:#ffd23f}
 .seg button:disabled{opacity:.6;cursor:default}
 .acts .go-inline{margin-left:auto}
 .lu-li{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap}

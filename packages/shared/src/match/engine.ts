@@ -19,8 +19,9 @@ import {
 } from './formations.ts';
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
+  blitzBallOption,
 } from './plays.ts';
-import { MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { screenFlip, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
 
@@ -131,6 +132,11 @@ export class MatchEngine {
   aiPods: string[][] = [];
   /** Ballbesitz hat in diesem Befehl gewechselt (für die 22-Regel) */
   newPossession = false;
+  /** Blitz der Heim-Abwehr für die nächste Angriffsphase des Gasts (nur innerhalb dieses Zugs) */
+  blitz: { kind: 'space' | 'ball'; id?: string } | null = null;
+  /** Durch einen missglückten Blitz ausgespielte Verteidiger (Lücke) und Druck der vorschießenden Linie im ersten Kontakt */
+  blitzBeaten = new Set<string>();
+  blitzPress = 0;
   /** Law 18: Wo die laufende Ballbesitz-Sequenz dieses Zugs begann (Heim: Zugbeginn, Gast: Beginn der Angriffsphase) */
   seqStart: { team: TeamId; x: number } | null = null;
 
@@ -181,7 +187,12 @@ export class MatchEngine {
         if (!rd) throw new RuleError('Gerade gibt es keinen Ruck oder Maul des Gegners.');
         const max = commitOptions(this.s).length - 1;
         if (!Number.isInteger(cmd.n) || cmd.n < 0 || cmd.n > max) throw new RuleError(`Wähle 0 bis ${max} Spieler.`);
-        this.act(() => (rd.kind === 'ruck' ? this.ruckDefense(rd, cmd.n) : this.maulDefense(rd, cmd.n)));
+        if (cmd.blitz && (rd.kind !== 'ruck' || !['space', 'ball'].includes(cmd.blitz))) throw new RuleError('Blitz gibt es nur in der Abwehr nach einem Ruck: Raum oder Ball.');
+        const bo = cmd.blitz === 'ball' ? blitzBallOption(this.s) : null;
+        this.act(() => {
+          this.blitz = cmd.blitz ? { kind: cmd.blitz, id: bo?.id } : null;
+          return rd.kind === 'ruck' ? this.ruckDefense(rd, cmd.n) : this.maulDefense(rd, cmd.n);
+        });
         return;
       }
       case 'tactic': {
@@ -259,6 +270,7 @@ export class MatchEngine {
     const f = this.s.flags;
     const before = this.homeBallX();
     this.newPossession = false;
+    this.blitz = null; this.blitzBeaten = new Set(); this.blitzPress = 0;
     this.seqStart = before !== null ? { team: 'h', x: before } : null;
     this.bound = new Set(f.bound ?? []);
     this.prevPods = f.pods ?? null;
@@ -1830,7 +1842,11 @@ export class MatchEngine {
     this.seqStart = { team: 'g', x: at.x };
     // Nach einem Ruck nimmt erst der Gedrängehalb den Ball auf (Aufstellung nur so weit, wie jeder laufen kann);
     // im offenen Spiel (Fang, Konter) behält ihn der Ballträger
-    const kickNow = (fn: () => void) => { if (!carry) this.aiReform(at.x, at.y); return fn(); };
+    const kickNow = (fn: () => void) => {
+      if (this.blitz) { this.log('Weiß kickt: Der Blitz läuft ins Leere.'); this.blitz = null; }
+      if (!carry) this.aiReform(at.x, at.y);
+      return fn();
+    };
     if (phase >= 8) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
     // Eigene 22: meist befreien; Mittelfeld: gemischt; in der Heim-Hälfte: angreifen
     let kickP = at.x >= OPP_22 ? 0.65 : at.x >= HALFWAY ? 0.3 : at.x >= 35 ? 0.12 : 0.05;
@@ -1929,6 +1945,14 @@ export class MatchEngine {
     let pick = this.rnd() * valid.reduce((a, o) => a + o.w, 0), choice = valid[0];
     for (const o of valid) { pick -= o.w; if (pick <= 0) { choice = o; break; } }
     const run = choice.run!, path = route(run)!;
+    // Blitz der Heim-Abwehr: Sobald der Ball den Ruck verlässt, schießen Verteidiger vor (kostet Kondition)
+    if (this.blitz) {
+      const bl = this.blitz;
+      this.blitz = null;
+      this.s.flags.seq = (this.s.flags.seq ?? 0) + 2;
+      if (bl.kind === 'ball') { if (this.blitzBall(nine, choice.kind.startsWith('Pick') ? null : path[0], bl.id)) return; }
+      else this.blitzSpace(nine, path, run);
+    }
     // Pässe: W6 + Passen + Ballsicherheit gegen Distanz, je Station
     let from = nine;
     for (const to of path) {
@@ -1946,10 +1970,69 @@ export class MatchEngine {
     return this.aiRun(run, phase, choice.kind);
   }
 
+  /**
+   * Blitz (Ball): Ein Verteidiger läuft auf den ersten Pass und versucht ihn rauszufangen (Entfernung + Tempo + Ballsicherheit).
+   * Gelingt es, hat Heim den Ball. Sonst ist er vorbeigelaufen und fehlt: eine Lücke, wo er stand. Liefert true bei Ballgewinn.
+   */
+  blitzBall(nine: PlayerState, to: PlayerState | null, id?: string): boolean {
+    const avail = this.team('h').filter(p => !this.bound.has(p.id));
+    if (!to) {
+      const b = (id && avail.find(p => p.id === id)) || nearest(avail, nine);
+      this.log(`Blitz (Ball): Nr. ${b.n} schießt raus, aber Weiß spielt gar keinen Pass (Pick-and-Go). Er fehlt jetzt in der Linie.`, 'bad');
+      this.anim(400, [[b, inField(stepToward(b, nine, b.spd * 0.6))]]);
+      this.blitzBeaten.add(b.id);
+      return false;
+    }
+    // Der gewählte Verteidiger, falls er noch frei ist, sonst der mit der besten Chance auf diesen Pass
+    const cand = avail.map(p => ({ p, ic: interceptChance(p, nine, to, this.s.crowd) })).sort((a, b) => b.ic.chance - a.ic.chance || a.ic.dist - b.ic.dist);
+    const pick = (id && cand.find(c => c.p.id === id)) || cand[0];
+    if (!pick) return false;
+    const { p: b, ic } = pick;
+    this.banner('BLITZ');
+    const r = this.duel({
+      title: 'Blitz (Ball)',
+      a: { team: 'h', who: `Nr. ${b.n} ${b.name}`, stat: `Ballsich.+Tempo−Distanz (${Math.round(ic.dist)} m)`, bonus: ic.bonus - this.morale('h') },
+      b: { who: 'Pass rausfangen', fixed: INTERCEPT_NEED },
+      tie: 'a', win: 'Abgefangen!', lose: 'Zu spät, der Pass ist durch.',
+    });
+    if (r.win) {
+      this.anim(Math.max(350, (ic.dist / b.spd) * 900), [[b, inField(ic.at)]], { to: { x: ic.at.x + 0.9, y: ic.at.y - 0.9 }, h: 0.1 }, 'lin');
+      this.hold(b.id);
+      this.s.carrier = b.id;
+      this.banner('INTERCEPT');
+      this.log(`Blitz! Nr. ${b.n} ${b.name} fängt den Pass von Nr. ${nine.n} auf Nr. ${to.n} raus. Ballgewinn für Rot!`, 'ok');
+      this.homeGains();
+      this.setLanes();
+      return true;
+    }
+    // Vorbeigelaufen: Er steht jetzt vor seiner Linie und fehlt in dieser Phase
+    this.anim(400, [[b, inField({ x: ic.at.x + 1.5, y: ic.at.y })]]);
+    this.blitzBeaten.add(b.id);
+    this.log(`Blitz misslungen: Nr. ${b.n} ${b.name} ist am Ball vorbeigelaufen. Wo er stand, ist jetzt eine Lücke.`, 'bad');
+    return false;
+  }
+
+  /**
+   * Blitz (Raum): Die Linie schießt geschlossen vor, macht den Raum eng und drängt die Angreifer zurück (+0,5 im ersten Kontakt).
+   * Geht der Ball mit zwei Pässen nach außen, wird die vorgeschossene Linie außen überspielt: Der äußerste Verteidiger fehlt.
+   */
+  blitzSpace(nine: PlayerState, path: PlayerState[], run: PlayerState): void {
+    const line = this.team('h').filter(p => !this.bound.has(p.id) && p.n !== 15 && dist(p, nine) <= 30);
+    this.banner('BLITZ');
+    this.anim(450, line.map(p => [p, inField({ x: Math.min(p.x + 4, Math.max(p.x, run.x - 1.5)), y: p.y })] as [PlayerState, Vec]));
+    this.blitzPress = 0.5;
+    this.log('Blitz (Raum): Die rote Linie schießt vor und macht den Raum eng.', 'ok');
+    if (path.length > 1) {
+      const side = Math.sign(run.y - nine.y) || 1;
+      const outer = line.filter(p => (p.y - nine.y) * side > 0).sort((a, b) => (b.y - a.y) * side)[0];
+      if (outer) { this.blitzBeaten.add(outer.id); this.log(`Weiß spielt den Ball mit zwei Pässen nach außen: Die vorgeschossene Linie ist überspielt, Nr. ${outer.n} kommt nicht mehr hin.`, 'bad'); }
+    }
+  }
+
   /** Gast-Ballträger läuft (bis zu 4 Abschnitte) bis zum Tackling; Mitspieler unterstützen. */
   aiRun(run: PlayerState, phase: number, kind: string): void {
     this.log(`Gast: ${kind}, Nr. ${run.n} ${run.name} läuft an.`);
-    const beaten = new Set<string>();
+    const beaten = new Set<string>(this.blitzBeaten);
     for (let leg = 0; leg < 4; leg++) {
       const s0 = { x: run.x, y: run.y };
       const e = inField({ x: run.x - run.spd, y: clamp(run.y + (this.rnd() - 0.5) * 6, 3, 67) });
@@ -1967,7 +2050,8 @@ export class MatchEngine {
       // Durchbrechen wie beim Heimteam: Kraft + Tempo + Gewicht gegen Kraft + Tackletechnik + Technikbonus + Gewicht
       const d = tk.def, pb = powerBonus(run, d), step = run.sst - d.tck > pb.a - pb.b;
       const ra = this.d6(), rb = this.d6();
-      const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g')) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h')) * 10) / 10;
+      const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g')) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h') + this.blitzPress) * 10) / 10;
+      this.blitzPress = 0;
       const tackled = tb >= ta;
       const offs = this.s.flags.offside?.id === d.id;
       if (offs) this.s.flags.offside = null;

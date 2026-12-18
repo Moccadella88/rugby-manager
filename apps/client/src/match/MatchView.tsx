@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
+  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -69,6 +69,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
   // Eigener Kick-off oder Drop-out: direkt in den Zielmodus mit Reichweitenkreis
   useEffect(() => { if (restartPending && !busy) setMode('restart'); }, [restartPending, busy]);
   const [draft, setDraft] = useState<Draft>({});
+  const [blitzSel, setBlitzSel] = useState<null | 'space' | 'ball'>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [score, setScore] = useState({ h: 0, g: 0 });
@@ -426,14 +427,24 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     const rd = state?.flags.ruckDef;
     if (!state || !rd) return null;
     const c = findPlayer(state, rd.carrier);
+    const blitzBall = rd.kind === 'ruck' ? blitzBallOption(state) : null;
     return <>
       <b>{rd.kind === 'ruck' ? `Ruck bei Weiß Nr. ${c.n}: Wie viele Spieler gehen rein?` : `Maul um Weiß Nr. ${c.n}: Wie viele Stürmer binden?`}</b>
       {commitOptions(state).map(o => (
         <button key={o.n} className="play" onMouseEnter={() => setCommitHover(o.n)} onMouseLeave={() => setCommitHover(null)} onFocus={() => setCommitHover(o.n)} onBlur={() => setCommitHover(null)}
-          onClick={() => { setCommitHover(null); send({ type: 'commit', n: o.n }); }}>
+          onClick={() => { setCommitHover(null); const b = rd.kind === 'ruck' ? blitzSel ?? undefined : undefined; setBlitzSel(null); send({ type: 'commit', n: o.n, blitz: b }); }}>
           {o.label} · {Math.round(o.chance * 100)} %
         </button>
       ))}
+      {rd.kind === 'ruck' && <>
+        <b>Abwehrlinie:</b>
+        <button className={blitzSel === null ? 'play on' : 'play'} onClick={() => setBlitzSel(null)}>Ohne Blitz</button>
+        <button className={blitzSel === 'space' ? 'play on' : 'play'} onClick={() => setBlitzSel('space')}>Blitz (Raum)</button>
+        {blitzBall && <button className={blitzSel === 'ball' ? 'play on' : 'play'} onClick={() => setBlitzSel('ball')}>
+          Blitz (Ball) · Nr. {findPlayer(state, blitzBall.id).n} · {Math.round(blitzBall.chance * 100)} %
+        </button>}
+        <span className="mt">Blitz kostet Kondition, alle müssen danach wieder hinter die Abseitslinie. Raum: Linie rückt 4 m auf, Bonus im ersten Tackle. Ball: Chance, den ersten Pass rauszufangen (Entfernung, Tempo, Ballsicherheit). Misslingt es, klafft dort eine Lücke. Gegen einen Kick läuft der Blitz ins Leere.</span>
+      </>}
       <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Rot). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
     </>;
   };

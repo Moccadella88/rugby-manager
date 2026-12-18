@@ -209,7 +209,7 @@ export type Command =
   /** Spielzug ausführen (ersetzt die Einzelbefehle dieses Zugs) */
   | { type: 'play'; setPlay: SetPlay }
   /** Abwehr bei Ruck oder Maul des Gasts: so viele zusätzliche Spieler schickt Heim hinein */
-  | { type: 'commit'; n: number }
+  | { type: 'commit'; n: number; blitz?: 'space' | 'ball' }
   /** Lineout: eigene Spielerzahl (count) oder Einwurfziel (target); beim Einwurf des Gasts: wo Heim hebt (target oder none) */
   | { type: 'lineout'; count?: number; target?: 'front' | 'middle' | 'back' | 'none' }
   /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */

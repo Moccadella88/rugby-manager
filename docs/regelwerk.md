@@ -395,3 +395,13 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 - Fan-Faktor = eigene Fans / Plätze. Gästefans zeigen Reisebereitschaft: Sind welche da, kommen +0,5 dazu. Beispiel 50.000 Plätze, 90 % Heimfans: Heim 0,9, Gast 0,1 + 0,5 = 0,6.
 - Moralbonus in jeder Probe (Duelle, Würfe, Fangen, Torkicks): +0,5 × Fan-Faktor, im Beispiel Heim +0,45 und Gast +0,3. In der Würfelanzeige steht dann „+Fans“. Angezeigte Chancen (Pass, Durchbrechen, Ruck-Abwehr, Lineout-Abstimmung) rechnen ihn mit ein.
 - Freundschaftsspiel ohne Ticketverkauf: 5.000 Plätze, 4.500 Heim- und 500 Gästefans. Später bestimmen Ticketverkauf, Popularität, Reisebereitschaft, Entfernung und Form des Gasts, wie viele Gästefans kommen.
+
+## Abwehr: Blitz (Law 15 Abseitslinie am Ruck)
+
+Am Ruck des Gasts wählt Heim neben der Zahl der Spieler im Ruck auch die Abwehrlinie. Alle Verteidiger starten regelkonform hinter der Abseitslinie (hinterster Fuß im Ruck) und laufen erst los, wenn der Ball den Ruck verlässt.
+
+- **Ohne Blitz:** normale Mann-gegen-Mann-Linie.
+- **Blitz (Raum):** Die Linie rückt 4 m auf und drängt die Angreifer nach hinten. Im ersten Tackle gibt es +0,5. Geht der Ball mit zwei Pässen nach außen, ist der äußere Verteidiger überlaufen.
+- **Blitz (Ball):** Der Verteidiger mit der besten Chance läuft in den ersten flachen Pass (auf die Nr. 10 oder den nächsten Back). Probe: W6 + Ballsicherheit + Tempo − Entfernung/4 (+ Fans) ≥ 6. Gelingt sie, hat Heim den Ball am Abfangpunkt. Misslingt sie, ist er vorbeigelaufen und an seiner Stelle klafft eine Lücke, die Weiß im selben Angriff nutzen kann. Die angezeigte Chance ist eine Schätzung für den erwarteten ersten Pass.
+- **Kondition:** Ein Blitz zählt wie zwei zusätzliche Phasen für die Müdigkeit der Abwehr. Müde Verteidiger stehen danach häufiger im Abseits.
+- **Kick:** Kickt Weiß, läuft der Blitz ins Leere.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  breakChance, powerBonus, STOP, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -1415,4 +1415,36 @@ test('Fans: Moralbonus aus dem Anteil der Fans, Gästefans mit Reisebereitschaft
   // Durchbrechen: Heimfans verbessern die Chance
   const p = s.state.players.find(q => q.id === 'h8')!, d = s.state.players.find(q => q.id === 'g10')!;
   assert.ok(breakChance(p, d, 0, { capacity: 1000, home: 'h', fans: { h: 1000, g: 0 } }) >= breakChance(p, d));
+});
+
+test('Blitz: Raum macht die Linie eng, Ball fängt den Pass raus (Entfernung + Tempo + Ballsicherheit) oder reißt eine Lücke', () => {
+  const ruckState = (seed: number) => {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.act(() => e.turnover(60, 35, 'Test.'));
+    e.finish();
+    return e.s;
+  };
+  let intercepted = 0, missed = 0, space = 0, n = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const s = ruckState(seed);
+    if (s.flags.ruckDef?.kind !== 'ruck') continue;
+    n++;
+    const bo = blitzBallOption(s);
+    assert.ok(bo && bo.chance >= 0 && bo.chance <= 1);
+    const rb = applyCommand(s, { type: 'commit', n: 0, blitz: 'ball' });
+    const logs = rb.events.filter(e => e.type === 'log').map(e => (e as { text: string }).text).join(' / ');
+    if (/fängt den Pass .* raus/.test(logs)) { intercepted++; assert.equal(findPlayer(rb.state, rb.state.carrier).team, 'h'); }
+    if (/Blitz misslungen|gar keinen Pass/.test(logs)) missed++;
+    const rs = applyCommand(s, { type: 'commit', n: 0, blitz: 'space' });
+    if (rs.events.some(e => e.type === 'log' && /Blitz \(Raum\)/.test((e as { text: string }).text))) space++;
+  }
+  assert.ok(n > 10, `Rucks: ${n}`);
+  assert.ok(intercepted > 0 && missed > 0, `abgefangen ${intercepted}, misslungen ${missed}`);
+  assert.ok(space > 0);
+  // Nähe zählt: Ein Verteidiger direkt am Passweg hat eine bessere Chance als einer weit weg
+  const s = started(4);
+  const d = structuredClone(s.players.find(p => p.id === 'h12')!);
+  const near = interceptChance({ ...d, x: 50, y: 30 }, { x: 52, y: 35 }, { x: 54, y: 20 }).chance;
+  const far = interceptChance({ ...d, x: 40, y: 30 }, { x: 52, y: 35 }, { x: 54, y: 20 }).chance;
+  assert.ok(near > far);
 });
