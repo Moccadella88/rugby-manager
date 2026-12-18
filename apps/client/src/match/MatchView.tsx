@@ -6,7 +6,7 @@ import {
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
-import { PitchRenderer, type Overlay } from './PitchRenderer.ts';
+import { ZOOM_MAX, PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 
@@ -70,6 +70,9 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
   useEffect(() => { if (restartPending && !busy) setMode('restart'); }, [restartPending, busy]);
   const [draft, setDraft] = useState<Draft>({});
   const [blitzSel, setBlitzSel] = useState<null | 'space' | 'ball'>(null);
+  /** Mehrere Spieler übereinander: Auswahl, wer gemeint ist */
+  const [pick, setPick] = useState<{ ids: string[]; x: number; y: number; shift: boolean } | null>(null);
+  const [zoom, setZoom] = useState(1);
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [score, setScore] = useState({ h: 0, g: 0 });
@@ -242,6 +245,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
       },
       // Klick ins leere Feld hebt die Auswahl auf (kein Rahmen-Ziehen)
       onDragSelect: (_rect, shift) => { if (!shift) setSel([]); },
+      onPlayerChoice: (ids, at, shift) => setPick({ ids, x: at.x, y: at.y, shift }),
+      onZoom: z => setZoom(z),
     });
     rendRef.current = r;
     let alive = true;
@@ -256,7 +261,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { if (ui.current.mode !== 'idle') setMode('idle'); else setSel([]); }
+      if (e.key === 'Escape') { setPick(null); if (ui.current.mode !== 'idle') setMode('idle'); else setSel([]); }
       else if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'BUTTON') execute();
     };
     addEventListener('keydown', onKey);
@@ -558,6 +563,21 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
               <div className="wind" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ transform: `rotate(${flipped ? Math.PI - state.wind.a : state.wind.a}rad)`, transformOrigin: '12px 12px' }} /></svg>
                 <span>{state.wind.s} km/h</span>
+              </div>
+            )}
+            <div className="zoom" role="group" aria-label="Zoom">
+              <button onClick={() => rendRef.current?.zoomBy(1.4)} disabled={zoom >= ZOOM_MAX} aria-label="Hineinzoomen" title="Hineinzoomen (auch Mausrad oder zwei Finger)">+</button>
+              <button onClick={() => rendRef.current?.zoomBy(1 / 1.4)} disabled={zoom <= 1} aria-label="Herauszoomen" title="Herauszoomen">−</button>
+              <button onClick={() => rendRef.current?.resetZoom()} disabled={zoom <= 1} aria-label="Ganzes Feld" title="Ganzes Feld zeigen">⤢</button>
+            </div>
+            {pick && state && (
+              <div className="pick" style={{ left: pick.x, top: pick.y }} role="dialog" aria-label="Spieler auswählen">
+                <b>Welcher Spieler?</b>
+                {pick.ids.map(id => { const p = findPlayer(state, id); return (
+                  <button key={id} className={p.team === 'h' ? 'home' : 'away'} onClick={() => { setPick(null); tapPlayer(id, pick.shift); }}>
+                    {p.team === 'h' ? 'Rot' : 'Weiß'} Nr. {p.n} {p.name}
+                  </button>); })}
+                <button className="x" onClick={() => setPick(null)}>Abbrechen</button>
               </div>
             )}
             {toast && <div key={toast.key} className="toast" onAnimationEnd={() => setToast(null)}>{toast.text}</div>}

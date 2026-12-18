@@ -460,3 +460,8 @@ Kickt Weiß lang Richtung Rot-Malfeld, fragt das Spiel, ob Rot fangen oder den B
 - der Ball unberührt mit mindestens 25 % im Malfeld tot wird (über die Tot-Linie oder ins Seitenaus im Malfeld). Die Chance wird aus den möglichen Aufsprüngen und den Jägern von Weiß geschätzt.
 
 Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am Abstoßpunkt oder 22-m-Drop-out. Weiß (KI) nimmt das Scrum, wenn der Abstoßpunkt außerhalb der eigenen 22 liegt. Läuft noch ein Vorteil für das kickende Team, geht es zur ursprünglichen Sanktion zurück. Bleibt der Ball im Feld, können die Jäger von Weiß ihn erreichen.
+
+## Anzeige: Zoom und Auswahl übereinanderliegender Spieler
+
+- Oben rechts im Spielfeld gibt es Knöpfe für Hineinzoomen, Herauszoomen und das ganze Feld (bis 4-fach). Zoomen geht auch mit dem Mausrad (am Mauszeiger) oder mit zwei Fingern auf dem Smartphone. Verschieben: zwei Finger bewegen oder mit der rechten bzw. mittleren Maustaste ziehen.
+- Liegen beim Antippen mehrere Spieler übereinander, erscheint eine kleine Auswahl mit Team, Nummer und Name.

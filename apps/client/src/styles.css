@@ -25,6 +25,15 @@ button:disabled{opacity:.45;cursor:default}
 #wrap{position:relative;width:100%;aspect-ratio:124/84;border-radius:12px;overflow:hidden;background:#1f5a2b;box-shadow:0 10px 40px #0008}
 #wrap canvas{display:block;touch-action:none}
 .wind{position:absolute;right:10px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#0e1310b3;color:#fff;font:600 14px Inter,sans-serif;pointer-events:none}
+.zoom{position:absolute;right:10px;top:44px;z-index:3;display:flex;flex-direction:column;gap:4px}
+.zoom button{width:34px;height:34px;border-radius:8px;border:1px solid #ffffff40;background:#0e1310cc;color:#fff;font:700 18px Inter,sans-serif;cursor:pointer;padding:0}
+.zoom button:disabled{opacity:.4;cursor:default}
+.pick{position:absolute;z-index:5;transform:translate(-50%,8px);display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:10px;background:#0e1310f2;border:1px solid #ffffff30;box-shadow:0 6px 20px #0009;min-width:160px}
+.pick b{color:#fff;font:600 13px Inter,sans-serif}
+.pick button{text-align:left;padding:6px 10px;border-radius:6px;border:1px solid #ffffff30;background:#1c2a22;color:#fff;font:600 14px Inter,sans-serif;cursor:pointer}
+.pick button.home{border-left:4px solid #e23b3b}
+.pick button.away{border-left:4px solid #f2f2f2}
+.pick button.x{background:transparent;color:#bbb}
 .toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:4;background:#0e1310ee;border:1px solid var(--ln);padding:8px 14px;border-radius:8px;font-size:14px;pointer-events:none;max-width:90%;text-align:center;animation:toast 2.8s ease forwards}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,-8px)}8%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
 .banner{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none;font:700 clamp(36px,8vw,88px)/1 'Barlow Condensed',sans-serif;color:var(--acc);text-shadow:0 4px 30px #000a;opacity:0;animation:pop 1.6s ease forwards}

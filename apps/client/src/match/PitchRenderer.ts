@@ -31,7 +31,14 @@ export interface RendererCallbacks {
   onFieldDown(world: Vec): boolean;
   onDragSelect(screenRect: { ax: number; ay: number; bx: number; by: number }, shift: boolean, click: boolean): void;
   onHover(id: string | null): void;
+  /** Mehrere Spieler liegen unter dem Tipp übereinander: Auswahl anbieten (Bildschirmposition im Spielfeld-Element) */
+  onPlayerChoice?(ids: string[], at: { x: number; y: number }, shift: boolean): void;
+  /** Zoomstufe hat sich geändert (1 = ganzes Feld) */
+  onZoom?(z: number): void;
 }
+
+/** Größte Zoomstufe */
+export const ZOOM_MAX = 4;
 
 interface Sprite {
   c: PIXI.Container;
@@ -67,6 +74,11 @@ export class PitchRenderer {
   private layer = new PIXI.Container();
   private ballG = new PIXI.Graphics();
   private S = 1; private OX = 0; private OY = 0; private R = 10;
+  /** Zoom (1 = ganzes Feld) und Verschiebung in Bildschirmpixeln */
+  private Z = 1; private PX = 0; private PY = 0;
+  /** Aktive Finger/Zeiger für die Zwei-Finger-Geste */
+  private touches = new Map<number, { x: number; y: number }>();
+  private pinch: { d: number; mx: number; my: number } | null = null;
   private sprites = new Map<string, Sprite>();
   private pos = new Map<string, { x: number; y: number; team: 'h' | 'g'; n: number; visible: boolean }>();
   private ball = { x: 0, y: 0, z: 0, held: null as string | null };
@@ -98,11 +110,48 @@ export class PitchRenderer {
     this.app.stage.on('pointerup', end);
     this.app.stage.on('pointerupoutside', end);
     this.app.ticker.add(() => this.tick());
+    // Zoom: Mausrad am Mauszeiger, Zwei-Finger-Geste (Pinch) zum Zoomen und Verschieben
+    const cv = this.app.view as HTMLCanvasElement;
+    cv.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      this.zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    const pt = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    // Maus: mit rechter oder mittlerer Taste ziehen verschiebt das gezoomte Feld
+    let pan: { x: number; y: number } | null = null;
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+    cv.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2)) { pan = pt(e); this.drag = null; return; }
+      if (e.pointerType === 'touch') this.touches.set(e.pointerId, pt(e));
+      this.startPinch();
+    });
+    const panMove = (e: PointerEvent) => {
+      if (!pan) return;
+      const p = pt(e);
+      this.PX += p.x - pan.x; this.PY += p.y - pan.y; pan = p;
+      this.layout();
+    };
+    const panEnd = () => { pan = null; };
+    window.addEventListener('pointermove', panMove);
+    window.addEventListener('pointerup', panEnd);
+    this.unlisten = () => { window.removeEventListener('pointermove', panMove); window.removeEventListener('pointerup', panEnd); };
+    cv.addEventListener('pointermove', e => {
+      if (!this.touches.has(e.pointerId)) return;
+      this.touches.set(e.pointerId, pt(e));
+      this.movePinch();
+    });
+    const lift = (e: PointerEvent) => { this.touches.delete(e.pointerId); this.pinch = null; this.startPinch(); };
+    cv.addEventListener('pointerup', lift);
+    cv.addEventListener('pointercancel', lift);
     this.ro = new ResizeObserver(() => { this.app.resize(); this.layout(); });
     this.ro.observe(el);
   }
 
+  private unlisten = () => {};
+
   destroy(): void {
+    this.unlisten();
     this.ro.disconnect();
     this.app.destroy(true, { children: true });
   }
@@ -208,13 +257,79 @@ export class PitchRenderer {
     this.render();
   }
 
+  /* ---------- Zoom ---------- */
+
+  /** Zoomt um factor, der Punkt (sx, sy) auf dem Bildschirm bleibt dabei stehen. */
+  zoomAt(factor: number, sx: number, sy: number): void {
+    const w = this.app.screen.width, h = this.app.screen.height;
+    if (!w || !h) return;
+    const S0 = Math.min(w / (W + 4), h / (H + 14));
+    const z = clamp(this.Z * factor, 1, ZOOM_MAX);
+    if (z === this.Z) return;
+    const S = S0 * this.Z, Sn = S0 * z;
+    const ox = sx - (sx - this.OX) * (Sn / S), oy = sy - (sy - this.OY) * (Sn / S);
+    this.Z = z;
+    this.PX = ox - (w - W * Sn) / 2;
+    this.PY = oy - (h - H * Sn) / 2;
+    this.layout();
+    this.cb.onZoom?.(this.Z);
+  }
+
+  /** Zoom über die Knöpfe: um die Bildmitte */
+  zoomBy(factor: number): void { this.zoomAt(factor, this.app.screen.width / 2, this.app.screen.height / 2); }
+
+  /** Zurück zum ganzen Feld */
+  resetZoom(): void { this.Z = 1; this.PX = 0; this.PY = 0; this.layout(); this.cb.onZoom?.(1); }
+
+  private startPinch(): void {
+    if (this.touches.size !== 2) { this.pinch = null; return; }
+    const [a, b] = [...this.touches.values()];
+    this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    // Zwei Finger: keine Auswahl per Rahmen
+    this.drag = null;
+  }
+
+  private movePinch(): void {
+    const p = this.pinch;
+    if (!p || this.touches.size !== 2) return;
+    const [a, b] = [...this.touches.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    // Verschieben mit zwei Fingern, dann zoomen um die Fingermitte
+    this.PX += mx - p.mx; this.PY += my - p.my;
+    this.layout();
+    this.zoomAt(d / p.d, mx, my);
+    this.pinch = { d, mx, my };
+    this.drag = null;
+  }
+
+  /** Tipp auf einen Spieler: Liegen mehrere fast übereinander, wird gefragt, welcher gemeint ist. */
+  private tapAt(id: string, gx: number, gy: number, shift: boolean): void {
+    if (this.touches.size > 1) return;
+    const near: { id: string; d: number }[] = [];
+    for (const [pid, p] of this.pos) {
+      if (!p.visible) continue;
+      const [sx, sy] = this.toS(p.x, p.y), d = Math.hypot(sx - gx, sy - gy);
+      if (d <= this.R) near.push({ id: pid, d });
+    }
+    if (near.length > 1 && this.cb.onPlayerChoice) {
+      near.sort((a, b) => a.d - b.d);
+      return this.cb.onPlayerChoice(near.map(n => n.id), { x: gx, y: gy }, shift);
+    }
+    this.cb.onPlayerTap(id, shift);
+  }
+
   private layout(): void {
     const w = this.app.screen.width, h = this.app.screen.height;
     if (!w || !h) return;
     // Seitlich mehr Platz hinter den Seitenlinien (je 7 m), damit Kicks ins Aus gut platziert werden können
-    this.S = Math.min(w / (W + 4), h / (H + 14));
-    this.OX = (w - W * this.S) / 2;
-    this.OY = (h - H * this.S) / 2;
+    const S0 = Math.min(w / (W + 4), h / (H + 14));
+    this.S = S0 * this.Z;
+    // Beim Zoomen darf das Feld nicht aus dem Bild rutschen: Verschiebung begrenzen
+    const fw = (W + 4) * this.S, fh = (H + 14) * this.S;
+    const mx = Math.max(0, (fw - w) / 2), my = Math.max(0, (fh - h) / 2);
+    this.PX = clamp(this.PX, -mx, mx); this.PY = clamp(this.PY, -my, my);
+    this.OX = (w - W * this.S) / 2 + this.PX;
+    this.OY = (h - H * this.S) / 2 + this.PY;
     this.R = clamp(this.S * 1.15, 7, 16);
     this.drawPitch();
     for (const id of this.pos.keys()) this.drawPlayer(id);
@@ -274,7 +389,7 @@ export class PitchRenderer {
       c.addChild(ring, body, txt);
       c.eventMode = 'static';
       c.cursor = 'pointer';
-      c.on('pointertap', e => this.cb.onPlayerTap(id, e.shiftKey));
+      c.on('pointertap', e => this.tapAt(id, e.global.x, e.global.y, e.shiftKey));
       c.on('pointerover', () => this.cb.onHover(id));
       c.on('pointerout', () => this.cb.onHover(null));
       this.layer.addChild(c);
