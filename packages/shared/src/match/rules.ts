@@ -102,6 +102,11 @@ export function powerBonus(c: PlayerState, d: PlayerState, edge = 0): { a: numbe
 }
 
 /** Wahrscheinlichkeit, dass der Durchbruch gelingt (Gleichstand gewinnt der Tackler) */
+/** Crash-Ball aus dem Pod: Schwung und Unterstützung geben +0,5 beim Durchbrechen */
+export const CRASH_BONUS = 0.5;
+/** Durchbrechen misslingt: Risiko, den Ball im Tackling zu verlieren (bei klar verlorenem Duell höher). Kontrolliert zu Boden hat dieses Risiko nicht. */
+export const TACKLE_LOSS = 0.06, TACKLE_LOSS_BIG = 0.14;
+
 export function breakChance(c: PlayerState, d: PlayerState, edge = 0, crowd?: Crowd): number {
   const pb = powerBonus(c, d, edge), a = pb.a + moraleBonus(crowd, c.team), b = pb.b + moraleBonus(crowd, d.team);
   let ok = 0;
@@ -169,9 +174,10 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     if (f.contact && f.contact.carrier === p.id) {
       const d = findPlayer(s, f.contact.def);
       title = `Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}`;
-      actions.push({ id: 'c_power', label: `Durchbrechen (${Math.round(breakChance(p, d, 0, s.crowd) * 100)} %)` }, { id: 'c_step', label: 'Side-Step' });
+      const crash = f.contact.crash ? CRASH_BONUS : 0;
+      actions.push({ id: 'c_power', label: `${crash ? 'Crash-Ball durchbrechen' : 'Durchbrechen'} (${Math.round(breakChance(p, d, crash, s.crowd) * 100)} %, Risiko Ballverlust)` }, { id: 'c_step', label: 'Side-Step' });
       if (s.players.some(r => canOffload(p, r))) actions.push({ id: 'c_offload', label: 'Offload' });
-      actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden' }, { id: 'pass', label: 'Passen' });
+      actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden (sicher)' }, { id: 'pass', label: 'Passen' });
       const co = orders.find(o => o.player === p.id);
       note = co?.type === 'contact' ? `Gewählt: ${HOW_LABEL[co.how]}` : co?.type === 'pass' ? 'Gewählt: Pass' : 'Ohne Wahl: Durchbrechen';
     } else if (f.pen === p.id) {

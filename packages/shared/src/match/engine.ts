@@ -21,7 +21,7 @@ import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
   blitzBallOption, breakPower,
 } from './plays.ts';
-import { forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { MAX_SUBS, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
@@ -168,6 +168,9 @@ export class MatchEngine {
   /** Law 18: Wo die laufende Ballbesitz-Sequenz dieses Zugs begann (Heim: Zugbeginn, Gast: Beginn der Angriffsphase) */
   seqStart: { team: TeamId; x: number } | null = null;
 
+  /** Kontakt nach einem Crash-Ball (Bonus beim Durchbrechen) bzw. Crash-Ball läuft gerade */
+  crash = false;
+  crashNow = false;
   /** Gelaufene Meter je Spieler seit der letzten Müdigkeits-Abrechnung */
   runM = new Map<string, number>();
 
@@ -188,6 +191,7 @@ export class MatchEngine {
     const c = this.P(this.s.carrier);
     const homeBall = c.team === 'h' && this.s.ball.held === c.id;
     this.edge = f.contact && f.edge ? f.edge : 0;
+    this.crash = !!f.contact?.crash;
     if (f.ruckDef && cmd.type !== 'commit' && cmd.type !== 'tactic' && cmd.type !== 'sub')
       throw new RuleError(f.ruckDef.kind === 'ruck' ? 'Entscheide zuerst, wie viele Spieler in den Ruck gehen.' : 'Entscheide zuerst, wie viele Stürmer gegen den Maul binden.');
     if (f.lineoutSet && cmd.type !== 'lineout' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst über die Lineout.');
@@ -1842,16 +1846,30 @@ export class MatchEngine {
         return this.breakRun(c, new Set([d.id]));
       }
       case 'power': {
-        const pb = powerBonus(c, d, this.edge);
+        const crash = this.crash ? CRASH_BONUS : 0;
+        const pb = powerBonus(c, d, this.edge + crash);
         const r = this.duel({
-          title: 'Tackling',
-          a: { who: `Nr. ${c.n} ${c.name}`, stat: `Kraft+Tempo${pb.weight > 0 ? '+Gewicht' : ''}${this.edge ? '+Spielzug' : ''}${this.flatEdge(c) ? '+flach' : ''}`, bonus: pb.a + this.flatEdge(c) },
+          title: this.crash ? 'Crash-Ball' : 'Tackling',
+          a: { who: `Nr. ${c.n} ${c.name}`, stat: `Kraft+Tempo${pb.weight > 0 ? '+Gewicht' : ''}${this.edge ? '+Spielzug' : ''}${crash ? '+Crash' : ''}${this.flatEdge(c) ? '+flach' : ''}`, bonus: pb.a + this.flatEdge(c) },
           b: { team: 'g', who: `Nr. ${d.n} ${d.name}`, stat: `Kraft+Tackletechnik+Technik${pb.weight < 0 ? '+Gewicht' : ''}`, bonus: pb.b },
           tie: 'b', win: 'Durchbruch!', lose: 'Sauber getackelt.',
         });
         if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y, this.lastFoul);
         if (!r.win && offs) { this.log('Das Tackling aus dem Abseits stoppt den Angriff, kein Vorteil.', 'ok'); this.s.flags.adv = null; return this.penaltyHome(c.x, c.y, FOUL.offsideTackle('Gast', d)); }
-        if (!r.win) { this.log(`Nr. ${d.n} ${d.name} stoppt Nr. ${c.n}.`); return this.ruck(c); }
+        if (!r.win) {
+          // Risiko beim Durchbrechen: Im harten Tackling kann der Ball verloren gehen (Knock-on oder vom Tackler erobert)
+          if (this.rnd() < (r.tb - r.ta >= 3 ? TACKLE_LOSS_BIG : TACKLE_LOSS)) {
+            if (this.rnd() < 0.5) {
+              this.log(`Nr. ${d.n} ${d.name} trifft Nr. ${c.n} hart, der Ball springt nach vorn aus den Händen!`, 'bad');
+              return this.scrum(c.x, c.y, 'g', 'Knock-on im Tackling.');
+            }
+            this.log(`Nr. ${d.n} ${d.name} reißt Nr. ${c.n} den Ball im Tackling aus den Händen!`, 'bad');
+            this.stat('g', 'turnovers');
+            return this.turnover(c.x, c.y, 'Ball im Tackling verloren.');
+          }
+          this.log(`Nr. ${d.n} ${d.name} stoppt Nr. ${c.n}.`);
+          return this.ruck(c);
+        }
         this.log(`Nr. ${c.n} bricht durch das Tackling von Nr. ${d.n}!`, 'ok');
         this.anim(400, [[c, inField({ x: c.x + 2, y: c.y })]]);
         return this.breakRun(c, new Set([d.id]));
@@ -1995,7 +2013,7 @@ export class MatchEngine {
       this.log(`Nr. ${c.n} läuft durch die Lücke: ${Math.round(dist(start, stop))} m ohne Gegnerkontakt.`, 'ok');
       return this.autoRun(c, { x: end.x - start.x, y: end.y - start.y }, beaten, near0);
     }
-    this.s.flags.contact = { carrier: c.id, def: tk.def.id };
+    this.s.flags.contact = this.crashNow ? { carrier: c.id, def: tk.def.id, crash: true } : { carrier: c.id, def: tk.def.id };
     this.log(`Nr. ${tk.def.n} ${tk.def.name} stellt Nr. ${c.n} nach ${Math.round(dist(start, stop))} m. Kontakt: deine Entscheidung!`);
     if (beaten.size) {
       this.s.flags.edge = 1;
@@ -2092,14 +2110,17 @@ export class MatchEngine {
     // Der ganze Pod läuft gleichzeitig an: drei mögliche Ballträger
     const up = (p: PlayerState, dx = 1.5): Vec => inField({ x: Math.min(p.x + dx, nine.x - 0.2), y: p.y });
     if (!this.quickPass(nine, lead, up(lead), mates.map(p => [p, up(p)] as [PlayerState, Vec]), 'Pass auf den Pod', 0, 'pod')) return;
+    const fwd = (p: PlayerState, d = 3): Vec => inField({ x: p.x + d, y: p.y });
+    // Crash-Ball: keine Täuschung, der Führer rennt mit Schwung direkt in die Abwehr (Bonus beim Durchbrechen)
+    if (option === 'crash') {
+      this.log(`Crash-Ball: Nr. ${lead.n} ${lead.name} rennt mit Schwung in die Abwehr, die Pod-Partner direkt dahinter.`);
+      this.crashNow = true;
+      this.carryRun(lead, inField({ x: lead.x + lead.spd, y: lead.y }), new Set<string>(), mates.map(p => [p, fwd(p, 4)] as [PlayerState, Vec]));
+      this.crashNow = false;
+      return;
+    }
     const bonus = 1 + mates.length + lead.pas + this.drillBonus('h', 'pod');
     const won = this.readDuel('Pod: Welche Option?', `Pod ${label} (${mates.length + 1} Optionen)`, bonus, lead);
-    const fwd = (p: PlayerState, d = 3): Vec => inField({ x: p.x + d, y: p.y });
-    if (option === 'crash') {
-      const bit = won ? this.biters(mates.map(p => fwd(p))) : new Set<string>();
-      if (won) { this.anim(350, this.biteMoves(bit, mates.map(p => fwd(p)))); this.log(`Die Abwehr deckt die Pod-Partner, Nr. ${lead.n} kracht in die Lücke!`, 'ok'); }
-      return this.carryRun(lead, inField({ x: lead.x + lead.spd, y: lead.y }), bit, mates.map(p => [p, fwd(p, 4)] as [PlayerState, Vec]));
-    }
     const r = to!;
     if (option === 'pop') {
       const others = pod.filter(p => p !== r);

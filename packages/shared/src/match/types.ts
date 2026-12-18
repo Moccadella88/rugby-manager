@@ -18,7 +18,8 @@ export interface MatchFlags {
   /** Laufender Vorteil für Gast */
   gadv?: Advantage | null;
   /** Kontaktsituation: Ballträger gegen Verteidiger */
-  contact: { carrier: string; def: string } | null;
+  /** Ballträger im Kontakt; crash = nach einem Crash-Ball (Bonus beim Durchbrechen) */
+  contact: { carrier: string; def: string; crash?: boolean } | null;
   /** Pods der neuen Phase nach einem Ruck (Spieler-IDs, Pod-Führer zuerst); null = keine Pods aufgestellt */
   pods?: string[][] | null;
   /** Ball liegt am Boden, ein Heim-Spieler ist dran: aufnehmen oder per Grubber weiterkicken. kicker = wer den Ball zuletzt gekickt hat */

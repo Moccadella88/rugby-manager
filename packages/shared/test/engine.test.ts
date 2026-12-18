@@ -313,7 +313,10 @@ test('Pod-Spielz체ge: Crash, Pop-Pass und Pass hinter den Pod', () => {
     const s = afterRuck(seed);
     for (const pod of [0, 1]) {
       const r1 = applyCommand(s, { type: 'play', setPlay: { play: 'pod', pod, option: 'crash' } });
-      assert.ok(r1.events.some(e => e.type === 'duel' && e.title === 'Pod: Welche Option?') || r1.events.some(e => e.type === 'duel' && !e.win) || r1.events.some(e => e.type === 'banner' && e.text === 'VORPASS'));
+      // Crash-Ball: keine T채uschungsprobe, der F체hrer rennt direkt rein
+      assert.ok(!r1.events.some(e => e.type === 'duel' && e.title === 'Pod: Welche Option?'));
+      assert.ok(r1.events.some(e => e.type === 'log' && /Crash-Ball/.test(e.text)) || r1.events.some(e => e.type === 'duel' && !e.win) || r1.events.some(e => e.type === 'banner' && e.text === 'VORPASS'));
+      if (r1.state.flags.contact) assert.equal(r1.state.flags.contact.crash, true);
       for (const option of ['pop', 'back'] as const) {
         const t = podTargets(s, pod, option)[0];
         assert.ok(t, `Ziel f체r ${option}`);
@@ -1900,4 +1903,22 @@ test('Offenes Spiel: Pod-Ballempf채nger ist der durchbruchst채rkste Spieler, Pl�
   }
   assert.ok(checked > 10, `${checked}`);
   assert.ok(other10 >= 10, `${other10}`);
+});
+
+test('Crash-Ball und Durchbrechen: Bonus nach Crash, kleines Risiko Ballverlust; kontrolliert zu Boden ohne dieses Risiko', () => {
+  let lost = 0, groundLost = 0, crashDuel = 0, n = 0;
+  for (let seed = 1; seed <= 150; seed++) {
+    const s = tenAt(seed, 50, 35);
+    s.flags.contact = { carrier: 'h10', def: 'g10', crash: seed % 2 === 0 };
+    const g = findPlayer(s, 'g10'); g.x = 51; g.y = 35;
+    const r = applyCommand(structuredClone(s), { type: 'turn', orders: [{ player: 'h10', type: 'contact', how: 'power' }] });
+    n++;
+    if (r.events.some(e => e.type === 'log' && /Ball im Tackling|springt nach vorn aus den H채nden/.test(e.text))) lost++;
+    if (r.events.some(e => e.type === 'duel' && e.title === 'Crash-Ball' && e.a.stat?.includes('+Crash'))) crashDuel++;
+    const q = applyCommand(structuredClone(s), { type: 'turn', orders: [{ player: 'h10', type: 'contact', how: 'ground' }] });
+    if (q.events.some(e => e.type === 'log' && /Ball im Tackling|springt nach vorn aus den H채nden/.test(e.text))) groundLost++;
+  }
+  assert.ok(lost > 0 && lost < n * 0.2, `${lost}/${n}`);
+  assert.equal(groundLost, 0);
+  assert.ok(crashDuel >= 60, `${crashDuel}`);
 });
