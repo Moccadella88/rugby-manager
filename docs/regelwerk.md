@@ -375,3 +375,17 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 ## Law 19: Scrum
 
 - Das einwerfende Team bestimmt das Timing: +1 in der Scrum-Probe und es gewinnt bei Gleichstand.
+
+## Law 17: Mark
+
+- Fängt Rot einen Kick des Gegners sauber in der eigenen 22, ist eine Mark möglich. Den Free Kick führt der Fänger selbst aus: kicken, antippen und laufen oder antippen und passen. Ein Passempfänger darf den Free Kick nicht übernehmen.
+
+## Abwehr: Mann-gegen-Mann
+
+- Nach jedem Ruck stellen sich die Verteidiger ihrem Gegenüber gegenüber, die ballnächsten Angreifer zuerst und quer der Reihe nach (niemand läuft durch die eigene Linie). Sie schaffen das nur so weit, wie sie bis zum Ballspiel laufen können.
+- Auch im Lauf bleibt jeder Verteidiger vor seinem Mann; Tackler und zwei Jäger gehen auf den Ballträger, der Schlussmann bleibt tief.
+- Lücken entstehen also erst, wenn der Angriff sie sich erarbeitet: Überzahl außen (mehr Angreifer als freie Verteidiger, etwa weil Verteidiger im Ruck gebunden sind), Täuschungen in Spielzügen, die Verteidiger binden, oder Verteidiger, die ihren Platz nicht rechtzeitig erreichen.
+
+## Spieluhr: Zeit außerhalb der Animationen
+
+- Neben der Laufzeit vergeht auch Zeit, wenn sich Ruck und Maul bilden und Standards aufgestellt werden: Ruck 5 s, Maul 8 s, Free Kick 15 s, 22-m-Drop-out 15 s, Lineout 20 s, Gedränge 30 s, Penalty 30 s, Versuch mit Erhöhung 60 s.

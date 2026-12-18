@@ -147,7 +147,8 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else if (f.fk === p.id) {
       title = `Free Kick · Nr. ${p.n} ${p.name}`;
-      actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Passen' });
+      actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Antippen & passen' });
+      if (f.fkMark) note = `Mark: Nr. ${p.n} hat gefangen und führt den Free Kick selbst aus (Law 17).`;
       if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else {
       // Der Halbspieler am Ruck (meist die 9) kann direkt aus dem Ruck kicken (Box-Kick)
@@ -239,6 +240,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         }
         const recvKick = !isCarrier && isReceiver(input, p.id);
         if (recvKick && (o.free || o.pen)) throw new RuleError('Nach einem Pass ist nur ein Kick aus dem Spiel möglich.');
+        if (recvKick && f.fkMark) throw new RuleError('Mark (Law 17): Den Free Kick führt der Fänger selbst aus. Kicke selbst oder tippe an und spiele weiter.');
         if (!isCarrier && !recvKick) throw new RuleError('Nur der Ballträger oder der Passempfänger kann kicken.');
         if (inContact) throw new RuleError('Im Kontakt ist kein Kick möglich.');
         const pen = !!o.pen, free = !!o.free || pen;

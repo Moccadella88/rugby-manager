@@ -23,6 +23,12 @@ import { MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powe
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { screenFlip, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
 
+/**
+ * Zeit, die zusätzlich zu den Animationen vergeht (Spielminuten in ms): Ruck und Maul bilden sich, Standards werden aufgestellt,
+ * Erhöhung und Kicks werden vorbereitet. Echte Werte liegen etwas höher; das Spiel bleibt so flüssig.
+ */
+export const STOP = { ruck: 5_000, maul: 8_000, scrum: 30_000, lineout: 20_000, pen: 30_000, fk: 15_000, conversion: 60_000, dropout: 15_000 } as const;
+
 /** Pfiffe der Heimfans hinter dem Tor: Malus für Torkicks des Gasts */
 export const FANS_MALUS = 0.5;
 
@@ -256,7 +262,7 @@ export class MatchEngine {
     this.bound = new Set(f.bound ?? []);
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.mark = null; f.fk = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null;
+    f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -411,6 +417,12 @@ export class MatchEngine {
   /** Pod-Partner eines Spielers aus dem Pod-Aufbau der vorigen Phase */
   podMates(id: string): string[] | null {
     return this.prevPods?.find(g => g.includes(id)) ?? null;
+  }
+
+  /** Spielzeit ohne Animation (Ruck, Gedränge, Lineout, Erhöhung …): Die Uhr läuft weiter, solange der Ball nicht tot ist bzw. bei Standards wie im echten Spiel */
+  addTime(ms: number): void {
+    const c = this.s.clock;
+    if (c && this.s.phase > 0 && !c.over) c.ms += ms;
   }
 
   /* ---------- Coin Toss und Seitenwahl (Law 12) ---------- */
@@ -668,6 +680,15 @@ export class MatchEngine {
     // Gast-Abwehrlinie: die freien Verteidiger nehmen die nächsten Plätze ein
     const gFree = this.team('g').filter(p => !p.off && !gBound.includes(p.id));
     for (const [pid, sid] of this.assignSlots(t, gFree, gFree.map(p => p.id))) f[pid] = t[sid];
+    // Mann-gegen-Mann: Die Verteidiger stellen sich ihrem Gegenüber gegenüber (so weit sie es bis zum Ballspiel schaffen)
+    const homeAt = new Map(this.reachMoves(Object.fromEntries(this.team('h').filter(p => f[p.id]).map(p => [p.id, f[p.id]])), REFORM_REACH).map(([p, v]) => [p.id, v as Vec]));
+    const ruckPt = { x: bx, y: by };
+    const gLine = gFree.filter(p => p.n !== 15);
+    const atk = this.markTargets('h', ruckPt, homeAt).filter(a => a.id !== half.id && !hBound.includes(a.id));
+    for (const [gid, m] of this.manMatch(gLine.map(p => ({ ...p, y: f[p.id]?.y ?? p.y })) as PlayerState[], atk, ruckPt)) {
+      const slot = f[gid];
+      if (slot) f[gid] = { x: Math.max(slot.x, m.x + 2), y: clamp(m.y, 2, 68) };
+    }
     this.tiredOffside('g', clamp(bx, 14, 100), clamp(by, 8, 62), f, new Set(gBound));
     // Pods: wer auf den Pod-Plätzen steht, bildet den Pod (Führer zuerst)
     // Kontinuität: jeder läuft nur so weit, wie er es schafft, solange der Ruck dauert (etwa 2 Phasen), niemand springt übers Feld
@@ -736,6 +757,7 @@ export class MatchEngine {
   }
 
   penaltyHome(x: number, y: number, why: string): void {
+    this.addTime(STOP.pen);
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
@@ -755,6 +777,7 @@ export class MatchEngine {
   }
 
   penaltyAway(x: number, y: number, why: string): void {
+    this.addTime(STOP.pen);
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.banner('PENALTY GAST');
@@ -823,6 +846,7 @@ export class MatchEngine {
 
   /** Gedränge (Law 19): Einwurf für das nicht schuldige Team. */
   scrum(x: number, y: number, feed: TeamId, why: string): void {
+    this.addTime(STOP.scrum);
     this.s.flags.kickOff = null;
     this.deadBall();
     if (this.timeUp()) { this.log(why); this.deadBallClock(); return; }
@@ -901,6 +925,7 @@ export class MatchEngine {
 
   /** Ruck (Law 15): Unterstützer im Umkreis von 5 m zählen, dazu Disziplin-Proben beider Teams. */
   ruck(c: PlayerState, extra = 0, hb = 0): void {
+    this.addTime(STOP.ruck);
     // Law 18: Nach einem Tackling oder Ruck in der eigenen 22 (Hälfte) zählt der Raumgewinn wieder
     if (c.x <= MARK_LINE) this.s.flags.taken22 = false;
     if (c.x <= HALFWAY) this.s.flags.takenHalf = false;
@@ -953,6 +978,7 @@ export class MatchEngine {
 
   /** Freitritt für Heim nach einem Vergehen des Gasts (Law 20): Die 9 führt aus, Gast geht 10 m zurück. */
   freeKickHome(x: number, y: number, why: string): void {
+    this.addTime(STOP.fk);
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
     const k = this.bestKicker('h');
@@ -970,6 +996,7 @@ export class MatchEngine {
 
   /** Freitritt für Gast: die KI tippt schnell an und spielt weiter. */
   freeKickAway(x: number, y: number, why: string): void {
+    this.addTime(STOP.fk);
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.banner('FREE KICK GAST');
@@ -996,6 +1023,8 @@ export class MatchEngine {
     this.anim(1000, this.formationMoves(freeKickFormation(c, this.team('h')), c));
     this.setLanes();
     this.s.flags.fk = c.id;
+    // Law 17: Den Free Kick nach einer Mark führt der Spieler aus, der den Ball gefangen hat
+    this.s.flags.fkMark = true;
   }
 
   /**
@@ -1004,6 +1033,7 @@ export class MatchEngine {
    * Einwurf des Gasts: der Gast wählt Zahl und Ziel, Heim wählt, wo es hebt.
    */
   lineout(x: number, edgeY: number, thr: TeamId, why?: string): void {
+    this.addTime(STOP.lineout);
     this.s.flags.kickOff = null;
     // Ballverlust durch Kick ins Aus während des Vorteils: zurück zum Straftritt
     if (thr === 'g' && this.advBackHome('Der Ball ist im Aus, Einwurf Gast.')) return;
@@ -1150,6 +1180,7 @@ export class MatchEngine {
 
   /** Eigener Maul nach gewonnener Gasse (Law 16): ein Schub, danach weiter schieben oder Ball raus. */
   homeMaul(mo: MaulState): void {
+    this.addTime(STOP.maul);
     const j = this.P(mo.jumper);
     let pack = mo.pack.map(id => this.P(id)).filter(p => !p.off), def = mo.def.map(id => this.P(id)).filter(p => !p.off);
     if (!mo.drives) {
@@ -1206,6 +1237,32 @@ export class MatchEngine {
   /* ---------- Laufen, Abwehr, Kontakt ---------- */
 
   /**
+   * Mann-gegen-Mann: Jeder Verteidiger der Linie übernimmt einen Angreifer (die ballnächsten zuerst),
+   * zugeordnet in der Reihenfolge quer übers Feld, damit niemand durch die eigene Linie läuft.
+   * Mehr Angreifer als Verteidiger: Die äußersten bleiben frei (Überzahl, die sich der Angriff erarbeitet hat).
+   */
+  manMatch(defs: PlayerState[], atk: { id: string; x: number; y: number }[], ball: Vec): Map<string, { id: string; x: number; y: number }> {
+    const out = new Map<string, { id: string; x: number; y: number }>();
+    if (!defs.length || !atk.length) return out;
+    const picked = [...atk].sort((a, b) => Math.abs(a.y - ball.y) - Math.abs(b.y - ball.y)).slice(0, defs.length).sort((a, b) => a.y - b.y);
+    // Bei mehr Verteidigern: die Verteidiger, die quer am nächsten an den Angreifern stehen
+    let ds = [...defs].sort((a, b) => a.y - b.y);
+    while (ds.length > picked.length) {
+      const lo = Math.abs(ds[0].y - picked[0].y), hi = Math.abs(ds[ds.length - 1].y - picked[picked.length - 1].y);
+      ds = lo > hi ? ds.slice(1) : ds.slice(0, -1);
+    }
+    ds.forEach((d, i) => out.set(d.id, picked[i]));
+    return out;
+  }
+
+  /** Angreifer, die ein Verteidiger decken muss: nicht gebunden, auf dem Feld, nicht weit hinter dem Ball (Schlussmann tief) */
+  markTargets(at: TeamId, ball: Vec, pos?: Map<string, Vec>): { id: string; x: number; y: number }[] {
+    const back = at === 'h' ? -1 : 1;
+    return this.team(at).filter(p => !this.bound.has(p.id)).map(p => ({ id: p.id, ...(pos?.get(p.id) ?? { x: p.x, y: p.y }) }))
+      .filter(p => (p.x - ball.x) * back < 18);
+  }
+
+  /**
    * Abwehr nach echter Laufzeit: Ein Verteidiger stellt den Ballträger nur, wenn er einen Punkt
    * des Laufwegs (mit Reaktionszeit) früher erreicht als der Ballträger. 1 Phase = 1 Zeiteinheit.
    */
@@ -1234,6 +1291,10 @@ export class MatchEngine {
     }
     const E = tk ? Math.max(0.2, tk.tc) : 1, stop = tk ? tk.pt : e, plans = new Map<string, Vec>();
     const chasers = this.team(dt).filter(g => (!tk || g !== tk.def) && !this.bound.has(g.id) && !koff(g)).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
+    // Übrige Linie: Mann-gegen-Mann gegen die Angreifer (außer Ballträger, den Tackler und Jäger übernehmen)
+    const at: TeamId = dt === 'g' ? 'h' : 'g', carrierId = this.s.ball.held;
+    const line = this.team(dt).filter(g => g.n !== 15 && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g));
+    const marks = this.manMatch(line, this.markTargets(at, e).filter(a => a.id !== carrierId), e);
     for (const g of this.team(dt)) {
       let t: Vec;
       if (this.bound.has(g.id)) { plans.set(g.id, { x: g.x, y: g.y }); continue; }
@@ -1244,7 +1305,12 @@ export class MatchEngine {
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
       else if (g.n === 15) t = stepToward(g, { x: clamp(e.x + 20 * dir, 4, 116), y: (35 + e.y) / 2 }, g.spd * E);
-      else t = stepToward(g, { x: clamp(e.x + 6 * dir, 7, 113), y: g.lane * 0.7 + e.y * 0.3 }, g.spd * E);
+      else {
+        const m = marks.get(g.id);
+        // Gegenüber bleiben: vor dem eigenen Mann, nicht hinter der Linie des Ballträgers
+        t = m ? stepToward(g, { x: clamp(dir > 0 ? Math.max(m.x, e.x) + 2.5 : Math.min(m.x, e.x) - 2.5, 7, 113), y: m.y }, g.spd * E)
+          : stepToward(g, { x: clamp(e.x + 6 * dir, 7, 113), y: g.lane * 0.7 + e.y * 0.3 }, g.spd * E);
+      }
       plans.set(g.id, inField(t));
     }
     return { plans, tk, E, stop };
@@ -1950,6 +2016,7 @@ export class MatchEngine {
 
   /** Driving Maul des Gasts nach gewonnener Lineout: Heim entscheidet, wie viele Stürmer binden. */
   aiMaul(jumper: PlayerState, stolen: boolean): void {
+    this.addTime(STOP.maul);
     this.newPossession = true;
     if (stolen) this.banner('TURNOVER');
     this.banner('MAUL');
@@ -2002,6 +2069,7 @@ export class MatchEngine {
 
   /** Ruck nach einem Gast-Angriff: Heim kann den Ball erobern (Jackal), Fouls beider Teams möglich. */
   aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }): Vec | null {
+    this.addTime(STOP.ruck);
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
     if (fg && !fh) return this.penaltyHome(c.x, c.y, FOUL.ruckOffside('Gast', this.culprit('g', c, true))), null;
     // Foul von Heim am Gast-Ruck: der Gast hat den Ball, Vorteil Gast
@@ -2026,6 +2094,7 @@ export class MatchEngine {
 
   /** Versuch des Gasts, Conversion, danach Kick-off durch Heim (das Team, das den Versuch kassiert hat). */
   aiTry(c: PlayerState): void {
+    this.addTime(STOP.conversion);
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.g += 5; this.scoreEv();
     this.banner('TRY GAST');
@@ -2108,6 +2177,7 @@ export class MatchEngine {
 
   /** 22-m-Drop-out (Law 12): das verteidigende Team kickt von seiner 22-m-Linie, der Gegner fängt. */
   dropOut(team: TeamId): void {
+    this.addTime(STOP.dropout);
     // Erklärung kommt nach dem Vorteils-Check
     const why = `22-m-Drop-out (Law 12/21): Der Ball ist im Malfeld von ${team === 'h' ? 'Rot' : 'Weiß'} tot geworden, nachdem der Gegner ihn dorthin gebracht hat (oder ${team === 'h' ? 'Rot' : 'Weiß'} hat ihn dort abgelegt). Deshalb startet ${team === 'h' ? 'Rot' : 'Weiß'} mit einem Drop-Kick von der eigenen 22 neu.`;
     if (team === 'g' && this.advBackHome('Der Ball ist im Malfeld tot, Drop-out Gast.')) return;
@@ -2470,6 +2540,7 @@ export class MatchEngine {
 
   /** Versuch (5) und sichtbare Erhöhung in Linie mit der Ablage (Law 8), danach Anstoß. */
   tryScored(c: PlayerState): void {
+    this.addTime(STOP.conversion);
     this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.h += 5; this.scoreEv();
     this.banner('TRY!');

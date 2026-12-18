@@ -23,6 +23,8 @@ export interface MatchFlags {
   ground?: { id: string; kicker: string } | null;
   /** Nach gelungener Täuschung im Spielzug: Bonus des Ballträgers im folgenden Kontakt */
   edge?: number;
+  /** Free Kick nach einer Mark: Nur der Fänger führt aus (Law 17) */
+  fkMark?: boolean | null;
   /** Heim hat den Ball selbst in die eigene 22 gebracht (Law 18: Kick direkt ins Aus ohne Raumgewinn) */
   taken22?: boolean;
   /** Heim hat den Ball selbst in die eigene Hälfte gebracht (kein 50:22) */

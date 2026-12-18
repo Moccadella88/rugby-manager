@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  breakChance, powerBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  breakChance, powerBonus, STOP, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -742,7 +742,7 @@ test('Spieluhr: Halbzeit mit Seitenwechsel beim nächsten toten Ball, danach Abp
     const windBefore = s.wind.a;
     const res = applyCommand(s, randomCommand(s, r), 20_000);
     const animMs = res.events.reduce((a, e) => a + (e.type === 'anim' ? e.ms : 0), 0);
-    if (!res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT') && !res.state.clock?.over) assert.ok(Math.abs(res.state.clock!.ms - ms - animMs) < 1e-6, 'Uhr = Animationszeit');
+    if (!res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT') && !res.state.clock?.over) { const d = res.state.clock!.ms - ms - animMs; assert.ok(d > -1e-6 && d <= 200_000, `Uhr = Animationszeit + Zeit für Ruck, Standards und Kicks (${d})`); }
     ms = res.state.clock!.ms;
     s = res.state;
     if (res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT')) {
@@ -1357,4 +1357,41 @@ test('Coin Toss: Weiß nutzt den Rückenwind mal gleich, mal spart es ihn für d
     if (tailwind) tail++; else save++;
   }
   assert.ok(tail > save && save > 10, `Rückenwind gleich ${tail}, aufgespart ${save}`);
+});
+
+test('Spieluhr: Auch im Ruck und bei Standards vergeht Zeit', () => {
+  const e = new MatchEngine(structuredClone(started(8)));
+  const before = e.s.clock!.ms;
+  e.addTime(STOP.ruck);
+  assert.equal(e.s.clock!.ms - before, STOP.ruck);
+  assert.ok(STOP.scrum > STOP.ruck && STOP.conversion > STOP.lineout);
+});
+
+test('Mark (Law 17): Der Fänger führt den Free Kick aus, ein Passempfänger darf ihn nicht übernehmen', () => {
+  const s = started(3);
+  s.flags.contact = null; s.flags.ruckDef = null; s.flags.lineoutSet = null; s.flags.maulOpt = null; s.flags.notice = null;
+  const p = s.players.find(q => q.id === 'h11')!; p.x = 20; p.y = 20;
+  const r = s.players.find(q => q.id === 'h10')!; r.x = 18; r.y = 26;
+  s.ball = { x: 20, y: 20, held: 'h11' }; s.carrier = 'h11'; s.flags.mark = 'h11';
+  const m = applyCommand(s, { type: 'markset' }).state;
+  assert.equal(m.flags.fk, 'h11');
+  assert.equal(m.flags.fkMark, true);
+  assert.match(availableActions(m, [], ['h11'])!.note ?? '', /Law 17/);
+  const k = m.players.find(q => q.id === 'h11')!;
+  const r2 = m.players.filter(q => q.team === 'h' && q !== k && q.x <= k.x + 0.5 && dist(q, k) <= 15).sort((a, b) => dist(a, k) - dist(b, k))[0];
+  assert.ok(r2, 'Mitspieler in Passweite');
+  assert.doesNotThrow(() => normalizeOrders(m, [{ player: 'h11', type: 'pass', to: r2.id }]));
+  assert.throws(() => normalizeOrders(m, [{ player: 'h11', type: 'pass', to: r2.id }, { player: r2.id, type: 'kick', x: r2.x + 30, y: r2.y }]), /Law 17/);
+});
+
+test('Abwehr Mann-gegen-Mann: Verteidiger werden quer der Reihe nach ihren Gegenspielern zugeordnet, Überzahl bleibt frei', () => {
+  const e = new MatchEngine(structuredClone(started(2)));
+  const defs = ['g12', 'g13', 'g11'].map(id => e.P(id));
+  defs[0].y = 20; defs[1].y = 30; defs[2].y = 40;
+  const atk = [{ id: 'a', x: 50, y: 22 }, { id: 'b', x: 50, y: 33 }, { id: 'c', x: 50, y: 44 }, { id: 'd', x: 50, y: 60 }];
+  const m = e.manMatch(defs, atk, { x: 50, y: 25 });
+  assert.equal(m.get('g12')!.id, 'a');
+  assert.equal(m.get('g13')!.id, 'b');
+  assert.equal(m.get('g11')!.id, 'c');
+  assert.ok(![...m.values()].some(a => a.id === 'd'), 'der äußerste Angreifer bleibt frei (Überzahl)');
 });
