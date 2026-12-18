@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS,
+  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -509,7 +509,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => p.off! >= RED_OFF ? `Rot Nr. ${p.n} (Platzverweis)` : `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   return (

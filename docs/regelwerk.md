@@ -442,3 +442,11 @@ Läuft ein Penalty-Vorteil und begeht derselbe Gegner ein weiteres Vergehen, das
 - **Drop Kick:** 90 % der Kickweite aus der Hand. Drop-Goal bietet das Spiel nur an, wenn das Tor in dieser Reichweite liegt.
 - **Im Stand fangen und Drop Kick:** Steht ein Passempfänger in Drop-Kick-Reichweite zum Tor, kann er im Stand fangen und sofort aufs Tor treten (+0,5 im Stand).
 - **Grubber (Angriff):** Der Ballträger kickt flach, höchstens 18 m + 3 × Kicken. Der Ball springt öfter und ist für die Abwehr schwer zu kontrollieren. Springt er im Feld auf und dann ins Aus, ist die Lineout dort, wo er ins Aus ging (Law 18), mit Einwurf für den Gegner. So lässt sich auch außerhalb der eigenen 22 Raum gewinnen, man gibt aber den Ballbesitz ab.
+
+## Law 9: Rote Karte
+
+Bei einem hohen Tackling mit Karte ist etwa jede fünfte so gefährlich (direkter, harter Kontakt zum Kopf), dass es Rot statt Gelb gibt. Wie die Gelbe Karte zeigt der Schiedsrichter sie erst bei der nächsten Unterbrechung, ein laufender Vorteil wird zu Ende gespielt. Der Spieler muss bis zum Spielende vom Feld und wird nicht ersetzt.
+
+## Anzeige: Form als Ampel
+
+Die Form (1 bis 100) wird in der Aufstellung auf einer Ampelskala eingefärbt: Rot bei schlechter Form, Gelb bei 50, Grün bei guter Form, dazwischen stufenlos.

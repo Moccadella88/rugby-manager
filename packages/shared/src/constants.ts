@@ -28,3 +28,7 @@ export const RUCK_FOUL_CHANCE = 1 / 16;
 export const HIGH_TACKLE_CHANCE = 0.4;
 /** Anteil hoher Tacklings mit Gelber Karte. */
 export const YELLOW_CHANCE = 0.35;
+/** Anteil der Karten-Fouls, die so gefährlich sind, dass es Rot gibt (Law 9): Platzverweis bis zum Spielende */
+export const RED_SHARE = 0.2;
+/** Markierung für einen Platzverweis: so viele Phasen läuft keine Strafzeit ab */
+export const RED_OFF = 99999;

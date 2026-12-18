@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react';
+import { ampelStyle } from '../ui/ampel';
 import {
   BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
@@ -20,10 +21,9 @@ const GROUPS = [
 /** Balkenbreite in Prozent, optional mit Untergrenze (Größe, Gewicht) */
 const pct = (v: number, r: { min?: number; max: number }) => Math.max(4, Math.min(100, ((v - (r.min ?? 0)) / (r.max - (r.min ?? 0))) * 100));
 
-const formTone = (f: number) => (f >= 7 ? 'up' : f <= 4 ? 'down' : 'mid');
-
+/** Form als Ampel: Rot (schlecht) über Gelb (50) bis Grün (gut), stufenlos */
 function FormChip({ form }: { form: number }) {
-  return <span className={`form ${formTone(form)}`} title={`Aktuelle Form: ${form} von 100`}>{form} · {formLabel(form)}</span>;
+  return <span className="form" style={ampelStyle(form)} title={`Aktuelle Form: ${form} von 100`}>{form} · {formLabel(form)}</span>;
 }
 
 interface Props {

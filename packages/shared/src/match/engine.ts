@@ -6,7 +6,7 @@
  * Ereignisse nur noch als Animation ab. Gewürfelt wird ausschließlich hier, auf dem Server.
  */
 import {
-  ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES,
+  ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES, RED_OFF, RED_SHARE,
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
 import { moraleBonus } from '../fans.ts';
@@ -371,7 +371,7 @@ export class MatchEngine {
     if (f.gadv && held?.team === 'g' && held.x <= f.gadv.x - advGain(f.gadv.kind)) this.advOver('g', `Gast hat ${advGain(f.gadv.kind)} m Raum gewonnen`);
     if (f.offside && --f.offside.n <= 0) f.offside = null;
     for (const p of this.s.players) {
-      if (p.off && --p.off === 0) {
+      if (p.off && p.off < RED_OFF && --p.off === 0) {
         const b = this.s.ball.held ? this.P(this.s.ball.held) : this.s.ball;
         p.x = clamp(b.x + 12, 1, 115); p.y = clamp(p.lane || 35, 2, 68);
         this.ev.push({ type: 'off', id: p.id, off: 0, x: p.x, y: p.y });
@@ -540,12 +540,22 @@ export class MatchEngine {
     this.showCard();
   }
 
-  /** Gelbe Karte bei der ersten Unterbrechung nach dem Foul. */
+  /** Gelbe oder Rote Karte erst bei der ersten Unterbrechung nach dem Foul (Law 9 mit Law 7: Vorteil läuft weiter). */
   showCard(): void {
     const card = this.s.flags.card;
     if (!card) return;
     this.s.flags.card = null;
     const d = this.P(card.id);
+    if (card.red) {
+      // Rote Karte: Platzverweis bis zum Spielende, kein Ersatz (Law 9). Auch wer gerade Gelb sitzt, bleibt draußen.
+      d.off = RED_OFF;
+      this.ev.push({ type: 'off', id: d.id, off: RED_OFF });
+      this.banner('ROTE KARTE');
+      this.log(`Unterbrechung: Rote Karte für Gast Nr. ${d.n} ${d.name}. Grund: ${card.why}. Platzverweis bis zum Spielende, Weiß spielt mit einem Spieler weniger.`, 'ok');
+      this.explain('Rote Karte (Law 9): Bei einem besonders gefährlichen Foul muss der Spieler das Feld für den Rest des Spiels verlassen und darf nicht ersetzt werden. Wie die Gelbe Karte zeigt der Schiedsrichter sie erst, wenn das Spiel unterbrochen ist, ein laufender Vorteil wird zu Ende gespielt.');
+      this.wait(900);
+      return;
+    }
     if (d.off) return;
     d.off = YELLOW_PHASES;
     this.ev.push({ type: 'off', id: d.id, off: YELLOW_PHASES });
@@ -773,7 +783,13 @@ export class MatchEngine {
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
     // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 7: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
     const why = FOUL.high(d, c);
-    if (this.rnd() < YELLOW_CHANCE) this.s.flags.card = { id: d.id, why: `gefährliches hohes Tackling gegen Nr. ${c.n} mit Kontakt zum Kopf. Bei hohem Risiko für den Getroffenen gibt es zusätzlich zum Straftritt eine Gelbe Karte (Law 9)` };
+    if (this.rnd() < YELLOW_CHANCE) {
+      // Hoher Grad an Gefahr (direkter, harter Kontakt zum Kopf): Rot statt Gelb
+      const red = this.rnd() < RED_SHARE;
+      this.s.flags.card = red
+        ? { id: d.id, red, why: `hohes Tackling gegen Nr. ${c.n} mit direktem, hartem Kontakt zum Kopf und hohem Grad an Gefahr. Dafür gibt es zusätzlich zum Straftritt die Rote Karte (Law 9)` }
+        : { id: d.id, why: `gefährliches hohes Tackling gegen Nr. ${c.n} mit Kontakt zum Kopf. Bei hohem Risiko für den Getroffenen gibt es zusätzlich zum Straftritt eine Gelbe Karte (Law 9)` };
+    }
     this.lastFoul = why;
     if (!r.win) return 'pen';
     this.advHome(c, why);

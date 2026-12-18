@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, KICK_MAX, freeKickRange, POSTS, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1015,6 +1015,25 @@ test('Grubber im Angriff: flach, kurze Reichweite, darf Richtung Seitenlinie geh
     if (logs(r.events).some(x => /springt ins Seitenaus/.test(x))) out++;
   }
   assert.ok(out > 0, 'Grubber springt auch mal ins Aus');
+});
+
+test('Rote Karte: erst bei der Unterbrechung, dann Platzverweis bis zum Spielende', () => {
+  const e = new MatchEngine(structuredClone(started(6)));
+  const d = e.P('g7');
+  e.act(() => {
+    e.s.flags.card = { id: 'g7', red: true, why: 'Test' };
+    e.advHome({ x: 60, y: 35 }, 'hohes Tackling');
+  });
+  // Vorteil läuft, das Spiel ist nicht unterbrochen: noch keine Karte
+  assert.ok(!d.off);
+  assert.ok(e.s.flags.card);
+  e.act(() => e.scrum(60, 35, 'h', 'Test.'));
+  const ev = e.finish();
+  assert.ok(ev.some(x => x.type === 'banner' && x.text === 'ROTE KARTE'));
+  assert.ok(d.off! >= RED_OFF);
+  // Viele Phasen später ist er immer noch draußen
+  for (let i = 0; i < 40; i++) e.endPhase();
+  assert.ok(d.off! > 0);
 });
 
 test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {

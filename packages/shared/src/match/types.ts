@@ -55,7 +55,7 @@ export interface MatchFlags {
    */
   kickOff?: { team: TeamId; ids: string[] } | null;
   /** Gelbe Karte, die der Schiedsrichter bei der nächsten Unterbrechung zeigt (Spieler-ID) */
-  card?: { id: string; why: string } | null;
+  card?: { id: string; why: string; red?: boolean } | null;
 }
 
 export interface Advantage {
