@@ -17,7 +17,7 @@ export const THROW_NEED: Record<LineoutTarget, number> = { front: 3, middle: 4, 
 /** Liegt der Wurf knapp unter dem Mindestwert (bis so viel), ist er gerade, erreicht den Fänger aber nicht (zu kurz oder zu lang) */
 export const THROW_MISS = 1.5;
 
-/** Einwurf des Hakers: W6 + Passen + 1 gegen Mindestwert je Zielstelle */
+/** Einwurf des Hookers: W6 + Passen + 1 gegen Mindestwert je Zielstelle */
 export type ThrowResult = 'good' | 'miss' | 'crooked';
 export const throwResult = (roll: number, pas: number, target: LineoutTarget): ThrowResult => {
   const t = roll + pas + 1, need = THROW_NEED[target];

@@ -1,5 +1,5 @@
 import { Rng } from '../rng.ts';
-import { SAMPLE_TEAMS, type TeamId, type TeamInfo } from '../players.ts';
+import { SAMPLE_TEAMS, TEAM_NEUTRAL, type TeamId, type TeamInfo } from '../players.ts';
 import { rollWind } from '../wind.ts';
 import { kickoffFormation } from './formations.ts';
 import { RuleError } from './rules.ts';
@@ -33,6 +33,8 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     wind,
     flags: { mark: null, fk: null, pen: null, adv: null, contact: null, pods: null },
     clock: { minutes, half: 1, ms: 0, over: false },
-    team: { h: { sync: teams.h.sync ?? 0, drill: teams.h.drill ?? 0 }, g: { sync: teams.g.sync ?? 0, drill: teams.g.drill ?? 0 } },
+    team: { h: teamValues(teams.h), g: teamValues(teams.g) },
   };
 }
+
+const teamValues = (t: TeamInfo) => ({ sync: t.sync ?? TEAM_NEUTRAL, setplay: t.setplay ?? TEAM_NEUTRAL, pod: t.pod ?? TEAM_NEUTRAL });

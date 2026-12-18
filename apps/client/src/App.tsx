@@ -10,7 +10,7 @@ import { TrainingView } from './training/TrainingView.tsx';
 
 const STORE_KEY = 'rugby-manager.lineup.h';
 const MIN_KEY = 'rugby-manager.minutes';
-const CLUB_KEY = 'rugby-manager.club.v1';
+const CLUB_KEY = 'rugby-manager.club.v2';
 const squad = SAMPLE_SQUADS.h;
 
 /** Gespeicherte Aufstellung laden; ist sie ungültig (z. B. Kader geändert), gilt die Standardaufstellung. */

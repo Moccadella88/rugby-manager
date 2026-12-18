@@ -618,7 +618,7 @@ test('Lineout: Heim wählt 4 oder 7 Spieler, Gruppen aus Fänger und zwei Lifter
     if (l.some(t => /klaut den Einwurf|Weiß klaut/.test(t))) steal++;
     if (l.some(t => /nicht gerade/.test(t))) crooked++;
   }
-  // Langer Wurf nach hinten: Haker und Abstimmung des allein springenden Fängers müssen passen
+  // Langer Wurf nach hinten: Hooker und Abstimmung des allein springenden Fängers müssen passen
   assert.ok(maul > 12, `${maul}`);
   assert.ok(crooked > 0, 'langer Einwurf geht manchmal schief');
 });
@@ -1211,7 +1211,7 @@ test('Cross-Kick: Jäger steht flach, Ball hoch in den Raum vor ihn; Grubber vom
   assert.ok(logs(b.events).some(t => /grubbert den Ball vom Boden/.test(t)));
 });
 
-test('Einwurf hängt vom Haker ab: kommt an, verfehlt den Fänger oder schief', () => {
+test('Einwurf hängt vom Hooker ab: kommt an, verfehlt den Fänger oder schief', () => {
   assert.equal(throwResult(6, 0, 'back'), 'good');
   assert.equal(throwResult(3, 0, 'back'), 'miss');
   assert.equal(throwResult(1, 0, 'back'), 'crooked');
@@ -1238,5 +1238,16 @@ test('Lineout-Gruppe: Abstimmung von Fänger und Liftern ist eigene Probe, zwei 
     const r = applyCommand(a, { type: 'lineout', target: 'front' });
     if (logs(r.events).some(t => /Abstimmung in der Gruppe passt nicht/.test(t))) missed++;
   }
-  assert.ok(missed > 3, `Guter Haker, schwache Gruppe: ${missed}`);
+  assert.ok(missed > 3, `Guter Hooker, schwache Gruppe: ${missed}`);
+});
+
+test('Ballwechsel nach Kick ist kein Turnover (kein Banner, keine Meldung „Ballverlust“)', () => {
+  const kicked = new MatchEngine(structuredClone(started(3)));
+  kicked.act(() => kicked.turnover(60, 35, 'Gast nimmt den Kick auf.', true, true, true));
+  const ev = kicked.finish();
+  assert.ok(!ev.some(e => e.type === 'banner' && /TURNOVER/.test(e.text)));
+  assert.ok(!ev.some(e => e.type === 'log' && /Ballverlust/.test(e.text)));
+  const lost = new MatchEngine(structuredClone(started(3)));
+  lost.act(() => lost.turnover(60, 35, 'Ruck verloren.'));
+  assert.ok(lost.finish().some(e => e.type === 'banner' && /TURNOVER/.test(e.text)));
 });

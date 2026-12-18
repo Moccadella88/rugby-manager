@@ -205,7 +205,7 @@ Nach einem Knock-on oder Vorpass wirft das nicht schuldige Team ins Gedränge ei
 - **Scrum-Probe:** W6 + Packungskraft (Summe Kraft der Spieler 1–8 geteilt durch 4) + Gewichtsvorteil gegen dasselbe beim Gegner, +1 für das einwerfende Team. Gewichtsvorteil: Die schwerere Packung bekommt +1 je 30 kg Unterschied (gerundet), höchstens +2. Bei Gleichstand gewinnt das einwerfende Team.
 - **Dominanz:** Gewinnt ein Team mit 4 oder mehr Unterschied, gibt es einen Straftritt für dieses Team.
 - **Zusammenbruch:** Würfeln beide eine natürliche 1, wird das Gedränge neu aufgebaut. Wie im Law wirft dasselbe Team erneut ein.
-- **Bremsfuß:** Seit Juli 2026 volle Regel für alle Hakler. Im Spiel ohne eigene Mechanik.
+- **Bremsfuß:** Seit Juli 2026 volle Regel für alle Hooker. Im Spiel ohne eigene Mechanik.
 
 ## Law 20: Straf- und Freitritte
 
@@ -361,4 +361,5 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 - **Im Spiel:** Unter 70 % Frische sinken alle Würfelboni um 0,1 je 10 % und das Tempo bis 15 %.
 - **Verletzungen:** Risiko = Grundrisiko (Spiel 4 %, harte Einheit 0,5 %) × Einsatzanteil × (1,5 − Kon/100) × Frischefaktor (unter 70 % bis doppelt) × 1,2 ab 30 Jahren. 60 % leicht (1 Woche), 30 % mittel (2 bis 4), 10 % schwer (6 bis 12). Rückkehr mit 70 % Frische. Verletzte dürfen nicht in der Startformation stehen.
 - **Abbau:** Kondition ab der 2. Woche ohne Training −1 je Woche, ab der 5. −2 (Untergrenze 60 % des Saisonhöchststands). Andere Bereiche nach 8 Wochen −0,5 je Monat (Untergrenze 90 %). Tempo ab 30 Jahren −0,3, ab 33 −0,6 je Monat.
-- **Teamwerte (0 bis 1,5):** Lineout-Abstimmung steigt mit Standards der Forwards und fließt in die Abstimmungsprobe von Fänger und Liftern, sinkt ohne Standards um 0,1 je Woche. Eingespielte Spielzüge steigen mit Spielsituationen und geben einen Bonus auf die Pässe in Loop, Crosslauf und Pods.
+- **Teamwerte (1 bis 100, 50 neutral):** Bonus oder Malus im Spiel = (Wert − 50)/50, also −1 bis +1. Lineout-Abstimmung (Training: Standards der Forwards) wirkt auf die Abstimmungsprobe von Fänger und Liftern. Set-Plays (Training: Set-Plays) wirkt auf Loop, Crosslauf und Dummy, sowohl auf das Lesen der Abwehr als auch auf die Pässe. Pod-Play (Training: Pod-Play der Forwards) wirkt auf Pass auf den Pod, Pop-Pass, Pass hinter den Pod und die Täuschung. Zuwachs je Einheit mit ganzer Gruppe 6 Punkte bei 50, weniger je höher der Wert; ohne Training ab der 2. Woche −2 je Woche bis 20.
+- **Ballwechsel nach Kick:** Nimmt der Gegner einen Kick auf, ist das ein normaler Ballwechsel und kein Turnover; es gibt keine Turnover-Meldung.

@@ -198,3 +198,6 @@ aside{display:grid;gap:14px;align-content:start}
 .tr-report em.warn{color:#ff8a8a}
 .tr-reset{margin-top:10px}
 .tr-team .st{grid-template-columns:150px minmax(0,1fr) auto}
+.tr-team .st em.neg{background:#e07a5f}
+.tr-bonus{margin:0;font-size:13px;font-weight:600;color:var(--mu)}
+.tr-bonus.pos{color:#9be564}.tr-bonus.neg{color:#ff8a8a}

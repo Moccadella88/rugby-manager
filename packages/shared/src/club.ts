@@ -3,7 +3,7 @@
  * Teamtraining, Einzeltraining, Abbau ohne Training, Spiel-Nachbereitung und Verletzungen.
  * Reine Funktionen: Sie geben einen neuen Vereinsstand zurück und verändern den übergebenen nicht.
  */
-import { RATING_KEYS, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo } from './players.ts';
+import { RATING_KEYS, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, TEAM_NEUTRAL } from './players.ts';
 import { Rng } from './rng.ts';
 import { STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
@@ -11,10 +11,10 @@ import { RuleError } from './match/rules.ts';
 /* ---------- Werte ---------- */
 
 /** Trainingsbereiche */
-export type Area = 'cond' | 'str' | 'speed' | 'contact' | 'ball' | 'kick' | 'set' | 'play';
-export const AREAS: Area[] = ['cond', 'str', 'speed', 'contact', 'ball', 'kick', 'set', 'play'];
+export type Area = 'cond' | 'str' | 'speed' | 'contact' | 'ball' | 'kick' | 'set' | 'setplay' | 'pod';
+export const AREAS: Area[] = ['cond', 'str', 'speed', 'contact', 'ball', 'kick', 'set', 'setplay', 'pod'];
 export const AREA_LABEL: Record<Area, string> = {
-  cond: 'Kondition', str: 'Kraft', speed: 'Schnelligkeit', contact: 'Kontakt und Tackling', ball: 'Ballhandling', kick: 'Kicken', set: 'Standards', play: 'Spielsituationen',
+  cond: 'Kondition', str: 'Kraft', speed: 'Schnelligkeit', contact: 'Kontakt und Tackling', ball: 'Ballhandling', kick: 'Kicken', set: 'Standards', setplay: 'Set-Plays', pod: 'Pod-Play',
 };
 /** Trainierbare Einzelwerte: die neun Bewertungen und die Kondition */
 export type TrainKey = RatingKey | 'cond';
@@ -31,7 +31,8 @@ export const AREA_DEF: Record<Area, { main: TrainKey[]; side: TrainKey[]; cost: 
   ball: { main: ['pas', 'fng', 'bsi'], side: ['sst'], cost: 4, hard: false },
   kick: { main: ['kck', 'tec'], side: ['fng'], cost: 4, hard: false },
   set: { main: [], side: ['str'], cost: 6, hard: false },
-  play: { main: [], side: ['pas', 'fng'], cost: 6, hard: false },
+  setplay: { main: [], side: ['pas', 'sst'], cost: 6, hard: false },
+  pod: { main: [], side: ['pas', 'str'], cost: 8, hard: false },
 };
 
 /** Grundzuwachs eines Hauptwerts pro Einheit (Bewertungspunkte) */
@@ -42,8 +43,10 @@ export const UNITS_PER_WEEK = 5;
 export const INDIVIDUAL_UNITS = 2;
 /** Wochen pro Saison (danach werden alle ein Jahr älter) */
 export const SEASON_WEEKS = 40;
-/** Teamwerte: Lineout-Abstimmung und eingespielte Spielzüge, je höchstens */
-export const TEAM_MAX = 1.5;
+/** Teamwerte 1–100 (50 neutral): ohne Training fallen sie bis auf diese Untergrenze */
+export const TEAM_FLOOR = 20;
+export type TeamKey = 'sync' | 'setplay' | 'pod';
+export const TEAM_LABEL: Record<TeamKey, string> = { sync: 'Lineout-Abstimmung', setplay: 'Set-Plays', pod: 'Pod-Play' };
 
 export interface Injury { what: string; weeks: number }
 
@@ -68,14 +71,14 @@ export type PlanId = 'balanced' | 'preseason' | 'matchprep' | 'regen' | 'custom'
 export const PLANS: Record<Exclude<PlanId, 'custom'>, { label: string; units: (Area | 'light')[]; info: string }> = {
   balanced: { label: 'Ausgewogen', units: ['cond', 'str', 'contact', 'ball', 'set'], info: 'Normale Spielwoche' },
   preseason: { label: 'Saisonvorbereitung', units: ['cond', 'cond', 'str', 'str', 'speed'], info: 'Grundlage, am besten ohne Spiele' },
-  matchprep: { label: 'Spielvorbereitung', units: ['contact', 'ball', 'set', 'set', 'play'], info: 'Woche vor einem wichtigen Spiel' },
+  matchprep: { label: 'Spielvorbereitung', units: ['contact', 'ball', 'set', 'setplay', 'pod'], info: 'Woche vor einem wichtigen Spiel' },
   regen: { label: 'Regeneration', units: ['light'], info: 'Nach harten Spielen: eine leichte Einheit, sonst Ruhe' },
 };
 export const PLAN_LABEL: Record<PlanId, string> = { ...Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [k, v.label])), custom: 'Eigene Verteilung' } as Record<PlanId, string>;
 
 /** Positionsprogramme im Einzeltraining: zwei Einheiten auf die genannten Werte */
 export const PROGRAMS = {
-  hooker: { label: 'Haker (Einwurf)', keys: ['pas', 'fng'] },
+  hooker: { label: 'Hooker (Einwurf)', keys: ['pas', 'fng'] },
   jumper: { label: 'Springer', keys: ['fng', 'str'] },
   kicker: { label: 'Kicker', keys: ['kck', 'tec'] },
   half: { label: 'Gedrängehalb', keys: ['pas', 'spd'] },
@@ -98,9 +101,10 @@ export interface Club {
   plan: PlanId;
   custom: Record<Area, number>;
   individual: Record<string, Individual>;
-  /** Teamwerte (0 bis TEAM_MAX): Abstimmung der Lineout-Gruppen, eingespielte Spielzüge */
+  /** Teamwerte 1–100 (50 neutral): Abstimmung der Lineout-Gruppen, Set-Plays (Loop, Crosslauf, Dummy), Pod-Play */
   sync: number;
-  drill: number;
+  setplay: number;
+  pod: number;
   report: WeekReport | null;
 }
 
@@ -134,8 +138,8 @@ export function createClub(squad: Squad, seed = 1): Club {
   }
   return {
     week: 1, rng: seed | 0, squad, rt, dev, plan: 'balanced',
-    custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, play: 0 },
-    individual: {}, sync: 0.3, drill: 0.3, report: null,
+    custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, setplay: 0, pod: 0 },
+    individual: {}, sync: 50, setplay: 50, pod: 50, report: null,
   };
 }
 
@@ -224,7 +228,8 @@ export function trainWeek(club: Club): Club {
   if (c.plan === 'custom') c.custom = validateCustom(c.custom);
   const rng = new Rng(c.rng);
   const report: WeekReport = { week: c.week, title: `Trainingswoche ${c.week}: ${PLAN_LABEL[c.plan]}`, lines: [], team: [] };
-  let setUnits = 0, playUnits = 0;
+  /** Teameinheiten je Bereich, gezählt über die beteiligten Spieler (Standards und Pods nur Forwards) */
+  const teamUnits: Partial<Record<Area, number>> = {};
   for (const p of c.squad.players) {
     const id = p.id, d = c.dev[id];
     const line: WeekLine = { id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
@@ -260,8 +265,7 @@ export function trainWeek(club: Club): Club {
       if (u === 'light') { doUnit([['cond', 0.3]], 2, false); continue; }
       const def = AREA_DEF[u];
       doUnit([...def.main.map(k => [k, 1] as [TrainKey, number]), ...def.side.map(k => [k, SIDE_SHARE] as [TrainKey, number])], def.cost, def.hard, u);
-      if (u === 'set' && p.natural <= 8) setUnits++;
-      if (u === 'play') playUnits++;
+      if ((u === 'set' || u === 'pod') ? p.natural <= 8 : u === 'setplay') teamUnits[u] = (teamUnits[u] ?? 0) + 1;
     }
     if (ind && !d.injury) {
       if (ind.kind === 'rest') line.note = line.note ?? 'Ruhe statt Einzeltraining';
@@ -282,16 +286,21 @@ export function trainWeek(club: Club): Club {
     if (!units && !line.note) line.note = 'nur Ruhe';
     report.lines.push(line);
   }
-  // Teamwerte: Standards trainieren die Lineout-Abstimmung, Spielsituationen die eingespielten Spielzüge
-  const fw = c.squad.players.filter(p => p.natural <= 8).length || 1;
-  const setShare = setUnits / fw, playShare = playUnits / Math.max(1, c.squad.players.length);
-  if (setUnits) { const g = 0.12 * setShare * (1 - c.sync / TEAM_MAX); c.sync = r2(clamp(c.sync + g, 0, TEAM_MAX)); report.team.push(`Lineout-Abstimmung +${de(g)} (jetzt ${de(c.sync)})`); }
-  if (playUnits) { const g = 0.12 * playShare * (1 - c.drill / TEAM_MAX); c.drill = r2(clamp(c.drill + g, 0, TEAM_MAX)); report.team.push(`Eingespielte Spielzüge +${de(g)} (jetzt ${de(c.drill)})`); }
-  // Ohne Standards verfällt die Abstimmung langsam
-  const noSet = c.squad.players.every(p => p.natural > 8 || c.dev[p.id].since.set >= 2);
-  if (noSet) { c.sync = r2(Math.max(0, c.sync - 0.1)); report.team.push(`Lineout-Abstimmung −0,1 ohne Standards-Training (jetzt ${de(c.sync)})`); }
-  const noPlay = c.squad.players.every(p => c.dev[p.id].since.play >= 2);
-  if (noPlay) c.drill = r2(Math.max(0, c.drill - 0.05));
+  // Teamwerte: Standards (Forwards) → Lineout-Abstimmung, Set-Plays (alle) → Set-Plays, Pod-Play (Forwards) → Pod-Play.
+  // Zuwachs je Einheit mit ganzer Gruppe: 6 Punkte bei 50, weniger je höher der Wert. Ohne Training ab der 2. Woche −2 je Woche.
+  const fw = c.squad.players.filter(p => p.natural <= 8);
+  const groups: [TeamKey, Area, SquadPlayer[]][] = [['sync', 'set', fw], ['setplay', 'setplay', c.squad.players], ['pod', 'pod', fw]];
+  for (const [key, area, who] of groups) {
+    const n = Math.max(1, who.length), u = teamUnits[area] ?? 0;
+    if (u) {
+      const g = Math.max(1, Math.round(6 * (u / n) * ((100 - c[key]) / 50)));
+      c[key] = clamp(Math.round(c[key]) + g, 1, 100);
+      report.team.push(`${TEAM_LABEL[key]} +${g} (jetzt ${c[key]})`);
+    } else if (who.every(p => c.dev[p.id].since[area] >= 2) && c[key] > TEAM_FLOOR) {
+      c[key] = Math.max(TEAM_FLOOR, Math.round(c[key]) - 2);
+      report.team.push(`${TEAM_LABEL[key]} −2 ohne ${AREA_LABEL[area]}-Training (jetzt ${c[key]})`);
+    }
+  }
   c.week += 1;
   if ((c.week - 1) % SEASON_WEEKS === 0) {
     for (const p of c.squad.players) { const d = c.dev[p.id]; d.age += 1; for (const k of [...RATING_KEYS, 'cond'] as TrainKey[]) d.peak[k] = valueOf(c, p.id, k); }
@@ -405,7 +414,8 @@ export interface ClubMatchData {
   fresh: Record<string, number>;
   injured: string[];
   sync: number;
-  drill: number;
+  setplay: number;
+  pod: number;
 }
 
 export function clubMatchData(c: Club): ClubMatchData {
@@ -413,7 +423,7 @@ export function clubMatchData(c: Club): ClubMatchData {
     rt: c.rt,
     fresh: Object.fromEntries(Object.entries(c.dev).map(([id, d]) => [id, d.fresh])),
     injured: Object.entries(c.dev).filter(([, d]) => d.injury).map(([id]) => id),
-    sync: c.sync, drill: c.drill,
+    sync: c.sync, setplay: c.setplay, pod: c.pod,
   };
 }
 
@@ -432,8 +442,8 @@ export function clubTeam(base: Squad, lineup: Lineup, data?: ClubMatchData | nul
     const sp: SquadPlayer = { ...p, ...fromRatings(rt) };
     return withFresh(sp, clamp(Number(data.fresh?.[p.id] ?? 100) || 0, 0, 100));
   });
-  const n = (v: unknown) => clamp(Number(v) || 0, 0, TEAM_MAX);
-  return { ...lineupToTeam({ ...base, players }, lineup), sync: n(data.sync), drill: n(data.drill) };
+  const n = (v: unknown) => clamp(Number(v) || TEAM_NEUTRAL, 1, 100);
+  return { ...lineupToTeam({ ...base, players }, lineup), sync: n(data.sync), setplay: n(data.setplay), pod: n(data.pod) };
 }
 
 function withFresh(p: SquadPlayer, fresh: number): SquadPlayer {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   SAMPLE_SQUADS, RuleError, STARTERS, createClub, trainWeek, afterMatch, matchSquad, checkFit, minutesFromLineup, defaultLineup,
-  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, TEAM_MAX, SAMPLE_TEAMS, clubMatchData, clubTeam, type Club,
+  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, teamBonus, SAMPLE_TEAMS, clubMatchData, clubTeam, type Club,
 } from '../src/index.ts';
 
 const club = () => createClub(SAMPLE_SQUADS.h, 7);
@@ -77,22 +77,27 @@ test('Verletzung: Risiko steigt mit Müdigkeit, Verletzte dürfen nicht starten 
 });
 
 test('Eigene Verteilung braucht genau 5 Einheiten', () => {
-  assert.throws(() => validateCustom({ cond: 1, str: 1, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, play: 0 }), RuleError);
-  assert.doesNotThrow(() => trainWeek({ ...club(), plan: 'custom', custom: { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 3, play: 2 } }));
+  assert.throws(() => validateCustom({ cond: 1, str: 1, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0 }), RuleError);
+  assert.doesNotThrow(() => trainWeek({ ...club(), plan: 'custom', custom: { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 1, setplay: 2, pod: 2 } }));
 });
 
-test('Teamwerte: Standards und Spielzüge steigen mit Training und fließen ins Spiel', () => {
+test('Teamwerte: Standards, Set-Plays und Pod-Play steigen mit Training, sinken ohne und wirken als Bonus oder Malus', () => {
   let c: Club = { ...club(), plan: 'matchprep' };
-  const s0 = c.sync, d0 = c.drill;
+  const s0 = c.sync, p0 = c.setplay, d0 = c.pod;
   for (let i = 0; i < 3; i++) c = trainWeek(c);
-  assert.ok(c.sync > s0 && c.sync <= TEAM_MAX);
-  assert.ok(c.drill > d0);
+  assert.ok(c.sync > s0 && c.sync <= 100);
+  assert.ok(c.setplay > p0 && c.pod > d0);
   let n: Club = { ...c, plan: 'preseason' };
-  for (let i = 0; i < 3; i++) n = trainWeek(n);
-  assert.ok(n.sync < c.sync, 'ohne Standards verfällt die Abstimmung');
-  const team = { ...lineupToTeam(matchSquad(c), defaultLineup(c.squad)), sync: c.sync, drill: c.drill };
+  for (let i = 0; i < 4; i++) n = trainWeek(n);
+  assert.ok(n.sync < c.sync && n.setplay < c.setplay && n.pod < c.pod, 'ohne Training verfallen die Teamwerte');
+  assert.equal(teamBonus(50), 0);
+  assert.equal(teamBonus(100), 1);
+  assert.equal(teamBonus(1), -1);
+  assert.equal(teamBonus(30), -0.4);
+  const team = { ...lineupToTeam(matchSquad(c), defaultLineup(c.squad)), sync: c.sync, setplay: c.setplay, pod: c.pod };
   const s = createMatch({ id: 'x', seed: 1, teams: { h: team, g: SAMPLE_TEAMS.g } });
-  assert.equal(s.team?.h.sync, c.sync);
+  assert.equal(s.team?.h.pod, c.pod);
+  assert.equal(s.team?.g.setplay, 50);
 });
 
 test('Match-Übergabe: Vereinsdaten werden begrenzt, Verletzte abgelehnt, Müdigkeit wirkt', () => {
@@ -101,9 +106,9 @@ test('Match-Übergabe: Vereinsdaten werden begrenzt, Verletzte abgelehnt, Müdig
   const data = clubMatchData(c);
   data.rt[lu[0]] = { ...data.rt[lu[0]], str: 999 };
   data.fresh[lu[1]] = 30;
-  data.sync = 99;
+  data.sync = 999;
   const t = clubTeam(c.squad, lu, data);
-  assert.equal(t.sync, TEAM_MAX);
+  assert.equal(t.sync, 100);
   assert.equal(t.players[0].rt?.str, 100);
   const plain = clubTeam(c.squad, lu, clubMatchData(c));
   assert.ok(t.players[1].spd < plain.players[1].spd);

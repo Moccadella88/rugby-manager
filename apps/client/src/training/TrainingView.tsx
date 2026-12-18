@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
-  AREAS, AREA_DEF, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, TEAM_MAX, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, RuleError,
-  naturalPos, talentHint, trainWeek, weekUnits,
+  AREAS, AREA_DEF, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, RuleError,
+  naturalPos, talentHint, teamBonus, trainWeek, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
 
@@ -128,8 +128,10 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
         <aside>
           <div className="panel">
             <h2>Teamwerte</h2>
-            <TeamBar label="Lineout-Abstimmung" v={club.sync} hint="Steigt mit Standards-Training der Forwards, sinkt ohne. Hilft Fänger und Liftern im Lineout." />
-            <TeamBar label="Eingespielte Spielzüge" v={club.drill} hint="Steigt mit Spielsituationen. Bonus auf die Pässe in Spielzügen (Loop, Crosslauf, Pods)." />
+            <p className="muted">50 ist neutral. Darüber gibt es im Spiel einen Bonus, darunter einen Malus (bis ±1 auf die Probe). Ohne Training sinken die Werte ab der 2. Woche.</p>
+            <TeamBar label={TEAM_LABEL.sync} v={club.sync} hint="Training: Standards (Forwards). Wirkt auf die Abstimmung von Fänger und Liftern im Lineout." />
+            <TeamBar label={TEAM_LABEL.setplay} v={club.setplay} hint="Training: Set-Plays. Wirkt auf Loop, Crosslauf und Dummy (Lesen der Abwehr und Pässe)." />
+            <TeamBar label={TEAM_LABEL.pod} v={club.pod} hint="Training: Pod-Play (Forwards). Wirkt auf Pass auf den Pod, Pop-Pass, Pass hinter den Pod und die Täuschung." />
           </div>
           {club.report ? <Report r={club.report} /> : <div className="panel"><h2>Wochenbericht</h2><p className="muted">Noch keine Trainingswoche. Wähle einen Plan und klicke „Woche trainieren“.</p></div>}
           <div className="panel how">
@@ -153,9 +155,11 @@ function Bar({ v, pct, low }: { v: number; pct?: boolean; low?: boolean }) {
 }
 
 function TeamBar({ label, v, hint }: { label: string; v: number; hint: string }) {
+  const b = teamBonus(v);
   return (
     <div className="tr-team">
-      <div className="st"><span>{label}</span><i><em style={{ width: `${(v / TEAM_MAX) * 100}%` }} /></i><b>+{num(v, 2)}</b></div>
+      <div className="st"><span>{label}</span><i><em className={v < 50 ? 'neg' : ''} style={{ width: `${Math.max(2, v)}%` }} /></i><b>{num(v)}</b></div>
+      <p className={`tr-bonus${b > 0 ? ' pos' : b < 0 ? ' neg' : ''}`}>Im Spiel: {b > 0 ? '+' : b < 0 ? '−' : '±'}{num(Math.abs(b), 1)}</p>
       <p className="muted">{hint}</p>
     </div>
   );

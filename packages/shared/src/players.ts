@@ -164,10 +164,17 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
 export interface TeamInfo {
   name: string;
   players: PlayerDef[];
-  /** Teamwerte aus dem Training: Lineout-Abstimmung und eingespielte Spielzüge (0 bis 1,5) */
+  /** Teamwerte aus dem Training (1–100, 50 = neutral): Lineout-Abstimmung, Set-Plays, Pod-Play */
   sync?: number;
-  drill?: number;
+  setplay?: number;
+  pod?: number;
 }
+
+/** Teamwerte: 50 ist neutral, darüber Bonus, darunter Malus (−1 bei 1, +1 bei 100) */
+export const TEAM_NEUTRAL = 50;
+export type TeamValues = { sync: number; setplay: number; pod: number };
+export const teamBonus = (v: number | undefined): number =>
+  v === undefined ? 0 : Math.round(Math.max(-1, Math.min(1, (v - TEAM_NEUTRAL) / TEAM_NEUTRAL)) * 10) / 10;
 
 /** Erfundene Beispielteams für Entwicklung und Tests. */
 export const SAMPLE_TEAMS: Record<TeamId, TeamInfo> = {

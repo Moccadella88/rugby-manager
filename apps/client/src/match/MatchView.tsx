@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
+  RuleError, TARGET_LABEL, activePods, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -427,10 +427,10 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
       <b>Einwurf ({count} Spieler): Wohin?</b>
       {lineoutTargets(state.players, 'h', count).map((t: LineoutTarget) => (
         <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>
-          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, state.team?.h.sync ?? 0))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
+          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, teamBonus(state.team?.h.sync)))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
         </button>
       ))}
-      <span className="mt">Der Einwurf hängt vom Passen des Hakers (Nr. 2) ab: Er kann schief kommen (Scrum für den Gegner) oder gerade, aber zu kurz oder zu lang, dann wird um den freien Ball gerangelt. Danach muss die Gruppe zusammenpassen: Fänger (Fangen) und Lifter (Kraft) gehen gemeinsam hoch, sonst fällt der Ball ebenfalls frei. Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
+      <span className="mt">Der Einwurf hängt vom Passen des Hookers (Nr. 2) ab: Er kann schief kommen (Scrum für den Gegner) oder gerade, aber zu kurz oder zu lang, dann wird um den freien Ball gerangelt. Danach muss die Gruppe zusammenpassen: Fänger (Fangen) und Lifter (Kraft) gehen gemeinsam hoch, sonst fällt der Ball ebenfalls frei. Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
     </>;
     return <>
       {why}

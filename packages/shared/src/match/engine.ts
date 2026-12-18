@@ -9,7 +9,7 @@ import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES,
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
-import { dropKickRange, jumpBonus, kickRange, packWeight, passRange, weightEdge, type PlayerState, type TeamId } from '../players.ts';
+import { dropKickRange, jumpBonus, kickRange, packWeight, passRange, teamBonus, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
 import { goalWind, windDrift, windText } from '../wind.ts';
@@ -1017,7 +1017,7 @@ export class MatchEngine {
     const tr = throwResult(roll, pas, target);
     if (tr === 'crooked') {
       this.log(`Einwurf nicht gerade (W6 ${roll} + Passen ${pas} + 1 gegen ${THROW_NEED[target]}): Scrum für ${this.s.teamNames[opp]} (Law 18).`, thr === 'h' ? 'bad' : 'ok');
-      this.explain(`Schiefer Einwurf (Law 18): Der Haker Nr. ${hooker.n} ${hooker.name} muss den Ball gerade über die Mitte der Gasse werfen. Wie gut das klappt, hängt von seinem Passen ab. Bei einem schiefen Wurf bekommt der Gegner das Scrum.`);
+      this.explain(`Schiefer Einwurf (Law 18): Der Hooker Nr. ${hooker.n} ${hooker.name} muss den Ball gerade über die Mitte der Gasse werfen. Wie gut das klappt, hängt von seinem Passen ab. Bei einem schiefen Wurf bekommt der Gegner das Scrum.`);
       return this.scrum(ls.x, e + sd * 15, opp, 'Einwurf nicht gerade.');
     }
     if (tr === 'miss') {
@@ -1026,10 +1026,10 @@ export class MatchEngine {
       return this.lineoutScramble(thr, { x: ls.x, y: jy + sd * (roll <= 2 ? -2 : 3) }, 4);
     }
     // Abstimmung der Gruppe (Fänger und Lifter): Ein guter Einwurf hilft nichts, wenn das Timing in der Gruppe nicht passt
-    const sync = groupSync(this.s.players, ga, this.s.team?.[thr].sync ?? 0), sr = this.d6();
+    const sync = groupSync(this.s.players, ga, teamBonus(this.s.team?.[thr].sync)), sr = this.d6();
     if (sr + sync < SYNC_NEED) {
       this.log(`Abstimmung in der Gruppe passt nicht (W6 ${sr} + Abstimmung ${sync} gegen ${SYNC_NEED}): ${ga.lifters.length ? `Nr. ${catcher.n} wird ${sr <= 2 ? 'zu früh' : 'zu spät'} gehoben` : `Nr. ${catcher.n} springt ${sr <= 2 ? 'zu früh' : 'zu spät'}`} und bekommt den Ball nicht sauber.`, thr === 'h' ? 'bad' : 'ok');
-      this.explain('Abstimmung in der Gasse: Fänger und Lifter müssen genau im Moment des Einwurfs gemeinsam hochgehen. Das hängt vom Fangen des Fängers und von der Kraft der Lifter ab (zwei Lifter sind sicherer als einer), nicht vom Haker. Klappt es nicht, fällt der Ball frei in die Gasse.');
+      this.explain('Abstimmung in der Gasse: Fänger und Lifter müssen genau im Moment des Einwurfs gemeinsam hochgehen. Das hängt vom Fangen des Fängers und von der Kraft der Lifter ab (zwei Lifter sind sicherer als einer) und von der trainierten Lineout-Abstimmung des Teams, nicht vom Hooker. Klappt es nicht, fällt der Ball frei in die Gasse.');
       // Hebt der Gegner an derselben Stelle, ist er näher am freien Ball
       return this.lineoutScramble(thr, { x: ls.x, y: jy + sd * 0.5 }, gd && guess === target ? 5 : 4);
     }
@@ -1426,13 +1426,13 @@ export class MatchEngine {
   /* ---------- Spielzüge (Set-Plays) und Pods ---------- */
 
   /** Kurzer Pass innerhalb eines Spielzugs; moves laufen gleichzeitig mit dem Ballflug. Bei Knock-on: Gedränge Gast. */
-  quickPass(from: PlayerState, to: PlayerState, at: Vec, moves: [PlayerState, Vec][] = [], title = 'Pass', drill = 0): boolean {
+  quickPass(from: PlayerState, to: PlayerState, at: Vec, moves: [PlayerState, Vec][] = [], title = 'Pass', drill = 0, kind: 'set' | 'pod' = drill ? 'pod' : 'set'): boolean {
     const dd = dist(from, at), near = this.team('g').some(g => dist(g, at) < 4);
-    // Trainierte Spielzüge (Teamwert „Spielzüge“) geben einen Bonus von bis zu +1
-    const td = this.s.team?.[from.team]?.drill ?? 0;
+    // Teamwert aus dem Training (Set-Plays bzw. Pod-Play): Bonus oder Malus bis ±1
+    const td = this.drillBonus(from.team, kind);
     const res = this.duel({
       title,
-      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td >= 0.05 ? '+Training' : ''), bonus: from.pas + to.bsi + drill + td },
+      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : ''), bonus: from.pas + to.bsi + drill + td },
       // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
       b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) },
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
@@ -1448,6 +1448,12 @@ export class MatchEngine {
    * Täuschungsprobe: W6 + Spielzug-Bonus gegen W6 + beste Tackletechnik der zwei nächsten Verteidiger.
    * Bei Gleichstand liest die Abwehr den Spielzug.
    */
+  /** Teamwert Set-Plays oder Pod-Play als Würfelbonus (±1) */
+  drillBonus(team: TeamId, kind: 'set' | 'pod'): number {
+    const t = this.s.team?.[team];
+    return teamBonus(kind === 'pod' ? t?.pod : t?.setplay);
+  }
+
   readDuel(title: string, who: string, bonus: number, at: Vec): boolean {
     const ds = this.team('g').sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2);
     const read = ds.length ? Math.max(...ds.map(d => d.tck)) : 0;
@@ -1513,7 +1519,7 @@ export class MatchEngine {
     if (!this.quickPass(a, b, { x: b.x, y: b.y }, [[a, behind]], 'Loop: erster Pass')) return;
     const bF = inField({ x: b.x + 1.5, y: b.y }), outside = inField({ x: bF.x - 0.6, y: bF.y + sg * 3.5 });
     // B greift die Linie an und bindet seine Gegenspieler, A kommt außen herum
-    const won = this.readDuel('Spielzug: Loop', `Nr. ${a.n} + Nr. ${b.n}`, a.pas + 1, bF);
+    const won = this.readDuel('Spielzug: Loop', `Nr. ${a.n} + Nr. ${b.n}`, a.pas + 1 + this.drillBonus('h', 'set'), bF);
     const bit = won ? this.biters([bF, bF]) : new Set<string>();
     this.anim(550, [[b, bF], [a, outside], ...this.biteMoves(bit, [bF])]);
     if (won) this.log(`Die Abwehr stürzt sich auf Nr. ${b.n}: ${bit.size} Verteidiger gebunden.`, 'ok');
@@ -1559,7 +1565,7 @@ export class MatchEngine {
     this.anim(600, [[a, A2], [b, X]], undefined, 'lin');
     if (option === 'give') {
       // Die Abwehr erwartet, dass A weiter nach außen zieht
-      const won = this.readDuel('Spielzug: Crosslauf', `Nr. ${a.n} gibt an Nr. ${b.n}`, a.pas + 1, A2);
+      const won = this.readDuel('Spielzug: Crosslauf', `Nr. ${a.n} gibt an Nr. ${b.n}`, a.pas + 1 + this.drillBonus('h', 'set'), A2);
       const decoy = inField({ x: A2.x + 2, y: A2.y + sg * 3 });
       const bit = won ? this.biters([decoy, decoy]) : new Set<string>();
       if (!this.quickPass(a, b, X, [], 'Crosslauf: Übergabe')) return;
@@ -1569,7 +1575,7 @@ export class MatchEngine {
     }
     // Dummy: A täuscht den Pass auf den Crossläufer nur an
     this.log(`Nr. ${a.n} täuscht den Pass auf Nr. ${b.n} an …`);
-    const won = this.readDuel('Spielzug: Dummy', `Nr. ${a.n} Dummy`, a.sst + 1, B2);
+    const won = this.readDuel('Spielzug: Dummy', `Nr. ${a.n} Dummy`, a.sst + 1 + this.drillBonus('h', 'set'), B2);
     const bit = won ? this.biters([B2, B2]) : new Set<string>();
     const A3 = inField({ x: A2.x + 1.5, y: A2.y + sg * 1.5 });
     this.anim(400, [[b, B2], [a, A3], ...this.biteMoves(bit, [B2])]);
@@ -1591,8 +1597,8 @@ export class MatchEngine {
     this.log(`Pod-Spielzug mit Pod ${label}: ${option === 'crash' ? 'Nr. ' + lead.n + ' rennt selbst rein' : option === 'pop' ? 'Pop-Pass im Pod' : 'Pass hinter den Pod'}.`);
     // Der ganze Pod läuft gleichzeitig an: drei mögliche Ballträger
     const up = (p: PlayerState, dx = 1.5): Vec => inField({ x: Math.min(p.x + dx, nine.x - 0.2), y: p.y });
-    if (!this.quickPass(nine, lead, up(lead), mates.map(p => [p, up(p)] as [PlayerState, Vec]), 'Pass auf den Pod')) return;
-    const bonus = 1 + mates.length + lead.pas;
+    if (!this.quickPass(nine, lead, up(lead), mates.map(p => [p, up(p)] as [PlayerState, Vec]), 'Pass auf den Pod', 0, 'pod')) return;
+    const bonus = 1 + mates.length + lead.pas + this.drillBonus('h', 'pod');
     const won = this.readDuel('Pod: Welche Option?', `Pod ${label} (${mates.length + 1} Optionen)`, bonus, lead);
     const fwd = (p: PlayerState, d = 3): Vec => inField({ x: p.x + d, y: p.y });
     if (option === 'crash') {
@@ -1669,13 +1675,14 @@ export class MatchEngine {
   }
 
   /** Ballverlust Heim: Der Gast hat den Ball und entscheidet selbst, ob er kickt oder angreift. */
-  turnover(x: number, y: number, why: string, loss = true, carry = false): void {
+  turnover(x: number, y: number, why: string, loss = true, carry = false, kick = false): void {
     const f = this.s.flags;
     if (loss && f.adv) { this.advBackHome(why); return; }
     if (f.kickOff?.team === 'g') f.kickOff = null;
     this.newPossession = true;
-    this.log(loss ? `${why} Ballverlust: ${this.s.teamNames.g} ist in Ballbesitz.` : `${why} ${this.s.teamNames.g} ist in Ballbesitz.`, 'bad');
-    if (loss) this.banner('TURNOVER');
+    // Ein gekickter Ball, den der Gegner aufnimmt, ist ein normaler Ballwechsel und kein Turnover
+    this.log(loss && !kick ? `${why} Ballverlust: ${this.s.teamNames.g} ist in Ballbesitz.` : `${why} ${this.s.teamNames.g} ist in Ballbesitz.`, kick ? undefined : 'bad');
+    if (loss && !kick) this.banner('TURNOVER');
     const p = inField({ x, y }), k = nearest(this.team('g'), p);
     this.anim(Math.max(450, (dist(k, p) / k.spd) * 1000), [[k, p]], { to: { x: p.x + 0.9, y: p.y - 0.9 }, h: 0 });
     this.hold(k.id);
@@ -2270,7 +2277,7 @@ export class MatchEngine {
     if (p.team === 'h' && at.x <= OWN_TRY) { this.log(`Nr. ${p.n} legt den Ball im eigenen Malfeld ab: 22-m-Drop-out für Heim (Law 21).`); return this.dropOut('h'); }
     if (p.team === 'g') {
       if (kt === 'g' && this.s.flags.gadv) this.s.flags.gadv.x += at.x - k.x;
-      if (kt === 'h') return this.turnover(at.x, at.y, `Gast sichert den Ball (Nr. ${p.n}).`, true, true);
+      if (kt === 'h') return this.turnover(at.x, at.y, `Gast nimmt den Kick auf (Nr. ${p.n}).`, true, true, true);
       this.log(`Gast Nr. ${p.n} sichert den eigenen Kick wieder!`, 'bad');
       this.hold(p.id);
       this.s.carrier = p.id;
