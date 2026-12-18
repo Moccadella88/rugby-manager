@@ -480,7 +480,7 @@ Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am A
 
 ## Spiel verlassen, Statistik und Ticker
 
-- **Spiel verlassen:** Vor dem Verlassen fragt das Spiel „Wirklich verlassen und den Rest simulieren?“. Mit Ja spielt ein Autopilot den Rest bis zum Abpfiff (vorsichtige Entscheidungen, Taktik-Einstellungen gelten weiter), mit Nein geht es zurück ins Spiel.
+- **Spiel verlassen:** Vor dem Verlassen fragt das Spiel „Spiel verlassen?“ mit drei Möglichkeiten. „Bis zum Ende simulieren“ lässt einen Autopiloten den Rest bis zum Abpfiff spielen (vorsichtige Entscheidungen, Taktik-Einstellungen gelten weiter) und zeigt danach Endstand und Statistik. „Im Liveticker weiterverfolgen“ wechselt in den Liveticker: Der Autopilot spielt weiter, jede Szene wird kommentiert, Taktik und Wechsel gehen weiterhin, und mit „Selbst spielen“ kommst du zurück. „Nein, zurück zum Spiel“ bricht ab.
 - **Statistikboard:** Nach dem Abpfiff (oder nach der Simulation) erscheinen Endstand und Statistik beider Teams: Ballbesitz und Territorium (nach Spielzeit), Tries, Conversions, Penalty-Kicks, Drop-Goals, erlaufene Meter, Ballträger im Kontakt, Linebreaks (Tackling durchbrochen oder mindestens 10 m ohne Kontakt), Pässe, Offloads, Kicks aus der Hand, Tackles, verpasste Tackles, Tackle-Quote, gewonnene Rucks, Turnover, Handlingfehler, verursachte Penaltys und Karten. Daneben steht der Spielverlauf.
 - **Ticker:** Wichtige Ereignisse mit Spielminute (Tries, Kicks aufs Tor, Penaltys, Free Kicks, Karten, Turnover, Abfangen, 50:22, Vorpass, Wechsel, Halbzeit, Abpfiff) erscheinen während des Spiels rechts im Ticker.
 

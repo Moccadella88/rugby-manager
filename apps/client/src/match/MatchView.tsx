@@ -725,7 +725,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
           try { setFinal({ s: simulateToEnd(state), simulated: true }); } catch { /* weiter im Ticker */ }
         }} />}
       {tacticsOpen && state && <TacticsScreen s={state} send={send} onClose={() => setTacticsOpen(false)} />}
-      {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onYes={() => {
+      {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onTicker={() => { setConfirmLeave(false); setTickPaused(false); setTicker(true); }} onYes={() => {
         setConfirmLeave(false);
         try { setFinal({ s: simulateToEnd(state), simulated: true }); }
         catch { onExit?.({ minutes: state.clock ? Math.floor(state.clock.ms / 60_000) : 0, over: false }); }

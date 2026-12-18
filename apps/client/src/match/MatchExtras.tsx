@@ -74,14 +74,15 @@ export function Ticker({ items, max }: { items: TickerItem[]; max?: number }) {
 }
 
 /** Sicherheitsfrage vor dem Verlassen */
-export function ConfirmLeave({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
+export function ConfirmLeave({ onYes, onNo, onTicker }: { onYes: () => void; onNo: () => void; onTicker?: () => void }) {
   return (
     <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Spiel verlassen">
       <div className="modal small">
-        <h2>Wirklich verlassen und den Rest simulieren?</h2>
-        <p className="muted">Der Rest des Spiels wird automatisch zu Ende gespielt. Danach siehst du Endstand und Statistik.</p>
+        <h2>Spiel verlassen?</h2>
+        <p className="muted">Du kannst den Rest sofort simulieren und gleich Endstand und Statistik sehen, oder das Spiel im Liveticker weiterverfolgen. Dort entscheidet der Autopilot für dich, Taktik und Wechsel gehen weiterhin.</p>
         <div className="row">
-          <button className="go-inline" onClick={onYes}>Ja, verlassen und simulieren</button>
+          <button className="go-inline" onClick={onYes}>Bis zum Ende simulieren</button>
+          {onTicker && <button className="go-inline" onClick={onTicker}>Im Liveticker weiterverfolgen</button>}
           <button className="ghost" onClick={onNo} autoFocus>Nein, zurück zum Spiel</button>
         </div>
       </div>
