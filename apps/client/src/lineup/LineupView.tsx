@@ -33,6 +33,8 @@ interface Props {
   onChange: (l: Lineup) => void;
   onReset: () => void;
   onStart: () => void;
+  /** Spiel im Liveticker verfolgen (Autopilot mit Kommentar) */
+  onTicker?: () => void;
   /** Spieldauer in Minuten */
   minutes: number;
   onMinutes: (m: number) => void;
@@ -52,7 +54,7 @@ function FitChip({ club, id }: { club?: Club; id: string }) {
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart, minutes, onMinutes, club, error, onTraining }: Props) {
+export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart, onTicker, minutes, onMinutes, club, error, onTraining }: Props) {
   const [sel, setSel] = useState<string[]>([]);
   /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
@@ -94,6 +96,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
           </label>
           {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
           <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }}>Standard-Aufstellung</button>
+          {onTicker && <button className="ghost" onClick={onTicker} title="Das Spiel läuft mit dem Autopiloten, jede Szene wird kommentiert. Taktik und Wechsel gehen jederzeit.">Liveticker</button>}
           <button className="go" onClick={onStart}>Zum Kick-off ▸</button>
         </div>
       </header>

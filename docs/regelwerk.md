@@ -496,3 +496,10 @@ Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellunge
 - Unter 70 % werden alle Werte schwächer, wie vor dem Spiel: −0,1 auf alle Würfelboni je 10 % unter 70 %, Tempo bis −15 % bei 40 %. Wer schon müde ins Spiel geht, bekommt nur den zusätzlichen Malus.
 - Anzeige: Frische-Balken in der Spielerkarte und eine Ampel (grün bis rot) bei jedem Spieler im Taktikboard, auch bei der Bank. Ein eingewechselter Spieler kommt mit seiner eigenen Frische.
 - Taktikboard: Wie im Aufstellungsbildschirm stehen bei jedem Spieler Größe, Gewicht, Tempo, Kraft, Tackle und Pass. Wählst du einen Spieler auf dem Feld und fährst über einen Bankspieler, siehst du beide im Vergleich.
+
+## Liveticker (Textmodus)
+
+- Statt selbst zu spielen kannst du ein Spiel im Liveticker verfolgen: im Aufstellungsbildschirm über „Liveticker“ oder mitten im Spiel über den Knopf „Liveticker“ oben. Der Autopilot trifft die Entscheidungen für Rot, die Engine würfelt wie sonst auch.
+- Jede Szene wird kommentiert, mit Spielminute: Anpfiff und Wiederanstoß, Tries mit Torschütze und Spielstand, Erhöhungen, Straftritte mit Grund, Karten, Turnover, Linebreaks mit Raumgewinn, Kicks, Luftkämpfe, Scrum, Lineout, Maul, Knock-on, Vorpass, Wechsel, Halbzeit und Abpfiff. In ruhigen Phasen beschreibt der Reporter die Lage (Ballbesitz, Meter bis zur Mallinie).
+- Oben stehen Spielstand und Minute, darunter ein Spielfeld-Streifen mit der Position des Balls (Rahmenfarbe = Team im Ballbesitz), daneben Ballbesitz, Territorium, Linebreaks und Tackles.
+- Steuerung: Pause, Tempo (langsam, normal, schnell), „Taktik & Wechsel“ (Taktik und Auswechslungen wie im Spiel, der Ticker pausiert so lange), „Selbst spielen“ (zurück zur Match-Ansicht) und „Zum Abpfiff simulieren“. Nach dem Abpfiff kommt wie gewohnt das Statistikboard.

@@ -68,3 +68,11 @@ export function simulateToEnd(state: MatchState, maxSteps = 4000): MatchState {
   }
   return s;
 }
+
+/** Ein regelkonformer Autopilot-Befehl: wird vorab geprüft, sonst ein leerer Zug (für den Liveticker). */
+export function autoStep(s: MatchState, r: Rng): Command {
+  if (s.phase === 0) return { type: 'kickoff' };
+  const cmd = autoCommand(s, r);
+  try { applyCommand(s, cmd); return cmd; } catch (e) { if (!(e instanceof RuleError)) throw e; }
+  return { type: 'turn', orders: [] };
+}

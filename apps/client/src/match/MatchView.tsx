@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
+  Rng, autoStep, commentate, type TickerLine,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -10,6 +11,7 @@ import { ZOOM_MAX, PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
+import { LiveTicker, TICK_DELAY, type TickSpeed } from './LiveTicker.tsx';
 
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
 
@@ -59,7 +61,15 @@ interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad
 /** Ende eines Matches: gespielte Spielminuten (für Frische und Verletzungen) */
 export interface MatchEnd { minutes: number; over: boolean; /** Einsatzminuten je Kaderspieler (mit Wechseln) */ played?: Record<string, number> }
 
-export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (end: MatchEnd) => void }) {
+export function MatchView({ client, onExit, ticker: tickerStart = false }: { client: MatchClient; onExit?: (end: MatchEnd) => void; ticker?: boolean }) {
+  /** Liveticker (Textmodus): Autopilot spielt, jede Szene wird kommentiert */
+  const [ticker, setTicker] = useState(tickerStart);
+  const tickerRef = useRef(tickerStart);
+  tickerRef.current = ticker;
+  const [tickLines, setTickLines] = useState<TickerLine[]>([]);
+  const [tickSpeed, setTickSpeed] = useState<TickSpeed>('normal');
+  const [tickPaused, setTickPaused] = useState(false);
+  const tickQuiet = useRef(0), tickPrev = useRef<MatchState | null>(null), tickRng = useRef<Rng | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rendRef = useRef<PitchRenderer | null>(null);
   const [state, setState] = useState<MatchState | null>(null);
@@ -108,7 +118,14 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     if (!r) return;
     setBusy(true); setMode('idle'); setSel([]);
     r.ensure(u.state);
+    // Liveticker: Szene kommentieren, ohne Animationen und Würfelfenster
+    const fast = tickerRef.current;
+    const lines = commentate(u.events, tickPrev.current, u.state, tickQuiet.current);
+    tickQuiet.current = lines.length ? 0 : tickQuiet.current + 1;
+    tickPrev.current = u.state;
+    if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
     for (const ev of u.events) {
+      if (fast && (ev.type === 'anim' || ev.type === 'wait' || ev.type === 'duel' || ev.type === 'banner')) continue;
       switch (ev.type) {
         case 'anim': { const t0 = performance.now(); animAt.current = t0; animLen.current = ev.ms; await r.anim(ev); played.current += ev.ms; animAt.current = 0; break; }
         case 'hold': r.hold(ev); break;
@@ -270,6 +287,19 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     ).catch(() => {});
     return () => { alive = false; client.close(); r.destroy(); rendRef.current = null; };
   }, [client, play, say, tapPlayer, target]);
+
+  /* ---------- Liveticker: Autopilot Zug für Zug ---------- */
+
+  useEffect(() => {
+    if (!ticker || tickPaused || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over) return;
+    const t = setTimeout(() => {
+      const s = ui.current.state;
+      if (!s || ui.current.busy) return;
+      tickRng.current ??= new Rng((s.seed * 7 + 13) | 0);
+      send(autoStep(s, tickRng.current));
+    }, state.phase === 0 ? 600 : TICK_DELAY[tickSpeed]);
+    return () => clearTimeout(t);
+  }, [ticker, tickPaused, busy, state, final, tacticsOpen, confirmLeave, tickSpeed, send]);
 
   /* ---------- Tastatur ---------- */
 
@@ -581,6 +611,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
         {clockView}
         <span className="phase">{phaseLabel}</span>
         {state && <button className="ghost" onClick={() => setTacticsOpen(true)} disabled={!!state.clock?.over}>Taktik</button>}
+        {state && !state.clock?.over && <button className="ghost" onClick={() => { setTickPaused(false); setTicker(true); }} title="Das Spiel läuft mit dem Autopiloten weiter, jede Szene wird kommentiert">Liveticker</button>}
         {onExit && <button className="ghost" onClick={() => {
           if (state?.clock?.over) return setFinal({ s: state, simulated: false });
           if (state && state.clock && state.phase > 0) return setConfirmLeave(true);
@@ -684,6 +715,13 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
           <p className="muted">Erfundene Teams und Spielerwerte. Gewürfelt wird auf dem Server mit festem Startwert: gleiche Befehle ergeben denselben Spielverlauf.</p>
         </aside>
       </main>
+      {ticker && state && !final && <LiveTicker s={state} lines={tickLines} speed={tickSpeed} paused={tickPaused}
+        onSpeed={setTickSpeed} onPause={() => setTickPaused(p => !p)} onTactics={() => setTacticsOpen(true)}
+        onTakeOver={() => { setTicker(false); if (state) rendRef.current?.sync(state); }}
+        onEnd={() => {
+          if (state.clock?.over) return setFinal({ s: state, simulated: false });
+          try { setFinal({ s: simulateToEnd(state), simulated: true }); } catch { /* weiter im Ticker */ }
+        }} />}
       {tacticsOpen && state && <TacticsScreen s={state} send={send} onClose={() => setTacticsOpen(false)} />}
       {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onYes={() => {
         setConfirmLeave(false);

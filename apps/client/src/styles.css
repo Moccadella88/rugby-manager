@@ -251,3 +251,34 @@ aside{display:grid;gap:14px;align-content:start}
 .sub-name{display:flex;flex-direction:column;min-width:0}
 .sub-name .lu-mini{white-space:normal;font-size:12px}
 .cmp-names b{font-size:13px}
+
+/* Liveticker (Textmodus) */
+.ticker-live{max-width:980px;width:min(980px,96vw);display:flex;flex-direction:column;gap:12px;max-height:92vh}
+.lt-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.lt-score{display:flex;align-items:center;gap:12px;font-size:20px}
+.lt-score b{font-size:30px;font-variant-numeric:tabular-nums}
+.lt-clock{font-size:26px;font-weight:700;color:#ffd23f;font-variant-numeric:tabular-nums}
+.lt-clock small{font-size:13px;color:var(--mu);font-weight:500}
+.lt-strip{position:relative;height:30px;border-radius:6px;background:linear-gradient(90deg,#2e7d3a,#3a8f46 50%,#2e7d3a);border:2px solid #cfe8d3}
+.lt-strip .lt-line{position:absolute;top:0;bottom:0;width:2px;background:#fff9}
+.lt-strip .lt-ball{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#c58b4a;border:2px solid #fff;transition:left .4s ease}
+.lt-strip .lt-ball.h{box-shadow:0 0 0 3px #e63946}
+.lt-strip .lt-ball.g{box-shadow:0 0 0 3px #f1f1f1}
+.lt-strip small{position:absolute;bottom:-18px;font-size:11px;color:var(--mu)}
+.lt-strip small.l{left:0}.lt-strip small.r{right:0}
+.lt-ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.lt-body{display:grid;grid-template-columns:1fr 200px;gap:12px;min-height:0;flex:1}
+@media(max-width:700px){.lt-body{grid-template-columns:1fr}}
+.lt-feed{list-style:none;margin:0;padding:0;overflow:auto;max-height:58vh;display:flex;flex-direction:column;gap:4px}
+.lt-feed li{display:grid;grid-template-columns:38px 22px 1fr;gap:6px;padding:6px 8px;border-radius:6px;background:#141c17;line-height:1.4}
+.lt-feed .min{color:var(--mu);font-variant-numeric:tabular-nums;font-weight:600}
+.lt-feed li.h{border-left:3px solid #e63946}
+.lt-feed li.g{border-left:3px solid #e8e8e8}
+.lt-feed li.try,.lt-feed li.score{background:#2a2410;font-weight:700}
+.lt-feed li.try .tx{color:#ffd23f}
+.lt-feed li.card{background:#2e2410}
+.lt-feed li.whistle{background:#1b2433;font-weight:600}
+.lt-feed li.info .tx{color:#c9d3cc}
+.lt-stats{display:flex;flex-direction:column;gap:8px}
+.lt-st{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;padding:6px 8px;border-radius:6px;background:#141c17;font-variant-numeric:tabular-nums}
+.lt-st small{text-align:center;color:var(--mu)}

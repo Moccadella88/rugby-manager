@@ -47,18 +47,18 @@ export function App() {
     try { const v = Number(localStorage.getItem(MIN_KEY)); return (MATCH_MINUTES as readonly number[]).includes(v) ? v : 20; } catch { return 20; }
   });
   const pickMinutes = (m: number) => { setMinutes(m); store(MIN_KEY, String(m)); };
-  const [match, setMatch] = useState<{ no: number; client: MatchClient } | null>(null);
+  const [match, setMatch] = useState<{ no: number; client: MatchClient; ticker: boolean } | null>(null);
 
   const setClub = (c: Club) => { setClubState(c); store(CLUB_KEY, c); };
   const save = (l: Lineup) => { setLineup(l); setError(null); store(STORE_KEY, l); };
 
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung und dem Trainingsstand
-  const start = () => {
+  const start = (ticker = false) => {
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); return; }
     setError(null);
     const data = clubMatchData(club);
     const client = import.meta.env.VITE_DEMO || new URLSearchParams(location.search).has('lokal') ? new LocalMatchClient(lineup, minutes, data) : new SocketMatchClient(lineup, minutes, data);
-    setMatch(m => ({ no: (m?.no ?? 0) + 1, client }));
+    setMatch(m => ({ no: (m?.no ?? 0) + 1, client, ticker }));
   };
 
   /** Nach dem Spiel: Frische-Verlust und Verletzungen nach gespielten Minuten (Starter), dann zum Training */
@@ -70,7 +70,7 @@ export function App() {
     }
   };
 
-  if (match) return <MatchView key={match.no} client={match.client} onExit={exit} />;
+  if (match) return <MatchView key={match.no} client={match.client} onExit={exit} ticker={match.ticker} />;
   if (page === 'training') {
     return <TrainingView club={club} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(squad, Math.floor(Math.random() * 2 ** 31)))} />;
   }
@@ -83,7 +83,8 @@ export function App() {
       error={error}
       onChange={save}
       onReset={() => save(defaultLineup(squad))}
-      onStart={start}
+      onStart={() => start(false)}
+      onTicker={() => start(true)}
       onTraining={() => setPage('training')}
       minutes={minutes}
       onMinutes={pickMinutes}

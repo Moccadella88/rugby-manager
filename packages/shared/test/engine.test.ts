@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1858,4 +1858,23 @@ test('Müdigkeit: Frische sinkt im Spiel, Stürmer stärker, unter 70 % werden d
   assert.ok(Math.abs(p.str - Math.max(0, Math.round((str - 0.2) * 10) / 10)) < 0.01);
   e.tire(p, -50);
   assert.equal(p.str, str);
+});
+
+test('Liveticker: Autopilot mit Szenenkommentar bis zum Abpfiff, Tries und Abpfiff werden kommentiert', () => {
+  let s = createMatch({ id: 't', seed: 5, minutes: 20 });
+  const r = new Rng(9), lines: TickerLine[] = [];
+  let quiet = 0;
+  for (let n = 0; n < 3000 && !s.clock?.over; n++) {
+    const res = applyCommand(s, autoStep(s, r));
+    const l = commentate(res.events, s, res.state, quiet);
+    quiet = l.length ? 0 : quiet + 1;
+    lines.push(...l);
+    s = res.state;
+  }
+  assert.ok(s.clock?.over);
+  assert.ok(lines.some(l => l.kind === 'whistle' && /Anpfiff/.test(l.text)));
+  assert.ok(lines.some(l => l.kind === 'whistle' && /ABPFIFF/.test(l.text) && l.text.includes(`${s.score.h} : ${s.score.g}`)));
+  const tries = (s.stats?.h.tries ?? 0) + (s.stats?.g.tries ?? 0);
+  assert.equal(lines.filter(l => l.kind === 'try').length, tries);
+  assert.ok(lines.every(l => l.min >= 1 && l.min <= 20 && l.text.length > 5));
 });
