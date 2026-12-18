@@ -465,3 +465,8 @@ Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am A
 
 - Oben rechts im Spielfeld gibt es Knöpfe für Hineinzoomen, Herauszoomen und das ganze Feld (bis 4-fach). Zoomen geht auch mit dem Mausrad (am Mauszeiger) oder mit zwei Fingern auf dem Smartphone. Verschieben: zwei Finger bewegen oder mit der rechten bzw. mittleren Maustaste ziehen.
 - Liegen beim Antippen mehrere Spieler übereinander, erscheint eine kleine Auswahl mit Team, Nummer und Name.
+
+## Kick-off-Empfang (Law 12)
+
+- **Stürmer:** Die vier 2er-Pods (Springer und Heber) stehen im erwarteten Kickbereich, also gegenüber den kickenden Stürmern: zwei Pods etwa 12 m hinter der Mittellinie, zwei etwa 18 m dahinter in den Lücken. Bei geteilter Aufstellung des Gegners liegen sie auf dessen Stürmerseite, bei gleichmäßig verteilten Jägern über die ganze Breite.
+- **Hintermannschaft:** wie auf einem Schachbrett in zwei versetzten Reihen gegenüber der kickenden Hintermannschaft. Vorne 9, 10 und 12, dahinter 11, 13 und 14 in den Lücken. Die 15 steht tief und leicht zur Seite der gegnerischen Backs.

@@ -127,23 +127,34 @@ export function kickoffFormation(style: KickoffStyle = 'even'): Formation {
   }
   f.g10 = { x: 60.6, y: 35 };
   f.g15 = { x: 80, y: 35 };
-  // Fänger (Heim): ihrem direkten Gegenüber zugewandt, aber über die ganze Breite und Tiefe verteilt
-  const opp = (n: number) => f['g' + n].y;
-  const cover = (n: number, base: number) => clamp(opp(n) * 0.5 + base * 0.5, 3, 67);
-  const podX = [47.5, 47.5, 41, 34];
-  const podY = [12, 56, 34, 22];
+  // Fänger (Heim). Stürmer-Pods stehen im erwarteten Kickbereich, also gegenüber den kickenden Stürmern:
+  // über die Breite der gegnerischen Stürmer verteilt.
+  const ys = (ns: number[]) => ns.map(n => f['g' + n].y);
+  const fw = ys([1, 2, 3, 4, 5, 6, 7, 8]);
+  let lo = Math.min(...fw), hi = Math.max(...fw);
+  if (hi - lo < 24) { const m = (lo + hi) / 2; lo = m - 12; hi = m + 12; }
+  lo = clamp(lo, 5, 65); hi = clamp(hi, 5, 65);
+  const at = (t: number) => lo + (hi - lo) * t;
+  // Auch die Pods stehen versetzt: zwei vorn (12 m), zwei dahinter (18 m) in den Lücken
+  const pods: Vec[] = [{ x: 48, y: at(0.15) }, { x: 48, y: at(0.6) }, { x: 42, y: at(0.38) }, { x: 42, y: at(0.85) }];
   KICKOFF_PODS.forEach(([j, l], i) => {
-    const y = clamp(((opp(j) + opp(l)) / 2) * 0.5 + podY[i] * 0.5, 5, 65);
-    f['h' + j] = { x: podX[i], y };
-    f['h' + l] = { x: podX[i] - 1.2, y: clamp(y + 1.2, 3, 67) };
+    const y = clamp(pods[i].y, 5, 65), s = y > 35 ? -1 : 1;
+    f['h' + j] = { x: pods[i].x, y };
+    f['h' + l] = { x: pods[i].x - 1.2, y: clamp(y + s * 1.2, 3, 67) };
   });
-  f.h9 = { x: 42, y: cover(9, 46) };
-  f.h10 = { x: 36, y: cover(10, 48) };
-  f.h12 = { x: 39, y: cover(12, 62) };
-  f.h13 = { x: 30, y: cover(13, 42) };
-  f.h11 = { x: 22, y: cover(11, 6) };
-  f.h14 = { x: 22, y: cover(14, 64) };
-  f.h15 = { x: 15, y: 35 };
+  // Hintermannschaft wie auf einem Schachbrett: zwei versetzte Reihen gegenüber der kickenden Hintermannschaft,
+  // die hintere Reihe deckt die Lücken der vorderen
+  const bk = ys([10, 12, 13, 14]);
+  let blo = Math.min(...bk), bhi = Math.max(...bk);
+  if (bhi - blo < 36) { const m = (blo + bhi) / 2; blo = m - 18; bhi = m + 18; }
+  blo = clamp(blo, 4, 66); bhi = clamp(bhi, 4, 66);
+  const by = (k: number) => blo + ((bhi - blo) * k) / 5;
+  // Vordere Reihe (9, 10, 12) und hintere Reihe (11, 13, 14) im Wechsel
+  const front = [9, 10, 12], back = [11, 13, 14];
+  const fy = [by(0), by(2), by(4)], byk = [by(1), by(3), by(5)];
+  front.forEach((n, i) => { f['h' + n] = { x: 33 - (i % 2) * 1.5, y: fy[i] }; });
+  back.forEach((n, i) => { f['h' + n] = { x: 24, y: byk[i] }; });
+  f.h15 = { x: 15, y: clamp((35 * 2 + (blo + bhi) / 2) / 3, 10, 60) };
   return finish(f);
 }
 
