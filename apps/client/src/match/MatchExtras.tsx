@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ampelStyle } from '../ui/ampel';
 import {
+  bestPlayers, fmtRating, ratingBand,
   RATING_KEYS, STAT_LABELS, freshMalus, kickRange, passRange, ratingOf, type PlayerDef,
   MAX_SUBS, statRows, type BlitzTactic, type Command, type DepthTactic, type MatchState, type RuckSpeedTactic, type TickerItem,
 } from '@rugby/shared';
@@ -117,6 +118,14 @@ export function StatsBoard({ s, onContinue, simulated }: { s: MatchState; onCont
             })}
           </div>
           <div className="st-ticker">
+            {s.stats?.players && <>
+              <h3>Beste Noten</h3>
+              <div className="st-best">
+                {(['h', 'g'] as const).map(t => <ol key={t} className={t}>
+                  {bestPlayers(s, 3, t).map(({ p, r }) => <li key={p.id}><span>{p.n} {p.name}</span><span className={`rt-badge ${ratingBand(r)}`}>{fmtRating(r)}</span></li>)}
+                </ol>)}
+              </div>
+            </>}
             <h3>Spielverlauf</h3>
             <Ticker items={s.stats?.ticker ?? []} />
           </div>

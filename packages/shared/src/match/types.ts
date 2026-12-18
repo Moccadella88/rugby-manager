@@ -3,6 +3,7 @@ import type { Vec } from '../geometry.ts';
 import type { PlayerDef, PlayerState, TeamId } from '../players.ts';
 import type { Wind } from '../wind.ts';
 import type { MatchStats } from './stats.ts';
+import type { PStatKey } from './ratings.ts';
 
 export interface MatchFlags {
   /** Spieler darf Mark (Freitritt) wählen */
@@ -307,6 +308,8 @@ export type MatchEvent =
   /** Wechsel: Name auf dem Platz id hat sich geändert */
   | { type: 'sub'; id: string; name: string }
   | { type: 'score'; h: number; g: number }
+  /** Spielerstatistik: Zähler k von Spieler id steigt um n (für Bewertung und Textkommentar) */
+  | { type: 'ps'; id: string; k: PStatKey; n: number; to?: string }
   /** Strafbank: off > 0 = vom Feld, 0 = zurück an Position x/y */
   | { type: 'off'; id: string; off: number; x?: number; y?: number };
 

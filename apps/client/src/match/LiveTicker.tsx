@@ -1,21 +1,26 @@
-import { HALFWAY, OWN_TRY, TRY, statRows, type MatchState, type TickerLine } from '@rugby/shared';
+import { useState } from 'react';
+import { FACTOR_LABEL, HALFWAY, OWN_TRY, TRY, fmtRating, hasActions, matchRating, ratingBand, ratingFactors, statRows, type MatchState, type PlayerMatchStats, type TeamId, type TickerLine } from '@rugby/shared';
 
 export type TickSpeed = 'slow' | 'normal' | 'fast';
 /** Pause zwischen zwei Zügen im Liveticker (ms) */
 export const TICK_DELAY: Record<TickSpeed, number> = { slow: 2600, normal: 1300, fast: 350 };
+/** text: jeder Spielzug mit Namen und Leistungskommentaren; highlights: nur die großen Szenen */
+export type TickView = 'text' | 'highlights';
 
 const ICON: Record<TickerLine['kind'], string> = {
-  try: '🏉', score: '🎯', miss: '✗', card: '🟨', pen: '🚩', big: '⚡', set: '⚙', kick: '↗', sub: '⇄', whistle: '📣', info: '·',
+  try: '🏉', score: '🎯', miss: '✗', card: '🟨', pen: '🚩', big: '⚡', set: '⚙', kick: '↗', sub: '⇄', whistle: '📣', info: '·', play: '›', form: '★',
 };
 
 /**
  * Liveticker im Textmodus: Das Spiel läuft mit dem Autopiloten, Szene für Szene kommentiert.
  * Taktik und Wechsel gehen jederzeit, du kannst pausieren, das Tempo ändern oder selbst übernehmen.
  */
-export function LiveTicker({ s, lines, speed, paused, onSpeed, onPause, onTactics, onTakeOver, onEnd }: {
-  s: MatchState; lines: TickerLine[]; speed: TickSpeed; paused: boolean;
+export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onPause, onTactics, onTakeOver, onEnd }: {
+  s: MatchState; lines: TickerLine[]; speed: TickSpeed; paused: boolean; view: TickView; onView: (v: TickView) => void;
   onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void;
 }) {
+  const [side, setSide] = useState<'lineup' | 'stats'>('lineup');
+  const shown = view === 'text' ? lines : lines.filter(l => l.kind !== 'play');
   const c = s.clock, min = c ? Math.min(c.minutes, Math.floor(c.ms / 60_000)) : 0;
   const held = s.players.find(p => p.id === s.ball.held);
   const bx = held ? held.x : s.ball.x;
@@ -45,30 +50,80 @@ export function LiveTicker({ s, lines, speed, paused, onSpeed, onPause, onTactic
             {([['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']] as [TickSpeed, string][]).map(([k, l]) =>
               <button key={k} className={speed === k ? 'on' : ''} aria-pressed={speed === k} onClick={() => onSpeed(k)}>{l}</button>)}
           </div>}
+          <div className="seg" role="group" aria-label="Ansicht">
+            {([['text', 'Text'], ['highlights', 'Highlights']] as [TickView, string][]).map(([k, l]) =>
+              <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}
+          </div>
           {!over && <button className="ghost" onClick={onTactics}>Taktik & Wechsel</button>}
           {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
           <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
         </div>
         <div className="lt-body">
           <ol className="lt-feed" aria-live="polite">
-            {lines.length === 0 && <li className="info"><span className="min" /><span className="tx">Gleich geht es los …</span></li>}
-            {[...lines].reverse().map((l, i) => (
-              <li key={lines.length - i} className={`${l.kind}${l.team ? ' ' + l.team : ''}`}>
+            {shown.length === 0 && <li className="info"><span className="min" /><span className="tx">Gleich geht es los …</span></li>}
+            {[...shown].reverse().map((l, i) => (
+              <li key={shown.length - i} className={`${l.kind}${l.team ? ' ' + l.team : ''}`}>
                 <span className="min">{l.min}'</span>
                 <span className="ic" aria-hidden="true">{ICON[l.kind]}</span>
                 <span className="tx">{l.text}</span>
               </li>
             ))}
           </ol>
-          {rows.length > 0 && <aside className="lt-stats">
-            {rows.map(r => (
-              <div key={r.label} className="lt-st">
-                <span>{r.h}{r.unit === '%' ? '%' : ''}</span><small>{r.label}</small><span>{r.g}{r.unit === '%' ? '%' : ''}</span>
-              </div>
-            ))}
-          </aside>}
+          <aside className="lt-side">
+            <div className="seg lt-tabs" role="tablist" aria-label="Seitenleiste">
+              <button role="tab" aria-selected={side === 'lineup'} className={side === 'lineup' ? 'on' : ''} onClick={() => setSide('lineup')}>Aufstellung & Noten</button>
+              <button role="tab" aria-selected={side === 'stats'} className={side === 'stats' ? 'on' : ''} onClick={() => setSide('stats')}>Statistik</button>
+            </div>
+            {side === 'lineup' ? <Lineup s={s} /> : <div className="lt-stats">
+              {rows.map(r => (
+                <div key={r.label} className="lt-st">
+                  <span>{r.h}{r.unit === '%' ? '%' : ''}</span><small>{r.label}</small><span>{r.g}{r.unit === '%' ? '%' : ''}</span>
+                </div>
+              ))}
+            </div>}
+          </aside>
         </div>
       </div>
     </div>
   );
+}
+
+/** Note als farbiges Kästchen (– solange der Spieler noch nichts gemacht hat) */
+export function RatingBadge({ ps, n }: { ps?: PlayerMatchStats; n: number }) {
+  if (!hasActions(ps)) return <span className="rt-badge none" title="Noch keine Aktion">–</span>;
+  const r = matchRating(ps, n);
+  return <span className={`rt-badge ${ratingBand(r)}`} title={`Note ${fmtRating(r)} von 10`}>{fmtRating(r)}</span>;
+}
+
+/** Aufstellung beider Teams mit Note neben jedem Namen; Antippen zeigt, woraus sich die Note ergibt */
+function Lineup({ s }: { s: MatchState }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const ps = s.stats?.players ?? {};
+  const team = (t: TeamId) => {
+    const on = s.players.filter(p => p.team === t).sort((a, b) => a.n - b.n);
+    const out = (s.bench?.[t] ?? []).filter(b => b.out);
+    const row = (id: string, n: number, name: string, extra?: string) => {
+      const st = ps[id], f = open === id && st ? ratingFactors(st, n).slice(0, 6) : [];
+      return (
+        <li key={id} className={open === id ? 'open' : ''}>
+          <button className="lt-pl" onClick={() => setOpen(open === id ? null : id)} aria-expanded={open === id}>
+            <span className="no">{n}</span><span className="nm">{name}{extra ? <small> {extra}</small> : null}</span><RatingBadge ps={st} n={n} />
+          </button>
+          {open === id && <div className="lt-why">{f.length ? f.map(x => (
+            <span key={x.key} className={x.pts >= 0 ? 'up' : 'down'}>{FACTOR_LABEL[x.key] ?? x.key} {x.key === 'metres' ? `${x.value} m` : x.value} ({x.pts >= 0 ? '+' : '−'}{String(Math.abs(x.pts)).replace('.', ',')})</span>
+          )) : <span>Noch keine bewertete Aktion.</span>}</div>}
+        </li>
+      );
+    };
+    return (
+      <div className={`lt-team ${t}`}>
+        <h4>{s.teamNames[t]}</h4>
+        <ol>
+          {on.map(p => row(p.id, p.n, p.name, p.off ? (p.off > 50 ? '🟥' : '🟨') : undefined))}
+          {out.map(b => row(b.id, b.n, b.name, '⇄ raus'))}
+        </ol>
+      </div>
+    );
+  };
+  return <div className="lt-lineup">{team('h')}{team('g')}</div>;
 }

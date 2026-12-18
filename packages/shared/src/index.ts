@@ -16,5 +16,6 @@ export * from './protocol.ts';
 export * from './club.ts';
 export * from './fans.ts';
 export * from './match/stats.ts';
+export * from './match/ratings.ts';
 export * from './match/autopilot.ts';
 export * from './match/commentary.ts';

@@ -503,7 +503,29 @@ Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellunge
 
 - Statt selbst zu spielen kannst du ein Spiel im Liveticker verfolgen: im Aufstellungsbildschirm über „Liveticker“ oder mitten im Spiel über den Knopf „Liveticker“ oben. Der Autopilot trifft die Entscheidungen für Rot, die Engine würfelt wie sonst auch.
 - Jede Szene wird kommentiert, mit Spielminute: Anpfiff und Wiederanstoß, Tries mit Torschütze und Spielstand, Erhöhungen, Straftritte mit Grund, Karten, Turnover, Linebreaks mit Raumgewinn, Kicks, Luftkämpfe, Scrum, Lineout, Maul, Knock-on, Vorpass, Wechsel, Halbzeit und Abpfiff. In ruhigen Phasen beschreibt der Reporter die Lage (Ballbesitz, Meter bis zur Mallinie).
-- Oben stehen Spielstand und Minute, darunter ein Spielfeld-Streifen mit der Position des Balls (Rahmenfarbe = Team im Ballbesitz), daneben Ballbesitz, Territorium, Linebreaks und Tackles.
+- Ansicht „Text“ (Standard): Zusätzlich wird jeder Spielzug mit Namen beschrieben, z. B. „Seidel passt auf Frank. Frank (10) geht in den Kontakt, 4 m Raumgewinn, Byrne stoppt ihn.“ Dazu kommen Kommentare zur Leistung (★): Meilensteine wie 5, 10, 15 Tackles, 50 oder 100 erlaufene Meter, der 2. Ballgewinn oder schon der 3. Fehler, jeweils mit der aktuellen Note, außerdem „spielt überragend“ ab Note 8 und „kein guter Tag“ unter 4,5. Nach einem Viertel, zur Pause und nach drei Vierteln gibt es einen Formcheck mit dem stärksten und schwächsten Spieler je Team, nach dem Abpfiff den Spieler des Spiels. Die Ansicht „Highlights“ blendet die einzelnen Spielzüge aus und zeigt nur die großen Szenen und die Leistungskommentare.
+- Oben stehen Spielstand und Minute, darunter ein Spielfeld-Streifen mit der Position des Balls (Rahmenfarbe = Team im Ballbesitz). Rechts (auf dem Smartphone darunter) steht die Aufstellung beider Teams mit der Note neben jedem Namen; ausgewechselte Spieler stehen mit „⇄ raus“ und ihrer Note darunter, Spieler auf der Strafbank mit 🟨 oder 🟥. Antippen eines Spielers zeigt, woraus sich seine Note zusammensetzt (z. B. „Tackles 9 (+1,6)“). Der Reiter „Statistik“ zeigt Ballbesitz, Territorium, Linebreaks und Tackles.
+
+## Spielerbewertung (Noten im Spiel)
+
+- Jeder Spieler startet mit der Note 6,0 (Skala 1,0 bis 10,0, eine Nachkommastelle, wie in bekannten Sport-Apps). Wer noch nichts gemacht hat, steht mit „–“ da.
+- Gezählt werden je Spieler: Ballträger im Kontakt, erlaufene Meter mit Ball, Linebreaks, ausgespielte Gegner, Pässe, Offloads, Tries, Try-Vorlagen (letzter Pass vor dem Try), Tackles, verpasste Tackles, Ballgewinne (Ruck, Abfangen, im Tackling entrissen), Handlingfehler (Knock-on, Pass kommt nicht an, Ball nicht gesichert), verursachte Penaltys, Karten, Kicks (präzise oder verzogen), Torkicks, gefangene hohe Bälle, Luftkämpfe, Lineout-Bälle und geklaute Einwürfe sowie gewonnene und verlorene Scrums (für die Stürmer 1 bis 8).
+- Für alle gleich: Try +0,9, Vorlage +0,45, Linebreak +0,3, ausgespielter Gegner +0,12, Ballgewinn +0,45, Offload +0,2, Handlingfehler −0,4, Penalty −0,4, Gelbe Karte −1, Rote Karte −2,5, Torkick +0,25 (vergeben −0,2).
+- Positionsabhängig (je Aktion; Meter je 10 m):
+
+| Position | Kontakt | Meter | Tackle | verpasst | Pass | präziser / verzogener Kick | Besonderes |
+|---|---|---|---|---|---|---|---|
+| Erste Reihe (1–3) | +0,12 | +0,2 | +0,12 | −0,25 | +0,02 | +0,05 / −0,2 | Scrum gewonnen +0,06, verloren −0,08 |
+| Zweite Reihe (4–5) | +0,1 | +0,15 | +0,15 | −0,25 | +0,02 | +0,05 / −0,2 | Lineout-Ball +0,25, geklaut +0,5, Scrum +0,03 / −0,04 |
+| Dritte Reihe (6–8) | +0,12 | +0,15 | +0,18 | −0,35 | +0,02 | +0,05 / −0,2 | Ballgewinn +0,6, Lineout-Ball +0,2 |
+| Gedrängehalb (9) | +0,05 | +0,1 | +0,1 | −0,3 | +0,03 | +0,06 / −0,12 | |
+| Verbinder (10) | +0,05 | +0,1 | +0,1 | −0,3 | +0,04 | +0,08 / −0,12 | Torkick +0,3 |
+| Innen (12–13) | +0,1 | +0,12 | +0,12 | −0,35 | +0,03 | +0,06 / −0,12 | Offload +0,25 |
+| Außen und Schluss (11, 14, 15) | +0,08 | +0,12 | +0,08 | −0,4 | +0,02 | +0,05 / −0,15 | Hoher Ball gefangen +0,2, Luftkampf +0,3 |
+
+- Aus der Summe S wird die Note mit abnehmendem Zuwachs: 6 + 4 × tanh(S / 7) nach oben, 6 + 5 × tanh(S / 7) nach unten. S = 2 ergibt etwa 7,1, S = 5 etwa 8,5, S = −2 etwa 4,6. Eine 10 oder eine 1 gibt es nur bei außergewöhnlichen Spielen.
+- Bei einem Wechsel nimmt der ausgewechselte Spieler seine Zahlen mit, der Eingewechselte startet bei null.
+- Das Statistikboard nach dem Abpfiff zeigt die drei besten Noten je Team.
 - Steuerung: Pause, Tempo (langsam, normal, schnell), „Taktik & Wechsel“ (Taktik und Auswechslungen wie im Spiel, der Ticker pausiert so lange), „Selbst spielen“ (zurück zur Match-Ansicht) und „Zum Abpfiff simulieren“. Nach dem Abpfiff kommt wie gewohnt das Statistikboard.
 
 ## Kontakt: Durchbrechen oder kontrolliert zu Boden

@@ -1,4 +1,5 @@
 import type { TeamId } from '../players.ts';
+import type { PlayerMatchStats } from './ratings.ts';
 
 /** Spielstatistik je Team (angelehnt an die Match-Statistiken großer Ligen) */
 export interface TeamStats {
@@ -47,6 +48,8 @@ export interface MatchStats {
   h: TeamStats;
   g: TeamStats;
   ticker: TickerItem[];
+  /** Zähler je Spieler (Schlüssel: Spieler-ID; ausgewechselte Spieler unter ihrer Bank-ID) für die Bewertung */
+  players?: Record<string, PlayerMatchStats>;
 }
 
 export const emptyTeamStats = (): TeamStats => ({
@@ -54,7 +57,7 @@ export const emptyTeamStats = (): TeamStats => ({
   turnovers: 0, handlingErrors: 0, penalties: 0, rucksWon: 0, rucks: 0, tries: 0, conversions: 0, penaltyGoals: 0, dropGoals: 0, yellow: 0, red: 0,
 });
 
-export const emptyStats = (): MatchStats => ({ h: emptyTeamStats(), g: emptyTeamStats(), ticker: [] });
+export const emptyStats = (): MatchStats => ({ h: emptyTeamStats(), g: emptyTeamStats(), ticker: [], players: {} });
 
 /** Zeilen des Statistikboards: Bezeichnung und Wert je Team (Prozentwerte aus beiden Teams) */
 export interface StatRow { label: string; h: number; g: number; unit?: '%' | 'm' }

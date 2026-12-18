@@ -11,7 +11,7 @@ import { ZOOM_MAX, PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
-import { LiveTicker, TICK_DELAY, type TickSpeed } from './LiveTicker.tsx';
+import { LiveTicker, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
 
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
 
@@ -69,6 +69,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
   const [tickLines, setTickLines] = useState<TickerLine[]>([]);
   const [tickSpeed, setTickSpeed] = useState<TickSpeed>('normal');
   const [tickPaused, setTickPaused] = useState(false);
+  const [tickView, setTickView] = useState<TickView>('text');
   const tickQuiet = useRef(0), tickPrev = useRef<MatchState | null>(null), tickRng = useRef<Rng | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rendRef = useRef<PitchRenderer | null>(null);
@@ -120,8 +121,9 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     r.ensure(u.state);
     // Liveticker: Szene kommentieren, ohne Animationen und Würfelfenster
     const fast = tickerRef.current;
-    const lines = commentate(u.events, tickPrev.current, u.state, tickQuiet.current);
-    tickQuiet.current = lines.length ? 0 : tickQuiet.current + 1;
+    // Immer im Textmodus kommentieren; die Ansicht „Highlights“ blendet die Spielzüge nur aus
+    const lines = commentate(u.events, tickPrev.current, u.state, tickQuiet.current, 'text');
+    tickQuiet.current = lines.some(l => l.kind !== 'play' && l.kind !== 'form') ? 0 : tickQuiet.current + 1;
     tickPrev.current = u.state;
     if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
     for (const ev of u.events) {
@@ -715,7 +717,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
           <p className="muted">Erfundene Teams und Spielerwerte. Gewürfelt wird auf dem Server mit festem Startwert: gleiche Befehle ergeben denselben Spielverlauf.</p>
         </aside>
       </main>
-      {ticker && state && !final && <LiveTicker s={state} lines={tickLines} speed={tickSpeed} paused={tickPaused}
+      {ticker && state && !final && <LiveTicker s={state} lines={tickLines} speed={tickSpeed} paused={tickPaused} view={tickView} onView={setTickView}
         onSpeed={setTickSpeed} onPause={() => setTickPaused(p => !p)} onTactics={() => setTacticsOpen(true)}
         onTakeOver={() => { setTicker(false); if (state) rendRef.current?.sync(state); }}
         onEnd={() => {
