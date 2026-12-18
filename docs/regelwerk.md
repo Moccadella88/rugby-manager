@@ -469,7 +469,7 @@ Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am A
 
 ## Anzeige: Zoom und Auswahl übereinanderliegender Spieler
 
-- Oben rechts im Spielfeld gibt es Knöpfe für Hineinzoomen, Herauszoomen und das ganze Feld (bis 4-fach). Zoomen geht auch mit dem Mausrad (am Mauszeiger) oder mit zwei Fingern auf dem Smartphone. Verschieben: zwei Finger bewegen oder mit der rechten bzw. mittleren Maustaste ziehen.
+- Oben rechts im Spielfeld gibt es Knöpfe für Hineinzoomen, Herauszoomen und das ganze Feld (bis 4-fach). Zoomen geht auch mit dem Mausrad (am Mauszeiger) oder mit zwei Fingern auf dem Smartphone. Verschieben: mit einem Finger gedrückt halten und ziehen, im Browser mit gehaltener linker Maustaste ziehen (rechte und mittlere Maustaste sowie zwei Finger gehen weiterhin). Ein Klick aufs Feld zählt erst beim Loslassen, und nur wenn nicht gezogen wurde (ab 6 Pixeln Bewegung wird verschoben).
 - Liegen beim Antippen mehrere Spieler übereinander, erscheint eine kleine Auswahl mit Team, Nummer und Name.
 
 ## Kick-off-Empfang (Law 12)

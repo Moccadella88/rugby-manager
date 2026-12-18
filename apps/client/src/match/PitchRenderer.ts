@@ -39,6 +39,8 @@ export interface RendererCallbacks {
 
 /** Größte Zoomstufe */
 export const ZOOM_MAX = 4;
+/** Ab so vielen Pixeln Bewegung mit gedrückter Taste bzw. Finger wird verschoben statt geklickt */
+const PAN_START = 6;
 
 interface Sprite {
   c: PIXI.Container;
@@ -85,6 +87,8 @@ export class PitchRenderer {
   private tweens: Tween[] = [];
   private overlay: Overlay = { selected: [], hover: null, carrier: null, arrows: [], ranges: [], targets: [], contactDef: null };
   private drag: { x1: number; y1: number; x2: number; y2: number; shift: boolean } | null = null;
+  /** Feld wurde mit gedrückter Taste bzw. Finger verschoben: Loslassen ist dann kein Klick */
+  private panMoved = false;
   private ro: ResizeObserver;
   private el: HTMLElement;
   private cb: RendererCallbacks;
@@ -96,16 +100,17 @@ export class PitchRenderer {
     el.prepend(this.app.view as HTMLCanvasElement);
     this.app.stage.addChild(this.pitch, this.og, this.layer, this.ballG);
     this.app.stage.eventMode = 'static';
+    // Klick ins Feld zählt erst beim Loslassen: Wer gedrückt hält und zieht, verschiebt das Feld (wichtig beim Zoomen)
     this.app.stage.on('pointerdown', e => {
       if (e.target !== this.app.stage) return;
-      if (this.cb.onFieldDown(this.toW(e.global.x, e.global.y))) return;
       this.drag = { x1: e.global.x, y1: e.global.y, x2: e.global.x, y2: e.global.y, shift: e.shiftKey };
     });
     this.app.stage.on('globalpointermove', e => { if (this.drag) { this.drag.x2 = e.global.x; this.drag.y2 = e.global.y; } });
     const end = () => {
       const d = this.drag; if (!d) return; this.drag = null;
-      const click = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 6;
-      this.cb.onDragSelect({ ax: Math.min(d.x1, d.x2), ay: Math.min(d.y1, d.y2), bx: Math.max(d.x1, d.x2), by: Math.max(d.y1, d.y2) }, d.shift, click);
+      if (this.panMoved) return;
+      if (this.cb.onFieldDown(this.toW(d.x1, d.y1))) return;
+      this.cb.onDragSelect({ ax: d.x1, ay: d.y1, bx: d.x1, by: d.y1 }, d.shift, true);
     };
     this.app.stage.on('pointerup', end);
     this.app.stage.on('pointerupoutside', end);
@@ -121,18 +126,30 @@ export class PitchRenderer {
     // Maus: mit rechter oder mittlerer Taste ziehen verschiebt das gezoomte Feld
     let pan: { x: number; y: number } | null = null;
     cv.addEventListener('contextmenu', e => e.preventDefault());
+    // Linke Maustaste bzw. ein Finger: gedrückt halten und ziehen verschiebt das Feld (ab PAN_START px Bewegung, dann kein Klick)
+    let press: { x: number; y: number; last: { x: number; y: number } } | null = null;
     cv.addEventListener('pointerdown', e => {
+      this.panMoved = false;
       if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2)) { pan = pt(e); this.drag = null; return; }
       if (e.pointerType === 'touch') this.touches.set(e.pointerId, pt(e));
+      if ((e.pointerType !== 'mouse' || e.button === 0) && this.touches.size <= 1) { const p = pt(e); press = { x: p.x, y: p.y, last: p }; }
+      else press = null;
       this.startPinch();
     });
     const panMove = (e: PointerEvent) => {
+      if (press && this.touches.size <= 1) {
+        const p = pt(e);
+        if (!this.panMoved && Math.hypot(p.x - press.x, p.y - press.y) >= PAN_START) this.panMoved = true;
+        if (this.panMoved) { this.PX += p.x - press.last.x; this.PY += p.y - press.last.y; this.layout(); }
+        press.last = p;
+        return;
+      }
       if (!pan) return;
       const p = pt(e);
       this.PX += p.x - pan.x; this.PY += p.y - pan.y; pan = p;
       this.layout();
     };
-    const panEnd = () => { pan = null; };
+    const panEnd = () => { pan = null; press = null; };
     window.addEventListener('pointermove', panMove);
     window.addEventListener('pointerup', panEnd);
     this.unlisten = () => { window.removeEventListener('pointermove', panMove); window.removeEventListener('pointerup', panEnd); };
@@ -304,7 +321,7 @@ export class PitchRenderer {
 
   /** Tipp auf einen Spieler: Liegen mehrere fast übereinander, wird gefragt, welcher gemeint ist. */
   private tapAt(id: string, gx: number, gy: number, shift: boolean): void {
-    if (this.touches.size > 1) return;
+    if (this.touches.size > 1 || this.panMoved) return;
     const near: { id: string; d: number }[] = [];
     for (const [pid, p] of this.pos) {
       if (!p.visible) continue;

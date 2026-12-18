@@ -175,9 +175,9 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       const d = findPlayer(s, f.contact.def);
       title = `Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}`;
       const crash = f.contact.crash ? CRASH_BONUS : 0;
-      actions.push({ id: 'c_power', label: `${crash ? 'Crash-Ball durchbrechen' : 'Durchbrechen'} (${Math.round(breakChance(p, d, crash, s.crowd) * 100)} %, Risiko Ballverlust)` }, { id: 'c_step', label: 'Side-Step' });
+      actions.push({ id: 'c_power', label: `${crash ? 'Crash-Ball durchbrechen' : 'Durchbrechen'} (${Math.round(breakChance(p, d, crash, s.crowd) * 100)} %)` }, { id: 'c_step', label: 'Side-Step' });
       if (s.players.some(r => canOffload(p, r))) actions.push({ id: 'c_offload', label: 'Offload' });
-      actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden (sicher)' }, { id: 'pass', label: 'Passen' });
+      actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden' }, { id: 'pass', label: 'Passen' });
       const co = orders.find(o => o.player === p.id);
       note = co?.type === 'contact' ? `Gewählt: ${HOW_LABEL[co.how]}` : co?.type === 'pass' ? 'Gewählt: Pass' : 'Ohne Wahl: Durchbrechen';
     } else if (f.pen === p.id) {
