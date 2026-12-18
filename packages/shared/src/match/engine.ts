@@ -21,7 +21,7 @@ import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
   blitzBallOption,
 } from './plays.ts';
-import { INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { screenFlip, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
 
@@ -1009,6 +1009,13 @@ export class MatchEngine {
 
   /** Freitritt für Heim nach einem Vergehen des Gasts (Law 20): Die 9 führt aus, Gast geht 10 m zurück. */
   freeKickHome(x: number, y: number, why: string): void {
+    // Lief schon ein Penalty-Vorteil für Heim, gilt die härtere Sanktion: Penalty statt Free Kick (am günstigeren Ort)
+    const a = this.s.flags.adv;
+    if (a?.kind === 'pen') {
+      this.log(`Weiteres Vergehen (${why}), aber der Penalty-Vorteil lief noch: Es gilt die härtere Sanktion, Penalty statt Free Kick (Law 8).`, 'ok');
+      this.s.flags.adv = null;
+      return a.x >= x ? this.penaltyHome(a.x, a.y, a.why) : this.penaltyHome(x, y, why);
+    }
     this.addTime(STOP.fk);
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
@@ -1027,6 +1034,12 @@ export class MatchEngine {
 
   /** Freitritt für Gast: die KI tippt schnell an und spielt weiter. */
   freeKickAway(x: number, y: number, why: string): void {
+    const a = this.s.flags.gadv;
+    if (a?.kind === 'pen') {
+      this.log(`Weiteres Vergehen (${why}), aber der Penalty-Vorteil für Gast lief noch: Es gilt die härtere Sanktion, Penalty statt Free Kick (Law 8).`, 'bad');
+      this.s.flags.gadv = null;
+      return a.x <= x ? this.penaltyAway(a.x, a.y, a.why) : this.penaltyAway(x, y, why);
+    }
     this.addTime(STOP.fk);
     this.deadBall();
     this.s.flags.adv = null; this.s.flags.gadv = null;
@@ -1388,6 +1401,20 @@ export class MatchEngine {
     return mv;
   }
 
+  /** Vorpass (Law 11): Der Pass geht versehentlich nach vorn. Dann Scrum für den Gegner am Ort des Passes. */
+  forwardPass(from: PlayerState, to: PlayerState, at: Vec, inRun: boolean): boolean {
+    const risk = forwardPassRisk(from, at, from.team, inRun);
+    if (!risk || this.rnd() >= risk) return false;
+    const opp: TeamId = from.team === 'h' ? 'g' : 'h', fx = from.team === 'h' ? 1 : -1;
+    this.anim(Math.max(300, 250 + dist(from, at) * 22), [], { to: inField({ x: at.x + fx * 1.2, y: at.y }), h: 0.12 }, 'lin');
+    this.banner(from.team === 'h' ? 'VORPASS' : 'VORPASS GAST');
+    this.log(`Vorpass! ${from.team === 'g' ? 'Gast ' : ''}Nr. ${from.n} spielt den Ball ${inRun ? 'in den Lauf von' : 'auf'} Nr. ${to.n} nach vorn (Risiko ${Math.round(risk * 100)} %).`, from.team === 'h' ? 'bad' : 'ok');
+    this.explain(`Vorpass (Law 11): Der Ball darf nur seitlich oder nach hinten gepasst werden. Steht der Empfänger flach, besonders beim Pass in den Lauf, rutscht der Ball leichter nach vorn. Je tiefer er steht, desto sicherer. Es gibt ein Scrum für ${opp === 'h' ? 'Rot' : 'Weiß'}.`);
+    if (from.team === 'h' ? this.advBackHome('Vorpass.') : this.advBackGuest('Vorpass.')) return true;
+    this.scrum(from.x, from.y, opp, 'Vorpass.');
+    return true;
+  }
+
   resolve(ord: Map<string, Order>, ct: { carrier: string; def: string } | null): void {
     let c = this.P(this.s.carrier);
     const first = c;
@@ -1408,6 +1435,7 @@ export class MatchEngine {
       const dd = dist(c, cp), near = this.team('g').some(g => dist(g, cp) < 6) || (!!ct && chain === 1);
       // Folgepass der Kette: im Stand gefangen, der Ball ist leichter zu kontrollieren
       const stand = chain > 1 ? STAND_BONUS : 0;
+      if (this.forwardPass(c, r, cp, inRun)) return;
       const res = this.duel({
         title: chain > 1 ? `${chain}. Pass der Kette` : inRun ? 'Pass in den Lauf' : 'Pass',
         a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.' + (stand ? '+im Stand' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: c.pas + r.bsi + stand + shortPassBonus(dd) },
@@ -1590,6 +1618,7 @@ export class MatchEngine {
     const dd = dist(from, at), near = this.team('g').some(g => dist(g, at) < 4);
     // Teamwert aus dem Training (Set-Plays bzw. Pod-Play): Bonus oder Malus bis ±1
     const td = this.drillBonus(from.team, kind);
+    if (this.forwardPass(from, to, at, false)) return false;
     const res = this.duel({
       title,
       a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: from.pas + to.bsi + drill + td + shortPassBonus(dd) },
@@ -1974,6 +2003,7 @@ export class MatchEngine {
     // Pässe: W6 + Passen + Ballsicherheit gegen Distanz, je Station
     let from = nine;
     for (const to of path) {
+      if (this.forwardPass(from, to, to, to === run)) return;
       const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd) - shortPassBonus(pd);
       this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: to.x + 0.9, y: to.y - 0.9 }, h: 0.1 }, 'lin');
       if (pr !== 6 && pr + from.pas + to.bsi + this.morale('g') < need) {

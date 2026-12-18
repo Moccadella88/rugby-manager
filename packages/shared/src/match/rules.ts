@@ -5,7 +5,7 @@ import { moraleBonus, type Crowd } from '../fans.ts';
  */
 import { H, MARK_LINE, POSTS, TRY, W } from '../constants.ts';
 import { clamp, dist, inField, stepToward, type Vec } from '../geometry.ts';
-import { kickRange, passRange, ratingOf, speedOf, type PlayerState } from '../players.ts';
+import { kickRange, passRange, ratingOf, speedOf, type PlayerState, type TeamId } from '../players.ts';
 import type { ContactHow, MatchState, Order } from './types.ts';
 
 export class RuleError extends Error {
@@ -50,6 +50,17 @@ export const passChance = (s: MatchState, c: PlayerState, r: PlayerState, at: Ve
   let ok = 0;
   for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) >= Math.round((y + b) * 10)) ok++;
   return ok / 36;
+};
+
+/**
+ * Vorpass-Risiko (Law 11): Ein flach gespielter Pass kann versehentlich nach vorn gehen. Steht der Empfänger flach
+ * (auf Höhe des Passgebers), ist das Risiko am größten, beim Pass in den Lauf noch etwas höher. Je tiefer er steht,
+ * desto kleiner wird es, ab FWD_SAFE m Tiefe ist es weg.
+ */
+export const FWD_BASE = 0.05, FWD_RUN = 0.04, FWD_SAFE = 4;
+export const forwardPassRisk = (from: Vec, at: Vec, team: TeamId, inRun: boolean): number => {
+  const depth = (from.x - at.x) * (team === 'h' ? 1 : -1);
+  return (FWD_BASE + (inRun ? FWD_RUN : 0)) * Math.min(1, Math.max(0, 1 - depth / FWD_SAFE));
 };
 
 /** Tackletechnik bringt dem Tackler beim Durchbrechen immer diesen Zusatzbonus */
@@ -187,7 +198,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     const po = orders.find(o => o.type === 'pass' && o.to === single!.id);
     const passer = po ? findPlayer(s, po.player) : null, chained = !!po && po.player !== s.carrier;
     const catchAt = passer && ro && (ro.type === 'run' || ro.type === 'step') ? catchPoint(passer, single!, ro) : single!;
-    const chance = passer ? ` · Pass ${Math.round(dist(passer, catchAt))} m, kommt zu ${Math.round(passChance(s, passer, single!, catchAt, catchAt !== single, chained) * 100)} % an` : '';
+    const chance = passer ? ` · Pass ${Math.round(dist(passer, catchAt))} m, kommt zu ${Math.round(passChance(s, passer, single!, catchAt, catchAt !== single, chained) * 100)} % an, Vorpass-Risiko ${Math.round(forwardPassRisk(passer, catchAt, passer.team, catchAt !== single) * 100)} %` : '';
     note = (ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt im Stand und passt auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand') + (ro?.type === 'kick' || to ? ' (im Stand +0,5 Genauigkeit)' : '') + chance;
   } else {
     actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });

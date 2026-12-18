@@ -422,3 +422,16 @@ Helfen kann nur, wer die Distanz zum Ruck oder Maul in 3 Sekunden überbrückt (
 - **Abwehr am Ruck des Gasts:** Die Auswahl „1 bis 3 Spieler“ zeigt nur Spieler, die es rechtzeitig schaffen.
 - **Weiß sichert nach:** Wer dicht dran ist (bis 5 m), geht ohnehin rein. Schickt Rot Spieler, schickt Weiß innerhalb der 3 Sekunden etwa einen pro zwei Rot-Spieler nach (höchstens 4), weil die Verteidiger zuerst am Ball sind.
 - **Ruck von Rot:** Weiß kann nur mit Spielern im 3-Sekunden-Umkreis kontern. Schickt Weiß viele, schickt Rot aus demselben Umkreis Unterstützer nach (zusammen höchstens 4).
+
+## Law 11: Vorpass-Risiko
+
+Jeder Pass kann versehentlich nach vorn gehen. Das Risiko hängt davon ab, wie tief der Empfänger zum Passgeber steht:
+
+- Flach (auf Höhe des Passgebers): 5 %, beim Pass in den Lauf 9 %.
+- Mit jedem Meter Tiefe sinkt das Risiko gleichmäßig, ab 4 m Tiefe ist es weg.
+- Geht der Pass nach vorn, gibt es ein Scrum für den Gegner. Läuft ein Vorteil, wird zur ursprünglichen Sanktion zurückgekehrt.
+- Das Risiko steht beim Empfänger neben der Passchance.
+
+## Law 8: Im Zweifel die härtere Sanktion
+
+Läuft ein Penalty-Vorteil und begeht derselbe Gegner ein weiteres Vergehen, das nur einen Free Kick ergäbe (etwa im Scrum), gibt es trotzdem den Penalty, am für das nicht fehlbare Team günstigeren Ort.

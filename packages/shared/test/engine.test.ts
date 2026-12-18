@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -306,7 +306,7 @@ test('Pod-Spielzüge: Crash, Pop-Pass und Pass hinter den Pod', () => {
     const s = afterRuck(seed);
     for (const pod of [0, 1]) {
       const r1 = applyCommand(s, { type: 'play', setPlay: { play: 'pod', pod, option: 'crash' } });
-      assert.ok(r1.events.some(e => e.type === 'duel' && e.title === 'Pod: Welche Option?') || r1.events.some(e => e.type === 'duel' && !e.win));
+      assert.ok(r1.events.some(e => e.type === 'duel' && e.title === 'Pod: Welche Option?') || r1.events.some(e => e.type === 'duel' && !e.win) || r1.events.some(e => e.type === 'banner' && e.text === 'VORPASS'));
       for (const option of ['pop', 'back'] as const) {
         const t = podTargets(s, pod, option)[0];
         assert.ok(t, `Ziel für ${option}`);
@@ -933,6 +933,39 @@ test('Ruck-Unterstützung: nur wer in 3 Sekunden da ist, die Angreifer schicken 
   assert.equal(guestRuckers(s, c, 0).length, 1);
   assert.equal(guestRuckers(s, c, 3).length, 3);
   assert.ok(guestRuckers(s, c, 3).every(p => canSupport(p, c)));
+});
+
+test('Vorpass-Risiko: flach am höchsten, im Lauf etwas höher, mit Tiefe kleiner, ab 4 m weg', () => {
+  const from = { x: 50, y: 30 };
+  const flat = forwardPassRisk(from, { x: 50, y: 40 }, 'h', false), run = forwardPassRisk(from, { x: 50, y: 40 }, 'h', true);
+  const deep2 = forwardPassRisk(from, { x: 48, y: 40 }, 'h', false), deep4 = forwardPassRisk(from, { x: 46, y: 40 }, 'h', true);
+  assert.ok(run > flat && flat > deep2 && deep2 > 0, `${run} ${flat} ${deep2}`);
+  assert.equal(deep4, 0);
+  // Gast spielt Richtung −x: tiefer heißt größeres x
+  assert.equal(forwardPassRisk(from, { x: 54, y: 40 }, 'g', false), 0);
+  // Im Spiel: flache Pässe gehen ab und zu nach vorn, dann Scrum für den Gegner
+  let fwd = 0;
+  for (let seed = 1; seed <= 300 && !fwd; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    const a = e.P('h10'), b = e.P('h12');
+    a.x = 50; a.y = 30; b.x = 50; b.y = 38; e.hold('h10'); e.s.carrier = 'h10';
+    e.act(() => e.quickPass(a, b, { x: 50, y: 38 }));
+    const ev = e.finish();
+    if (ev.some(x => x.type === 'banner' && x.text === 'VORPASS')) {
+      fwd++;
+      assert.ok(ev.some(x => x.type === 'banner' && x.text === 'SCRUM'));
+    }
+  }
+  assert.ok(fwd > 0);
+});
+
+test('Härtere Sanktion: Läuft ein Penalty-Vorteil, wird aus einem Free Kick ein Penalty', () => {
+  const e = new MatchEngine(structuredClone(started(3)));
+  e.act(() => { e.advHome({ x: 60, y: 35 }, 'Hände im Ruck (Law 15)'); e.freeKickHome(55, 35, 'Gast wirft im Scrum nicht gerade ein'); });
+  const ev = e.finish();
+  assert.ok(e.s.flags.pen, 'Penalty statt Free Kick');
+  assert.equal(e.s.flags.fk, null);
+  assert.ok(ev.some(x => x.type === 'log' && /härtere Sanktion, Penalty statt Free Kick/.test(x.text)));
 });
 
 test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {
