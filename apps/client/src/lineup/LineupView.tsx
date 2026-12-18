@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react';
 import {
   BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, kmhOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
-  type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
+  type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
 
@@ -36,10 +36,23 @@ interface Props {
   /** Spieldauer in Minuten */
   minutes: number;
   onMinutes: (m: number) => void;
+  /** Trainingsstand: Frische und Verletzungen */
+  club?: Club;
+  error?: string | null;
+  onTraining?: () => void;
+}
+
+/** Frische und Verletzung als kleiner Hinweis in der Zeile */
+function FitChip({ club, id }: { club?: Club; id: string }) {
+  const d = club?.dev[id];
+  if (!d) return null;
+  if (d.injury) return <span className="fit hurt" title={`${d.injury.what}, noch ${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'}`}>verletzt</span>;
+  const f = Math.round(d.fresh);
+  return <span className={`fit${f < 70 ? ' low' : ''}`} title={f < 70 ? 'Unter 70 % Frische: schwächer und höheres Verletzungsrisiko' : 'Frische'}>{f} %</span>;
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart, minutes, onMinutes }: Props) {
+export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart, minutes, onMinutes, club, error, onTraining }: Props) {
   const [sel, setSel] = useState<string[]>([]);
   /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
@@ -79,12 +92,14 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
               {MATCH_MINUTES.map(m => <option key={m} value={m}>{m} Minuten</option>)}
             </select>
           </label>
+          {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
           <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }}>Standard-Aufstellung</button>
           <button className="go" onClick={onStart}>Zum Kick-off ▸</button>
         </div>
       </header>
       <main className="game lu">
         <section>
+          {error && <p className="tr-err" role="alert">{error}</p>}
           <p className="muted lu-hint">
             {swapFrom
               ? <><b>Tauschen:</b> Klicke den Spieler an, der mit {byId.get(swapFrom)!.name} die Position tauschen soll.</>
@@ -115,6 +130,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                           </small>
                         </span>
                         <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
+                        <FitChip club={club} id={id} />
                         <FormChip form={p.form} />
                       </button>
                       {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Tauschen</button>}

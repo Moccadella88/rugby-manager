@@ -108,6 +108,8 @@ export interface Tactics {
 }
 
 export interface MatchState {
+  /** Teamwerte aus dem Training: Lineout-Abstimmung (Bonus der Gruppen) und eingespielte Spielzüge (Bonus im Pass-Duell) */
+  team?: Record<TeamId, { sync: number; drill: number }>;
   id: string;
   seed: number;
   rngState: number;

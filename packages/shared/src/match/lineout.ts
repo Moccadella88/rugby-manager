@@ -30,18 +30,18 @@ export const SYNC_NEED = 4;
  * Abstimmung einer Gruppe in der Gasse: Der Fänger (Fangen, Sprungkraft) und seine Lifter (Kraft) müssen im selben Moment hoch.
  * Zwei Lifter heben sicherer als einer; ohne Lifter (hinten) springt der Fänger allein.
  */
-export function groupSync(players: PlayerState[], g: LineoutGroup): number {
+export function groupSync(players: PlayerState[], g: LineoutGroup, bonus = 0): number {
   const P = (id: string) => players.find(p => p.id === id)!;
   const c = P(g.catcher), ls = g.lifters.map(P).filter(p => !p.off);
   const lift = ls.length ? ls.reduce((a, p) => a + p.str, 0) / ls.length : 0;
-  return Math.round((c.fng * 0.5 + (ls.length ? lift * 0.5 + (ls.length >= 2 ? 1 : 0.5) : jumpBonus(c) + 1)) * 10) / 10;
+  return Math.round((c.fng * 0.5 + (ls.length ? lift * 0.5 + (ls.length >= 2 ? 1 : 0.5) : jumpBonus(c) + 1) + bonus) * 10) / 10;
 }
 
 /** Chance, dass die Abstimmung der Gruppe an der Zielstelle klappt */
-export function syncChance(players: PlayerState[], team: TeamId, count: number, target: LineoutTarget): number {
+export function syncChance(players: PlayerState[], team: TeamId, count: number, target: LineoutTarget, bonus = 0): number {
   const g = lineoutGroups(players, team, count).find(q => q.target === target);
   if (!g) return 0;
-  const s = groupSync(players, g);
+  const s = groupSync(players, g, bonus);
   let k = 0;
   for (let r = 1; r <= 6; r++) if (r + s >= SYNC_NEED) k++;
   return k / 6;

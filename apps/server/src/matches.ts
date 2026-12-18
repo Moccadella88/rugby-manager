@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  RuleError, SAMPLE_SQUADS, applyCommand, createMatch, defaultLineup, lineupToTeam, type Command, type CommandResult, type MatchState,
+  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, lineupToTeam, type ClubMatchData, type Command, type CommandResult, type MatchState,
 } from '@rugby/shared';
 
 /**
@@ -11,10 +11,10 @@ export class MatchStore {
   private matches = new Map<string, { state: MatchState; commands: { cmd: Command; dt: number }[]; lastAt: number }>();
 
   /** Legt ein Match an. lineup = Aufstellung des Heimteams; wirft RuleError, wenn sie ungültig ist. */
-  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown, minutes?: unknown): CommandResult {
+  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown, minutes?: unknown, club?: unknown): CommandResult {
     const id = randomUUID();
     const teams = {
-      h: lineupToTeam(SAMPLE_SQUADS.h, lineup === undefined ? defaultLineup(SAMPLE_SQUADS.h) : (lineup as string[])),
+      h: clubTeam(SAMPLE_SQUADS.h, lineup === undefined ? defaultLineup(SAMPLE_SQUADS.h) : (lineup as string[]), club && typeof club === 'object' ? (club as ClubMatchData) : null),
       g: lineupToTeam(SAMPLE_SQUADS.g),
     };
     const initial = createMatch({ id, seed, teams, minutes: minutes === undefined ? undefined : Number(minutes) });

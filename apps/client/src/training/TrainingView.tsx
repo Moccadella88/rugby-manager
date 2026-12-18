@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import {
+  AREAS, AREA_DEF, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, TEAM_MAX, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, RuleError,
+  naturalPos, talentHint, trainWeek, weekUnits,
+  type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
+} from '@rugby/shared';
+
+interface Props {
+  club: Club;
+  onChange: (c: Club) => void;
+  onLineup: () => void;
+  onReset: () => void;
+}
+
+const TRAIN_KEYS = Object.keys(TRAIN_LABEL) as TrainKey[];
+const num = (v: number, d = 0) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v), 2)}`;
+
+/** Einzeltraining als Wert für das Auswahlfeld */
+const indKey = (i: Individual | undefined) => (!i ? '' : i.kind === 'rest' ? 'rest' : i.kind === 'focus' ? `f:${i.key}` : `p:${i.id}`);
+const indFrom = (v: string): Individual | null =>
+  v === '' ? null : v === 'rest' ? { kind: 'rest' } : v.startsWith('f:') ? { kind: 'focus', key: v.slice(2) as TrainKey } : { kind: 'program', id: v.slice(2) as ProgramId };
+
+/**
+ * Trainingsseite: Teamplan oder eigene Verteilung, Einzeltraining je Spieler,
+ * Kader mit Alter, Kondition, Frische, Konstitution, Talent-Hinweis und Verletzungen, Wochenbericht.
+ */
+export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
+  const [err, setErr] = useState<string | null>(null);
+  const customSum = AREAS.reduce((a, k) => a + (club.custom[k] ?? 0), 0);
+  const indCount = Object.keys(club.individual).length;
+
+  const setPlan = (plan: PlanId) => onChange({ ...club, plan });
+  const setCustom = (a: Area, n: number) => onChange({ ...club, custom: { ...club.custom, [a]: Math.max(0, Math.min(UNITS_PER_WEEK, n)) } });
+  const setInd = (id: string, v: string) => {
+    const ind = indFrom(v), individual = { ...club.individual };
+    if (ind) individual[id] = ind; else delete individual[id];
+    onChange({ ...club, individual });
+  };
+  const train = () => {
+    try { setErr(null); onChange(trainWeek(club)); }
+    catch (e) { setErr(e instanceof RuleError ? e.message : 'Training nicht möglich.'); }
+  };
+
+  const unitsText = club.plan === 'custom'
+    ? AREAS.filter(a => club.custom[a]).map(a => `${club.custom[a]}× ${AREA_LABEL[a]}`).join(', ')
+    : PLANS[club.plan].units.map(u => (u === 'light' ? 'leichte Einheit' : AREA_LABEL[u])).join(', ');
+
+  return (
+    <>
+      <header className="top">
+        <div className="ttl"><h1>Training</h1><p>{club.squad.name} · Woche {club.week} · Saisonwoche {((club.week - 1) % 40) + 1} von 40</p></div>
+        <div className="btns lu-top">
+          <button className="ghost" onClick={onLineup}>Aufstellung</button>
+          <button className="go" onClick={train} disabled={club.plan === 'custom' && customSum !== UNITS_PER_WEEK}>Woche trainieren ▸</button>
+        </div>
+      </header>
+      <main className="game lu">
+        <section>
+          {err && <p className="tr-err" role="alert">{err}</p>}
+          <div className="panel">
+            <h2>Teamplan</h2>
+            <div className="tr-plans" role="radiogroup" aria-label="Teamplan">
+              {(Object.keys(PLAN_LABEL) as PlanId[]).map(p => (
+                <button key={p} role="radio" aria-checked={club.plan === p} className={`tr-plan${club.plan === p ? ' on' : ''}`} onClick={() => setPlan(p)}>
+                  <strong>{PLAN_LABEL[p]}</strong>
+                  <small>{p === 'custom' ? `Selbst ${UNITS_PER_WEEK} Einheiten verteilen` : PLANS[p].info}</small>
+                </button>
+              ))}
+            </div>
+            {club.plan === 'custom' && (
+              <div className="tr-custom">
+                {AREAS.map(a => (
+                  <label key={a}>
+                    <span>{AREA_LABEL[a]}<small>{AREA_DEF[a].hard ? 'hart' : 'leicht'} · −{AREA_DEF[a].cost} % Frische</small></span>
+                    <span className="tr-step">
+                      <button aria-label={`${AREA_LABEL[a]} weniger`} onClick={() => setCustom(a, (club.custom[a] ?? 0) - 1)} disabled={!club.custom[a]}>−</button>
+                      <b>{club.custom[a] ?? 0}</b>
+                      <button aria-label={`${AREA_LABEL[a]} mehr`} onClick={() => setCustom(a, (club.custom[a] ?? 0) + 1)} disabled={customSum >= UNITS_PER_WEEK}>+</button>
+                    </span>
+                  </label>
+                ))}
+                <p className={customSum === UNITS_PER_WEEK ? 'muted' : 'tr-err'}>{customSum} von {UNITS_PER_WEEK} Einheiten verteilt.</p>
+              </div>
+            )}
+            <p className="muted tr-units">Diese Woche: {unitsText || 'keine Einheit'}. Freie Tage sind Ruhetage und bringen Frische zurück.</p>
+          </div>
+
+          <div className="panel">
+            <h2>Kader</h2>
+            <p className="muted">Einzeltraining ersetzt {INDIVIDUAL_UNITS} der Teameinheiten dieses Spielers (Schwerpunkt zählt 1,5-fach). {indCount ? `${indCount} Spieler mit Einzeltraining.` : ''}</p>
+            <div className="tr-wrap">
+              <table className="tr-table">
+                <thead>
+                  <tr><th>Spieler</th><th>Alter</th><th>Kondition</th><th>Frische</th><th>Konstitution</th><th>Talent</th><th>Einzeltraining</th></tr>
+                </thead>
+                <tbody>
+                  {club.squad.players.map(p => {
+                    const d = club.dev[p.id], hint = talentHint(club, p.id), { ind } = weekUnits(club, p.id);
+                    return (
+                      <tr key={p.id} className={d.injury ? 'hurt' : ''}>
+                        <th scope="row"><strong>{p.name}</strong><small>{naturalPos(p)}{d.injury && <em className="warn"> · verletzt: {d.injury.what}, noch {d.injury.weeks} Wo.</em>}</small></th>
+                        <td>{d.age}</td>
+                        <td><Bar v={d.cond} /></td>
+                        <td><Bar v={d.fresh} pct low={d.fresh < 70} /></td>
+                        <td>{d.kon}</td>
+                        <td><span className={`tl ${hint.split(' ')[0]}`}>{hint}</span></td>
+                        <td>
+                          <select value={indKey(ind ?? undefined)} onChange={e => setInd(p.id, e.target.value)} disabled={!!d.injury} aria-label={`Einzeltraining ${p.name}`}>
+                            <option value="">nur Teamtraining</option>
+                            <optgroup label="Schwerpunkt">
+                              {TRAIN_KEYS.map(k => <option key={k} value={`f:${k}`}>{TRAIN_LABEL[k]}</option>)}
+                            </optgroup>
+                            <optgroup label="Positionsprogramm">
+                              {(Object.keys(PROGRAMS) as ProgramId[]).map(k => <option key={k} value={`p:${k}`}>{PROGRAMS[k].label}</option>)}
+                            </optgroup>
+                            <option value="rest">Ruhe</option>
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <aside>
+          <div className="panel">
+            <h2>Teamwerte</h2>
+            <TeamBar label="Lineout-Abstimmung" v={club.sync} hint="Steigt mit Standards-Training der Forwards, sinkt ohne. Hilft Fänger und Liftern im Lineout." />
+            <TeamBar label="Eingespielte Spielzüge" v={club.drill} hint="Steigt mit Spielsituationen. Bonus auf die Pässe in Spielzügen (Loop, Crosslauf, Pods)." />
+          </div>
+          {club.report ? <Report r={club.report} /> : <div className="panel"><h2>Wochenbericht</h2><p className="muted">Noch keine Trainingswoche. Wähle einen Plan und klicke „Woche trainieren“.</p></div>}
+          <div className="panel how">
+            <h2>So funktioniert es</h2>
+            <p className="muted">Jede Einheit steigert die trainierten Werte, je jünger der Spieler und je mehr Luft bis zu seinem Talent, desto mehr. Training kostet Frische, Ruhetage bringen sie zurück. Unter 70 % Frische spielen Spieler schwächer und verletzen sich leichter. Ein Spiel kostet umso mehr Frische, je niedriger die Kondition ist. Was nicht trainiert wird, baut langsam ab. Verletzte trainieren nicht und dürfen nicht starten.</p>
+            <button className="ghost tr-reset" onClick={() => onReset()}>Verein zurücksetzen</button>
+          </div>
+        </aside>
+      </main>
+    </>
+  );
+}
+
+function Bar({ v, pct, low }: { v: number; pct?: boolean; low?: boolean }) {
+  return (
+    <span className={`tr-bar${low ? ' low' : ''}`}>
+      <i><em style={{ width: `${Math.max(2, Math.min(100, v))}%` }} /></i>
+      <b>{num(v)}{pct ? ' %' : ''}</b>
+    </span>
+  );
+}
+
+function TeamBar({ label, v, hint }: { label: string; v: number; hint: string }) {
+  return (
+    <div className="tr-team">
+      <div className="st"><span>{label}</span><i><em style={{ width: `${(v / TEAM_MAX) * 100}%` }} /></i><b>+{num(v, 2)}</b></div>
+      <p className="muted">{hint}</p>
+    </div>
+  );
+}
+
+function Report({ r }: { r: WeekReport }) {
+  const lines = r.lines.filter(l => Object.values(l.gains).some(v => Math.abs(v ?? 0) >= 0.005) || l.note || l.fresh !== l.freshBefore);
+  return (
+    <div className="panel">
+      <h2>{r.title}</h2>
+      {r.team.map(t => <p key={t} className="muted">{t}</p>)}
+      <ul className="tr-report">
+        {lines.map(l => (
+          <li key={l.id}>
+            <strong>{l.name}</strong>
+            <small>
+              Frische {num(l.freshBefore)} → {num(l.fresh)} %
+              {(Object.entries(l.gains) as [TrainKey, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([k, v]) => <span key={k} className={v < 0 ? 'neg' : 'pos'}> · {TRAIN_LABEL[k]} {signed(v)}</span>)}
+            </small>
+            {l.note && <em className={/verletzt/.test(l.note) && !/wieder fit/.test(l.note) ? 'warn' : ''}>{l.note}</em>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

@@ -349,3 +349,16 @@ Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltex
 - Dadurch zählt jeder Punkt: Ein Tackler mit 70 hat gegenüber einem mit 64 einen um 0,2 höheren Bonus. Proben vergleichen W6 + Bonus mit einer Nachkommastelle.
 - Jackal-Spezialist (+1 am Ruck) ab Tackletechnik 80.
 - Die Beispielkader entstehen aus groben Grundwerten je Position mit einer festen Streuung je Spieler (±6), sodass gleiche Positionen unterschiedliche Werte haben.
+
+
+## Training und Frische (Managerteil)
+
+Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
+
+- **Woche:** 5 Einheiten aus dem Teamplan, freie Tage sind Ruhetage. Einzeltraining ersetzt 2 Teameinheiten (Schwerpunkt 1,5-fach oder Positionsprogramm, alternativ Ruhe).
+- **Zuwachs je Einheit:** 0,6 × Altersfaktor (bis 21: 1,3, bis 25: 1,1, bis 29: 1,0, bis 32: 0,7, danach 0,4) × Konstitution (harte Einheiten 0,8 + Kon/250) × Frische (0,4 + 0,6 × Frische) × Talent-Deckel ((Talent − Wert)/20, höchstens 1,2). Nebenwerte erhalten ein Drittel.
+- **Frische:** Jede Einheit kostet je nach Bereich 4 bis 12 %, an Trainingstagen kommen 6 % zurück, ein Ruhetag bringt 8 + Kon/25 % (ab 30 Jahren 20 % weniger). Ein Spiel kostet Minuten/80 × (35 − 0,25 × Kondition) %. Unter 40 % trainieren Spieler automatisch nur leicht.
+- **Im Spiel:** Unter 70 % Frische sinken alle Würfelboni um 0,1 je 10 % und das Tempo bis 15 %.
+- **Verletzungen:** Risiko = Grundrisiko (Spiel 4 %, harte Einheit 0,5 %) × Einsatzanteil × (1,5 − Kon/100) × Frischefaktor (unter 70 % bis doppelt) × 1,2 ab 30 Jahren. 60 % leicht (1 Woche), 30 % mittel (2 bis 4), 10 % schwer (6 bis 12). Rückkehr mit 70 % Frische. Verletzte dürfen nicht in der Startformation stehen.
+- **Abbau:** Kondition ab der 2. Woche ohne Training −1 je Woche, ab der 5. −2 (Untergrenze 60 % des Saisonhöchststands). Andere Bereiche nach 8 Wochen −0,5 je Monat (Untergrenze 90 %). Tempo ab 30 Jahren −0,3, ab 33 −0,6 je Monat.
+- **Teamwerte (0 bis 1,5):** Lineout-Abstimmung steigt mit Standards der Forwards und fließt in die Abstimmungsprobe von Fänger und Liftern, sinkt ohne Standards um 0,1 je Woche. Eingespielte Spielzüge steigen mit Spielsituationen und geben einen Bonus auf die Pässe in Loop, Crosslauf und Pods.

@@ -54,7 +54,10 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefer
 
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
 
-export function MatchView({ client, onExit }: { client: MatchClient; onExit?: () => void }) {
+/** Ende eines Matches: gespielte Spielminuten (für Frische und Verletzungen) */
+export interface MatchEnd { minutes: number; over: boolean }
+
+export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (end: MatchEnd) => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const rendRef = useRef<PitchRenderer | null>(null);
   const [state, setState] = useState<MatchState | null>(null);
@@ -424,7 +427,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
       <b>Einwurf ({count} Spieler): Wohin?</b>
       {lineoutTargets(state.players, 'h', count).map((t: LineoutTarget) => (
         <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>
-          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
+          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, state.team?.h.sync ?? 0))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
         </button>
       ))}
       <span className="mt">Der Einwurf hängt vom Passen des Hakers (Nr. 2) ab: Er kann schief kommen (Scrum für den Gegner) oder gerade, aber zu kurz oder zu lang, dann wird um den freien Ball gerangelt. Danach muss die Gruppe zusammenpassen: Fänger (Fangen) und Lifter (Kraft) gehen gemeinsam hoch, sonst fällt der Ball ebenfalls frei. Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
@@ -476,7 +479,10 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: ()
         </div>
         {clockView}
         <span className="phase">{phaseLabel}</span>
-        {onExit && <button className="ghost" onClick={onExit}>← Aufstellung</button>}
+        {onExit && <button className="ghost" onClick={() => {
+          const c = state?.clock;
+          onExit({ minutes: c ? Math.floor(Math.min(c.ms, c.minutes * 60_000) / 60_000) : 0, over: !!c?.over });
+        }} title="Gespielte Minuten zählen für Frische und Verletzungen">{state?.clock?.over ? 'Zum Training ▸' : '← Spiel verlassen'}</button>}
       </header>
       <main className="game">
         <section>

@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  SAMPLE_SQUADS, RuleError, STARTERS, createClub, trainWeek, afterMatch, matchSquad, checkFit, minutesFromLineup, defaultLineup,
+  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, TEAM_MAX, SAMPLE_TEAMS, clubMatchData, clubTeam, type Club,
+} from '../src/index.ts';
+
+const club = () => createClub(SAMPLE_SQUADS.h, 7);
+
+test('Verein: Talent liegt über dem aktuellen Wert und ist fest aus dem Namen', () => {
+  const a = club(), b = club();
+  assert.deepEqual(a.dev, b.dev);
+  for (const p of a.squad.players) {
+    const d = a.dev[p.id];
+    assert.ok(d.age >= 19 && d.age <= 33);
+    assert.ok(d.talent.str >= a.rt[p.id].str);
+    assert.ok(['viel Luft', 'etwas Luft', 'kaum Luft'].includes(talentHint(a, p.id)));
+  }
+});
+
+test('Training: Werte steigen, am Talent-Deckel nicht mehr', () => {
+  let c = club();
+  const id = c.squad.players[0].id;
+  const before = c.rt[id].str;
+  c = { ...c, plan: 'preseason' };
+  for (let i = 0; i < 4; i++) c = trainWeek(c);
+  assert.ok(c.rt[id].str > before, 'Kraft steigt in der Vorbereitung');
+  assert.ok(c.rt[id].str <= c.dev[id].talent.str);
+  assert.equal(capFactor(80, 80), 0);
+  assert.equal(c.week, 5);
+  assert.ok(c.report && c.report.lines.length === c.squad.players.length);
+});
+
+test('Frische: Spiel kostet je nach Kondition, Ruhe gibt zurück', () => {
+  assert.ok(matchFreshLoss(80, 40) > matchFreshLoss(80, 90));
+  assert.equal(matchFreshLoss(40, 60), matchFreshLoss(80, 60) / 2);
+  let c = club();
+  const lu = defaultLineup(c.squad);
+  c = afterMatch(c, minutesFromLineup(lu));
+  const starter = c.dev[lu[0]], bench = c.dev[lu[STARTERS]];
+  assert.ok(starter.injury || starter.fresh < 100);
+  assert.equal(bench.fresh, 100);
+  const d = { ...starter, kon: 50, age: 25 };
+  assert.equal(restGain(d), 10);
+  assert.ok(restGain({ ...d, age: 31 }) < 10);
+});
+
+test('Regeneration erholt besser als Spielvorbereitung', () => {
+  let c = club();
+  for (const id of Object.keys(c.dev)) c.dev[id].fresh = 50;
+  const regen = trainWeek({ ...c, plan: 'regen' }), prep = trainWeek({ ...c, plan: 'matchprep' });
+  const avg = (x: typeof c) => Object.values(x.dev).reduce((s, d) => s + d.fresh, 0) / Object.keys(x.dev).length;
+  assert.ok(avg(regen) > avg(prep));
+});
+
+test('Müdigkeit: Frische unter 70 % verringert Werte im Spiel', () => {
+  const c = club();
+  const p = c.squad.players[0];
+  c.dev[p.id].fresh = 40;
+  const m = matchSquad(c).players.find(x => x.id === p.id)!;
+  assert.ok(m.spd < p.spd && m.str < p.str);
+  c.dev[p.id].fresh = 80;
+  assert.deepEqual(matchSquad(c).players.find(x => x.id === p.id), p);
+});
+
+test('Verletzung: Risiko steigt mit Müdigkeit, Verletzte dürfen nicht starten und kehren zurück', () => {
+  const c = club();
+  const d = c.dev[c.squad.players[0].id];
+  assert.ok(injuryRisk({ ...d, fresh: 40 }, 0.04) > injuryRisk({ ...d, fresh: 100 }, 0.04));
+  const lu = defaultLineup(c.squad);
+  c.dev[lu[0]].injury = { what: 'Zerrung', weeks: 1 };
+  assert.throws(() => checkFit(c, lu), RuleError);
+  const next = trainWeek(c);
+  assert.equal(next.dev[lu[0]].injury, null);
+  assert.equal(next.dev[lu[0]].fresh, 70);
+  checkFit(next, lu);
+});
+
+test('Eigene Verteilung braucht genau 5 Einheiten', () => {
+  assert.throws(() => validateCustom({ cond: 1, str: 1, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, play: 0 }), RuleError);
+  assert.doesNotThrow(() => trainWeek({ ...club(), plan: 'custom', custom: { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 3, play: 2 } }));
+});
+
+test('Teamwerte: Standards und Spielzüge steigen mit Training und fließen ins Spiel', () => {
+  let c: Club = { ...club(), plan: 'matchprep' };
+  const s0 = c.sync, d0 = c.drill;
+  for (let i = 0; i < 3; i++) c = trainWeek(c);
+  assert.ok(c.sync > s0 && c.sync <= TEAM_MAX);
+  assert.ok(c.drill > d0);
+  let n: Club = { ...c, plan: 'preseason' };
+  for (let i = 0; i < 3; i++) n = trainWeek(n);
+  assert.ok(n.sync < c.sync, 'ohne Standards verfällt die Abstimmung');
+  const team = { ...lineupToTeam(matchSquad(c), defaultLineup(c.squad)), sync: c.sync, drill: c.drill };
+  const s = createMatch({ id: 'x', seed: 1, teams: { h: team, g: SAMPLE_TEAMS.g } });
+  assert.equal(s.team?.h.sync, c.sync);
+});
+
+test('Match-Übergabe: Vereinsdaten werden begrenzt, Verletzte abgelehnt, Müdigkeit wirkt', () => {
+  const c = club();
+  const lu = defaultLineup(c.squad);
+  const data = clubMatchData(c);
+  data.rt[lu[0]] = { ...data.rt[lu[0]], str: 999 };
+  data.fresh[lu[1]] = 30;
+  data.sync = 99;
+  const t = clubTeam(c.squad, lu, data);
+  assert.equal(t.sync, TEAM_MAX);
+  assert.equal(t.players[0].rt?.str, 100);
+  const plain = clubTeam(c.squad, lu, clubMatchData(c));
+  assert.ok(t.players[1].spd < plain.players[1].spd);
+  assert.throws(() => clubTeam(c.squad, lu, { ...data, injured: [lu[2]] }), RuleError);
+});

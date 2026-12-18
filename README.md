@@ -8,7 +8,7 @@ Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die
 
 | Bereich | Stand |
 | --- | --- |
-| Match-Engine (`packages/shared`) | Fertig portiert, 64 Tests grün: Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
+| Match-Engine (`packages/shared`) | Fertig portiert, 73 Tests grün (64 Engine, 9 Training): Anstoß, Laufen nach echter Geschwindigkeit, Kontakt-Entscheidungen, Pass in den Lauf, Kicks mit Wind, Mark, Gasse, Gedränge, Straftritte, Vorteil, Gelbe Karte, Versuch mit Erhöhung |
 | Server (`apps/server`) | Fastify + Socket.IO, Matches im Speicher, Server führt alle Befehle aus |
 | Spielzüge und Pods | Loop (10-12-10), Crosslauf mit Dummy-Option, Pod-System 1-3-3-1 nach dem Ruck mit Crash, Pop-Pass und Pass hinter den Pod. Gelungene Täuschungen binden Verteidiger und geben +1 im nächsten Kontakt. Pods hängen später am Teamskill, in der Demo immer aktiv. Am Ruck gebundene Spieler (Ballträger, Tackler, Ruck-Spieler) fehlen in Pods und Abwehr |
 | Lineout, Maul, Scrum | Lineout mit 4 oder 7 Spielern in Gruppen aus Fänger und zwei Liftern plus Schlussmann; Einwurf vorne, Mitte oder hinten, der Gegner rät, wo er hebt (−2 Timing). Nach gewonnener Gasse Maul (bis 3 Schübe) oder schnell zur 9. Scrum: der Ball kommt bei der Nr. 8 heraus |
@@ -17,6 +17,7 @@ Dieses Repository überführt den klickbaren Prototyp in ein echtes Projekt: Die
 | Automatik | Spieler ohne Befehl laufen taktisch mit; Laufen ohne Ball zieht Verteidiger mit; nach dem Ruck laufeffiziente Neuformierung mit wechselnden Pods |
 | Abwehr und Kick-off | Verteidigt Heim, wählt der Manager bei jedem Ruck des Gegners 0 bis 3 zusätzliche Spieler (mehr Turnover-Chance, aber Lücken in der nächsten Linie) und beim Driving Maul nach der Gasse 0 bis 6 Stürmer. Kick-off aufgeteilt (Stürmer auf einer Seite, Backs auf der anderen) oder gleichmäßig; die Fänger stehen ihrem Gegenüber gegenüber, die Stürmer in 2er-Pods |
 | Gast-KI und Kicks | Der Gast wechselt zwischen Kicks (Seitenlinie, Box-Kick, Grubber, Raumkick), Angriffsphasen und Drop-Goals. Kicks in den freien Raum springen auf und rollen; Seitenaus, 22, 50:22 und Malfeld nach Law 18 und 21 |
+| Training (`club.ts`, Seite „Training“) | Teampläne (Ausgewogen, Saisonvorbereitung, Spielvorbereitung, Regeneration, eigene Verteilung aus 5 Einheiten), Einzeltraining (Schwerpunkt oder Positionsprogramm, ersetzt 2 Einheiten), Alter, Kondition, Frische, Konstitution und verdecktes Talent (Anzeige „viel/etwas/kaum Luft“). Frische sinkt durch Training und Spiele (stärker bei schwacher Kondition), unter 70 % spielen Spieler schwächer. Verletzungen in Spiel und hartem Training, Verletzte dürfen nicht starten. Ohne Training bauen Werte langsam ab. Teamwerte Lineout-Abstimmung und eingespielte Spielzüge wirken im Spiel. Vereinsstand liegt im Browser (localStorage) |
 | Größe und Gewicht | Je Spieler; Größe zählt für den Lineout-Springer, das Gesamtgewicht der Packung im Scrum |
 | Spielmenü (`apps/client/src/lineup`) | Aufstellung vor dem Anstoß: 23er-Kader (15 Starter + 8 Ersatzspieler), zwei Spieler vergleichen (Werte und aktuelle Form) und beliebig tauschen, auch über Positionen und mit der Bank. Die Aufstellung wird im Browser gespeichert und vom Server geprüft |
 | Client (`apps/client`) | React + PixiJS, spielt die Ereignisse der Engine als Animation ab |
@@ -93,7 +94,7 @@ Weil der Zufall nur aus Seed und Befehlen entsteht, lässt sich jedes Match exak
 
 ## Hinweis zur Entstehung
 
-Engine, Server und Client wurden nach `pnpm install` geprüft: 64 Engine-Tests grün, `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
+Engine, Server und Client wurden nach `pnpm install` geprüft: 73 Tests grün (Engine und Training), `pnpm typecheck` und `pnpm build` ohne Fehler, Server und Client starten mit `pnpm dev`, und ein Match lässt sich per Socket anlegen. Eine optionale `.env` (Vorlage: `.env.example`) wird vom Server selbst geladen.
 
 ## Begriffe
 

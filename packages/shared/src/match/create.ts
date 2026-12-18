@@ -33,5 +33,6 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     wind,
     flags: { mark: null, fk: null, pen: null, adv: null, contact: null, pods: null },
     clock: { minutes, half: 1, ms: 0, over: false },
+    team: { h: { sync: teams.h.sync ?? 0, drill: teams.h.drill ?? 0 }, g: { sync: teams.g.sync ?? 0, drill: teams.g.drill ?? 0 } },
   };
 }

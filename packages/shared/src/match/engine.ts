@@ -1026,7 +1026,7 @@ export class MatchEngine {
       return this.lineoutScramble(thr, { x: ls.x, y: jy + sd * (roll <= 2 ? -2 : 3) }, 4);
     }
     // Abstimmung der Gruppe (Fänger und Lifter): Ein guter Einwurf hilft nichts, wenn das Timing in der Gruppe nicht passt
-    const sync = groupSync(this.s.players, ga), sr = this.d6();
+    const sync = groupSync(this.s.players, ga, this.s.team?.[thr].sync ?? 0), sr = this.d6();
     if (sr + sync < SYNC_NEED) {
       this.log(`Abstimmung in der Gruppe passt nicht (W6 ${sr} + Abstimmung ${sync} gegen ${SYNC_NEED}): ${ga.lifters.length ? `Nr. ${catcher.n} wird ${sr <= 2 ? 'zu früh' : 'zu spät'} gehoben` : `Nr. ${catcher.n} springt ${sr <= 2 ? 'zu früh' : 'zu spät'}`} und bekommt den Ball nicht sauber.`, thr === 'h' ? 'bad' : 'ok');
       this.explain('Abstimmung in der Gasse: Fänger und Lifter müssen genau im Moment des Einwurfs gemeinsam hochgehen. Das hängt vom Fangen des Fängers und von der Kraft der Lifter ab (zwei Lifter sind sicherer als einer), nicht vom Haker. Klappt es nicht, fällt der Ball frei in die Gasse.');
@@ -1428,9 +1428,11 @@ export class MatchEngine {
   /** Kurzer Pass innerhalb eines Spielzugs; moves laufen gleichzeitig mit dem Ballflug. Bei Knock-on: Gedränge Gast. */
   quickPass(from: PlayerState, to: PlayerState, at: Vec, moves: [PlayerState, Vec][] = [], title = 'Pass', drill = 0): boolean {
     const dd = dist(from, at), near = this.team('g').some(g => dist(g, at) < 4);
+    // Trainierte Spielzüge (Teamwert „Spielzüge“) geben einen Bonus von bis zu +1
+    const td = this.s.team?.[from.team]?.drill ?? 0;
     const res = this.duel({
       title,
-      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.', bonus: from.pas + to.bsi + drill },
+      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td >= 0.05 ? '+Training' : ''), bonus: from.pas + to.bsi + drill + td },
       // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
       b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) },
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',

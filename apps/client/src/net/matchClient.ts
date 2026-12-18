@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  RuleError, SAMPLE_SQUADS, applyCommand, createMatch, lineupToTeam, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
+  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, lineupToTeam, type ClubMatchData, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
 } from '@rugby/shared';
 
 export interface MatchUpdate {
@@ -23,8 +23,9 @@ export class SocketMatchClient implements MatchClient {
   /** lineup: Aufstellung des Heimteams aus dem Spielmenü */
   private lineup: Lineup | undefined;
   private minutes: number | undefined;
+  private club: ClubMatchData | undefined;
 
-  constructor(lineup?: Lineup, minutes?: number) { this.lineup = lineup; this.minutes = minutes; }
+  constructor(lineup?: Lineup, minutes?: number, club?: ClubMatchData) { this.lineup = lineup; this.minutes = minutes; this.club = club; }
 
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] });
@@ -33,7 +34,7 @@ export class SocketMatchClient implements MatchClient {
     socket.on('match:error', e => onError(e.message));
     socket.on('connect_error', () => onError('Keine Verbindung zum Server. Läuft „pnpm dev“? Alternativ ?lokal an die Adresse hängen.'));
     await new Promise<void>((resolve, reject) => {
-      socket.emit('match:create', { lineup: this.lineup, minutes: this.minutes }, res => {
+      socket.emit('match:create', { lineup: this.lineup, minutes: this.minutes, club: this.club }, res => {
         if (res.ok) { this.matchId = res.matchId; resolve(); }
         else { onError(res.message); reject(new Error(res.message)); }
       });
@@ -59,14 +60,17 @@ export class LocalMatchClient implements MatchClient {
   private minutes: number | undefined;
   /** Zeitpunkt des letzten Befehls (Spieluhr in Echtzeit) */
   private lastAt = 0;
+  private club: ClubMatchData | undefined;
 
-  constructor(lineup?: Lineup, minutes?: number) { this.lineup = lineup; this.minutes = minutes; }
+  constructor(lineup?: Lineup, minutes?: number, club?: ClubMatchData) { this.lineup = lineup; this.minutes = minutes; this.club = club; }
 
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     this.onUpdate = onUpdate;
     this.onError = onError;
     const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
-    this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, teams: { h: lineupToTeam(SAMPLE_SQUADS.h, this.lineup), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+    try {
+      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+    } catch (err) { onError(err instanceof Error ? err.message : 'Fehler'); return; }
     this.lastAt = performance.now();
     this.send({ type: 'kickoff' });
   }

@@ -164,6 +164,9 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
 export interface TeamInfo {
   name: string;
   players: PlayerDef[];
+  /** Teamwerte aus dem Training: Lineout-Abstimmung und eingespielte Spielzüge (0 bis 1,5) */
+  sync?: number;
+  drill?: number;
 }
 
 /** Erfundene Beispielteams für Entwicklung und Tests. */
