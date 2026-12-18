@@ -1,14 +1,14 @@
 import { useState, type JSX } from 'react';
 import {
-  BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, kmhOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
 
-/** Balken für einen Wert 1–100 (Tempo zusätzlich als Höchstgeschwindigkeit, 100 = 35 km/h) */
+/** Balken für einen Wert 1–100 */
 const ratingBar = (p: PlayerStats, k: RatingKey, bar: (label: string, v: number, max: number, txt?: string) => JSX.Element) => {
   const r = ratingOf(p, k);
-  return bar(STAT_LABELS[k], r, 100, k === 'spd' ? `${r} · ${String(kmhOf(r)).replace('.', ',')} km/h` : String(r));
+  return bar(STAT_LABELS[k], r, 100, String(r));
 };
 
 const GROUPS = [

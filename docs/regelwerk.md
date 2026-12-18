@@ -135,7 +135,7 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 **Spieler am Boden (Law 13) und Tackling (Law 14)**
 
 - Getackelte Spieler müssen den Ball sofort freigeben oder spielen, Tackler müssen loslassen und aufstehen. Im Spiel geht der Ball dann in einen Ruck.
-- **Tackling-Probe:** W6 + Kraft des Ballträgers gegen W6 + Tackletechnik + Kraft des Verteidigers. Bei Gleichstand gewinnt der Verteidiger.
+- **Tackling-Probe (Durchbrechen):** W6 + Kraft + Tempo + Gewichtsvorteil des Ballträgers gegen W6 + Kraft + Tackletechnik + 0,5 Technikbonus + Gewichtsvorteil des Verteidigers. Tempo zählt −1 bis +1 (Wert 1 bis 100, 50 neutral, Müdigkeit senkt es), Gewicht ±1 je 30 kg Unterschied (höchstens 1) für den Schwereren. Bei Gleichstand gewinnt der Verteidiger. Die Wahrscheinlichkeit steht direkt an der Option „Durchbrechen“. Gast-Ballträger werden genauso gewürfelt.
 - **Side-Step:** W6 + Side-Step gegen W6 + Tackletechnik. Gelingt er, gibt es 2 m extra. Misslingt er, bekommt der Gegner im Ruck +1.
 - **Durchbruch:** Der Ballträger läuft selbstständig weiter, bis ihn ein Verteidiger wirklich erreicht. Ein Verteidiger stellt nur, wenn er einen Punkt des Laufwegs mit 0,15 Phasen Reaktionszeit früher erreicht als der Ballträger. Im Kontakt wählt der Manager: Durchbrechen, Side-Step, Offload (bis 6 m), kontrolliert zu Boden (+1 im Ruck) oder Passen.
 - **Tacklinghöhe:** Die Sanktionslinie wird eine Liga-Einstellung: Schulter (Profibereich) oder Brustbein bzw. Taille (Breitensport, seit Juli 2026 volle Regel).
@@ -299,7 +299,7 @@ Stand heute sind 10 Laws umgesetzt, 5 vereinfacht und 3 geplant. Die Laws 2 und 
 | 10 Abseits | Vereinfacht | Abseits beim Kick, Ruck-Abseitslinie; 10-m-Law fehlt |
 | 11 Knock-on, Vorpass | Umgesetzt | Vorpass gesperrt, Knock-on führt zum Gedränge |
 | 12 Neustarts | Vereinfacht | Anstoß von der Mitte mit Fangprobe und nachsetzenden Gegnern; 22-m-Drop-out nach Fehlschuss; kein Try-Line-Drop-out |
-| 13–14 Tackling | Umgesetzt | Kraft gegen Tackletechnik + Kraft, Side-Step, Weiterlauf nach Durchbruch |
+| 13–14 Tackling | Umgesetzt | Kraft, Tempo und Gewicht gegen Kraft, Tackletechnik (mit Bonus) und Gewicht, Side-Step, Weiterlauf nach Durchbruch |
 | 15 Ruck | Umgesetzt | Unterstützer-Probe, Fouls am Ruck |
 | 16 Maul | Umgesetzt | Driving Maul beider Teams nach der Gasse, Schübe, Use it, Scrum bei gestopptem Maul |
 | 17 Mark | Umgesetzt | Fang in der eigenen 22, Freitritt-Aufstellung |
@@ -345,7 +345,7 @@ Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltex
 
 - Alle Spielerwerte (Tempo, Kraft, Side-Step, Tackletechnik, Passen, Kicken, Kicktechnik, Ballsicherheit, Fangen) und die Form stehen auf einer Skala von 1 bis 100. Größe und Gewicht bleiben in cm und kg.
 - Profis liegen realistisch zwischen etwa 30 und 100. Für die Würfelproben wird jede Bewertung in einen Bonus mit einer Nachkommastelle umgerechnet: Bonus = (Bewertung − 30) / 19, also 30 → 0, 49 → 1, 68 → 2, 87 → 3, 100 → 3,7.
-- **Tempo** ist die Höchstgeschwindigkeit: 100 entspricht 35 km/h, die Bewertung ist km/h × 100 / 35. Props liegen um 73 (etwa 25,5 km/h), Wings bei 95 bis 100 (33 bis 35 km/h). Die Engine rechnet daraus die Laufstrecke pro Phase: 24 km/h ≈ 5 m, jede 2 km/h mehr ergeben 1 m mehr.
+- **Tempo** wird nur als Wert 1 bis 100 angezeigt. Intern ist es die Höchstgeschwindigkeit: 100 entspricht 35 km/h, die Bewertung ist km/h × 100 / 35. Props liegen um 73 (etwa 25,5 km/h), Wings bei 95 bis 100 (33 bis 35 km/h). Die Engine rechnet daraus die Laufstrecke pro Phase: 24 km/h ≈ 5 m, jede 2 km/h mehr ergeben 1 m mehr.
 - Dadurch zählt jeder Punkt: Ein Tackler mit 70 hat gegenüber einem mit 64 einen um 0,2 höheren Bonus. Proben vergleichen W6 + Bonus mit einer Nachkommastelle.
 - Jackal-Spezialist (+1 am Ruck) ab Tackletechnik 80.
 - Die Beispielkader entstehen aus groben Grundwerten je Position mit einer festen Streuung je Spieler (±6), sodass gleiche Positionen unterschiedliche Werte haben.

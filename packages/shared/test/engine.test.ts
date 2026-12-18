@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  breakChance, powerBonus, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -1250,4 +1250,17 @@ test('Ballwechsel nach Kick ist kein Turnover (kein Banner, keine Meldung „Bal
   const lost = new MatchEngine(structuredClone(started(3)));
   lost.act(() => lost.turnover(60, 35, 'Ruck verloren.'));
   assert.ok(lost.finish().some(e => e.type === 'banner' && /TURNOVER/.test(e.text)));
+});
+
+test('Durchbrechen: Kraft, Tempo und Gewicht gegen Kraft, Tackletechnik (mit Bonus) und Gewicht', () => {
+  const s = createMatch({ id: 'b', seed: 1 });
+  const c = structuredClone(s.players.find(p => p.id === 'h8')!), d = structuredClone(s.players.find(p => p.id === 'g10')!);
+  const base = breakChance(c, d);
+  assert.ok(breakChance({ ...c, wt: c.wt + 30 }, d) > base, 'schwerer hilft');
+  assert.ok(breakChance({ ...c, rt: { ...c.rt!, spd: 30 }, spd: speedOf(30) }, d) < breakChance({ ...c, rt: { ...c.rt!, spd: 80 }, spd: speedOf(80) }, d), 'schneller hilft');
+  assert.ok(breakChance(c, { ...d, tck: d.tck + 1 }) < base, 'bessere Tackletechnik hilft dem Tackler');
+  // Gleiche Spieler: Der Technikbonus gibt dem Tackler den Vorteil
+  const same = { ...c, rt: { ...c.rt!, spd: 50 }, spd: speedOf(50), tck: c.str };
+  assert.ok(powerBonus(same, same).b > powerBonus(same, same).a);
+  assert.ok(breakChance(same, same) < 0.5);
 });

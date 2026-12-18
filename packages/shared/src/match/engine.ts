@@ -19,7 +19,7 @@ import {
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
 } from './plays.ts';
-import { MAX_CHAIN, RuleError, passDifficulty, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { MAX_CHAIN, RuleError, passDifficulty, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import type { Command, CommandResult, CrossOption, DuelSide, Ease, KickoffStyle, LineoutSetup, MatchEvent, MatchState, MaulState, Order, PodOption, RuckDefense } from './types.ts';
 
@@ -328,6 +328,7 @@ export class MatchEngine {
   }
 
   /* ---------- Phasenende: Vorteil und Strafbank ---------- */
+
 
   endPhase(): void {
     const f = this.s.flags;
@@ -1351,10 +1352,11 @@ export class MatchEngine {
         return this.breakRun(c, new Set([d.id]));
       }
       case 'power': {
+        const pb = powerBonus(c, d, this.edge);
         const r = this.duel({
           title: 'Tackling',
-          a: { who: `Nr. ${c.n} ${c.name}`, stat: this.edge ? 'Kraft+Spielzug' : 'Kraft', bonus: c.str + this.edge },
-          b: { who: `Nr. ${d.n} ${d.name}`, stat: 'Tackletechnik+Kraft', bonus: d.tck + d.str },
+          a: { who: `Nr. ${c.n} ${c.name}`, stat: `Kraft+Tempo${pb.weight > 0 ? '+Gewicht' : ''}${this.edge ? '+Spielzug' : ''}`, bonus: pb.a },
+          b: { who: `Nr. ${d.n} ${d.name}`, stat: `Kraft+Tackletechnik+Technik${pb.weight < 0 ? '+Gewicht' : ''}`, bonus: pb.b },
           tie: 'b', win: 'Durchbruch!', lose: 'Sauber getackelt.',
         });
         if (this.tackleFoul(r, d, c) === 'pen') return this.penaltyHome(c.x, c.y, this.lastFoul);
@@ -1833,13 +1835,14 @@ export class MatchEngine {
       if (run.x <= OWN_TRY) return this.aiTry(run);
       if (!tk) { this.log(`Gast: Nr. ${run.n} findet eine Lücke, ${Math.round(dist(s0, stop))} m Raumgewinn.`, 'bad'); continue; }
       // Kontakt: Der Gast wählt seine Stärke (Kraft oder Side-Step) gegen den Heim-Tackler
-      const d = tk.def, step = run.sst > run.str;
+      // Durchbrechen wie beim Heimteam: Kraft + Tempo + Gewicht gegen Kraft + Tackletechnik + Technikbonus + Gewicht
+      const d = tk.def, pb = powerBonus(run, d), step = run.sst - d.tck > pb.a - pb.b;
       const ra = this.d6(), rb = this.d6();
-      const ta = ra + (step ? run.sst : run.str), tb = rb + d.tck + (step ? 0 : d.str);
+      const ta = Math.round((ra + (step ? run.sst : pb.a)) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b)) * 10) / 10;
       const tackled = tb >= ta;
       const offs = this.s.flags.offside?.id === d.id;
       if (offs) this.s.flags.offside = null;
-      this.log(`Tackling: Heim Nr. ${d.n} ${d.name} (W6 ${rb} + ${tb - rb}) gegen Gast Nr. ${run.n} (W6 ${ra} + ${ta - ra}, ${step ? 'Side-Step' : 'Kraft'}).`, tackled ? 'ok' : 'bad');
+      this.log(`Tackling: Heim Nr. ${d.n} ${d.name} (W6 ${rb} + ${Math.round((tb - rb) * 10) / 10}) gegen Gast Nr. ${run.n} (W6 ${ra} + ${Math.round((ta - ra) * 10) / 10}, ${step ? 'Side-Step' : 'Durchbrechen'}).`, tackled ? 'ok' : 'bad');
       if (offs && tackled) {
         return this.penaltyAway(run.x, run.y, FOUL.offsideTackle('Heim', d));
       }

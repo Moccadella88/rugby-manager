@@ -4,7 +4,7 @@ import { colorText } from '../colors.ts';
  */
 import { H, MARK_LINE, POSTS, TRY, W } from '../constants.ts';
 import { clamp, dist, inField, stepToward, type Vec } from '../geometry.ts';
-import { kickRange, passRange, type PlayerState } from '../players.ts';
+import { kickRange, passRange, ratingOf, speedOf, type PlayerState } from '../players.ts';
 import type { ContactHow, MatchState, Order } from './types.ts';
 
 export class RuleError extends Error {
@@ -42,6 +42,31 @@ export const passChance = (s: MatchState, c: PlayerState, r: PlayerState, at: Ve
   for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) >= Math.round((y + b) * 10)) ok++;
   return ok / 36;
 };
+
+/** Tackletechnik bringt dem Tackler beim Durchbrechen immer diesen Zusatzbonus */
+export const TACKLE_TECH_BONUS = 0.5;
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/**
+ * Durchbrechen: Ballträger (Kraft + Tempo + Gewichtsvorteil) gegen Tackler (Kraft + Tackletechnik + Technikbonus + Gewichtsvorteil).
+ * Tempo: −1 bei Wert 1, 0 bei 50, +1 bei 100 (mit Müdigkeit). Gewicht: ±1 je 30 kg Unterschied, höchstens ±1.
+ */
+export function powerBonus(c: PlayerState, d: PlayerState, edge = 0): { a: number; b: number; tempo: number; weight: number } {
+  // Tempo-Wert 1–100; Müdigkeit (geringeres aktuelles Tempo) senkt ihn anteilig
+  const tr = ratingOf(c, 'spd') * (c.rt ? Math.min(1, c.spd / speedOf(c.rt.spd)) : 1);
+  const tempo = r1(clamp((tr - 50) / 50, -1, 1));
+  const w = clamp((c.wt - d.wt) / 30, -1, 1);
+  const weight = r1(w);
+  return { a: r1(c.str + tempo + Math.max(0, weight) + edge), b: r1(d.str + d.tck + TACKLE_TECH_BONUS + Math.max(0, -weight)), tempo, weight };
+}
+
+/** Wahrscheinlichkeit, dass der Durchbruch gelingt (Gleichstand gewinnt der Tackler) */
+export function breakChance(c: PlayerState, d: PlayerState, edge = 0): number {
+  const { a, b } = powerBonus(c, d, edge);
+  let ok = 0;
+  for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) > Math.round((y + b) * 10)) ok++;
+  return ok / 36;
+}
 
 /** Höchstens so viele Pässe in einer Kette pro Zug (z. B. 9 → 10 → 12 → 13). */
 export const MAX_CHAIN = 3;
@@ -103,7 +128,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     if (f.contact && f.contact.carrier === p.id) {
       const d = findPlayer(s, f.contact.def);
       title = `Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}`;
-      actions.push({ id: 'c_power', label: 'Durchbrechen (Kraft)' }, { id: 'c_step', label: 'Side-Step' });
+      actions.push({ id: 'c_power', label: `Durchbrechen (${Math.round(breakChance(p, d) * 100)} %)` }, { id: 'c_step', label: 'Side-Step' });
       if (s.players.some(r => canOffload(p, r))) actions.push({ id: 'c_offload', label: 'Offload' });
       actions.push({ id: 'c_ground', label: 'Kontrolliert zu Boden' }, { id: 'pass', label: 'Passen' });
       const co = orders.find(o => o.player === p.id);
