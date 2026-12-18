@@ -56,6 +56,8 @@ export interface MatchFlags {
    * catcher = Rot-Spieler, der den Ball spielen kann (dann läuft das Spiel weiter); kicker = Kicker von Weiß.
    */
   shortKo?: { x: number; y: number; catcher: string | null; kicker: string; why: string } | null;
+  /** Scrum gewonnen: Sobald die 9 den Ball spielt, öffnet sich das Scrum und die Flanker sprinten zum Ball */
+  scrumOpen?: boolean | null;
   /** Penalty oder Free Kick für Gast: Grund wird angezeigt und muss bestätigt werden */
   notice?: { kind: 'pen' | 'fk'; x: number; y: number; why: string } | null;
   /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
@@ -224,8 +226,11 @@ export type Order =
 
 /** Crosslauf: Ball an den Crossläufer geben, nur antäuschen und selbst laufen, oder antäuschen und nach außen passen. */
 export type CrossOption = 'give' | 'dummy' | 'dummyPass';
-/** Pod-Spielzug: Pod-Führer rennt selbst rein, legt kurz auf einen Pod-Partner ab oder passt hinter den Pod. */
-export type PodOption = 'crash' | 'pop' | 'back';
+/**
+ * Pod-Spielzug: Pod-Führer rennt selbst rein, legt kurz auf einen Pod-Partner ab, passt hinter den Pod
+ * oder der Back hinterläuft den Pod und bekommt den Ball im Lauf (behind): Der Pod dient als Schild.
+ */
+export type PodOption = 'crash' | 'pop' | 'back' | 'behind';
 
 export type SetPlay =
   /** 10-12-10: A passt auf B, läuft um ihn herum und bekommt den Ball zurück */

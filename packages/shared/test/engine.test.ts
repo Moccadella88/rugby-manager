@@ -1213,7 +1213,7 @@ test('Kick-off: nur die nächsten Spieler laufen zum Ball, der Rest bleibt breit
 });
 
 test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt Free Kick', () => {
-  let bound = 0, fk = 0;
+  let bound = 0, fk = 0, flank = 0;
   for (let seed = 1; seed <= 80; seed++) {
     const e = new MatchEngine(structuredClone(started(seed)));
     e.s.flags.adv = null; e.s.flags.gadv = null;
@@ -1229,15 +1229,22 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
     const pack = e.s.flags.bound ?? [];
     assert.equal(pack.length, 16);
     const before = new Map(e.s.players.map(p => [p.id, { x: p.x, y: p.y }]));
-    // 9 passt zur 10: die Stürmer bewegen sich in dieser Phase nicht
+    // 9 passt zur 10: Das Scrum öffnet sich. Die Flanker sprinten los, die übrigen Stürmer stehen erst auf und folgen langsam
     const r = applyCommand(e.s, { type: 'turn', orders: [{ player: 'h9', type: 'pass', to: 'h10' }] });
+    assert.ok(r.events.some(x => x.type === 'log' && /Das Scrum öffnet sich/.test(x.text)));
     if (r.events.some(x => x.type === 'log' && /Scrum bei|Penalty für/.test(x.text))) continue;
     const anims = r.events.filter(x => x.type === 'anim');
     const first = anims.find(a => a.type === 'anim' && a.moves.length > 5);
-    if (first && first.type === 'anim') for (const m of first.moves) if (pack.includes(m.id)) assert.ok(dist(m, before.get(m.id)!) < 0.01, `${m.id} bewegt sich`);
+    if (first && first.type === 'anim') for (const m of first.moves) {
+      if (!pack.includes(m.id)) continue;
+      const p = findPlayer(e.s, m.id), d = dist(m, before.get(m.id)!);
+      if (p.n === 6 || p.n === 7) { if (d > 1) flank++; continue; }
+      assert.ok(d <= p.spd * 0.5 + 0.01, `${m.id} läuft zu schnell aus dem Scrum`);
+    }
     bound++;
   }
   assert.ok(bound > 5, `${bound}`);
+  assert.ok(flank > 5, `Flanker lösen sich: ${flank}`);
   assert.ok(fk >= 1, `${fk}`);
 });
 
@@ -1761,4 +1768,29 @@ test('Kick-off zu kurz (Law 12): Aufspringen über die 10-m-Linie gilt, sonst sp
     assert.ok(rk.events.some(x => x.type === 'banner' && (x as { text: string }).text === 'KICK-OFF'));
   }
   assert.ok(crossed > 5 && choice > 5, `${crossed}/${choice}/${touched}`);
+});
+
+test('Pod hinterlaufen: Back bekommt den Ball im Lauf hinter dem Pod und führt die nächste Aktion aus', () => {
+  let ok = 0, tried = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = afterRuck(seed);
+    const pods = activePods(s);
+    const pi = pods.findIndex((_, i) => podTargets(s, i, 'behind').length > 0);
+    if (pi < 0) continue;
+    const r = podTargets(s, pi, 'behind')[0];
+    tried++;
+    const res = applyCommand(s, { type: 'play', setPlay: { play: 'pod', pod: pi, option: 'behind', to: r.id } });
+    const txt = res.events.filter(x => x.type === 'log').map(x => (x as { text: string }).text);
+    assert.ok(txt.some(t => /hinterläuft den Pod/.test(t)));
+    const duel = res.events.find(x => x.type === 'duel' && /in den Lauf hinter dem Pod/.test(x.title));
+    if (!duel) continue;
+    if (res.state.ball.held === r.id) {
+      ok++;
+      // Kein Kontakt: Der Back hat den Ball hinter dem Pod und entscheidet selbst
+      assert.equal(res.state.flags.contact ?? null, null);
+      const podX = Math.min(...pods[pi].map(id => findPlayer(s, id).x));
+      assert.ok(findPlayer(res.state, r.id).x < podX + 3);
+    }
+  }
+  assert.ok(tried > 5 && ok > 3, `${tried}/${ok}`);
 });

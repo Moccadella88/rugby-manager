@@ -14,7 +14,7 @@ import { PlayerCard } from './PlayerCard.tsx';
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'grub';
 
 /** Entwurf eines Spielzugs, während der Manager Partner und Option wählt */
-interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' }
+interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' | 'behind' }
 
 const HINT: Record<Mode, string> = {
   idle: 'Klicke einen roten Spieler an: Ballträger für Aktionen mit Ball, Mitspieler für Laufen ohne Ball (Shift-Klick für mehrere).',
@@ -431,6 +431,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
         <button onClick={() => sendPlay({ play: 'pod', pod: draft.pod!, option: 'crash' })}>Crash: Nr. {lead.n} rennt rein</button>
         <button onClick={() => { setDraft({ pod: draft.pod, option: 'pop' }); setMode('podTo'); }}>Pop-Pass im Pod</button>
         {podTargets(state, draft.pod, 'back').length > 0 && <button onClick={() => { setDraft({ pod: draft.pod, option: 'back' }); setMode('podTo'); }}>Hinter den Pod passen</button>}
+        {podTargets(state, draft.pod, 'behind').length > 0 && <button title="Der Back läuft hinter dem Pod quer und bekommt den Ball in den Lauf. Der Pod schirmt ihn ab, danach wählst du seine Aktion." onClick={() => { setDraft({ pod: draft.pod, option: 'behind' }); setMode('podTo'); }}>Pod hinterlaufen</button>}
         {cancel}
       </>;
     }

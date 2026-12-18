@@ -96,7 +96,7 @@ export function activePods(s: MatchState): string[][] {
 }
 
 /** Empfänger für Pop-Pass (Pod-Partner) oder Pass hinter den Pod (Hintermannschaft). */
-export function podTargets(s: MatchState, pod: number, option: 'pop' | 'back'): PlayerState[] {
+export function podTargets(s: MatchState, pod: number, option: 'pop' | 'back' | 'behind'): PlayerState[] {
   const ids = activePods(s)[pod];
   if (!ids) return [];
   const lead = findPlayer(s, ids[0]);
@@ -129,7 +129,7 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
       if (pods.some(g => g.includes(s.carrier))) throw new RuleError('Den Pod-Spielzug startet der Gedrängehalb am Ruck.');
       if (!Number.isInteger(sp.pod) || !pods[sp.pod]) throw new RuleError('Diesen Pod gibt es nicht.');
       if (sp.option === 'crash') return { play: 'pod', pod: sp.pod, option: 'crash' };
-      if (sp.option !== 'pop' && sp.option !== 'back') throw new RuleError('Unbekannte Pod-Option.');
+      if (sp.option !== 'pop' && sp.option !== 'back' && sp.option !== 'behind') throw new RuleError('Unbekannte Pod-Option.');
       if (!has(podTargets(s, sp.pod, sp.option), sp.to)) throw new RuleError(sp.option === 'pop' ? 'Pop-Pass nur auf einen Partner im Pod.' : 'Pass hinter den Pod: Wähle einen Spieler der Hintermannschaft hinter dem Pod.');
       return { play: 'pod', pod: sp.pod, option: sp.option, to: sp.to };
     }

@@ -112,6 +112,10 @@ const DROP_MALUS = 1;
 const TEN_M_FOUL = 0.25;
 /** Kick-off zu kurz: Chance, dass ein deutlich früher ankommender Jäger den Ball versehentlich berührt (Law 12) */
 const KO_TOUCH = 0.3;
+/** Geöffnetes Scrum: Die übrigen Stürmer stehen erst auf und folgen mit diesem Anteil ihres Tempos */
+const SCRUM_REST_SPEED = 0.5;
+/** Hinterlaufen: Ballannahme so viele Meter hinter dem Pod; Verteidiger in diesem Abstand zum Pod bleiben am Schild hängen */
+const POD_BEHIND_DEPTH = 2.5, POD_SHIELD = 3;
 /** Chance je Scrum, dass sich ein Flanker zu früh löst (Freitritt, Law 19) */
 const SCRUM_EARLY_BREAK = 0.06;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
@@ -133,6 +137,10 @@ export class MatchEngine {
   hole: number | null = null;
   /** In dieser Phase am Ruck gebundene Spieler: keine Pods, keine Abwehraktion */
   bound = new Set<string>();
+  /** Flanker, die sich aus dem geöffneten Scrum lösen und zum Ball sprinten */
+  breakaway = new Set<string>();
+  /** Übrige Stürmer aus dem geöffneten Scrum: noch gebunden, folgen langsam */
+  scrumRest = new Set<string>();
   /** Pods der vorigen Phase (für die Pod-Unterstützung im Ruck) */
   prevPods: string[][] | null = null;
   /** Verteidiger, die von Läufern ohne Ball mitgezogen werden (reagieren später auf den Ballträger) */
@@ -343,6 +351,8 @@ export class MatchEngine {
     this.blitz = null; this.blitzBeaten = new Set(); this.blitzPress = 0;
     this.seqStart = before !== null ? { team: 'h', x: before } : null;
     this.bound = new Set(f.bound ?? []);
+    this.breakaway = new Set(); this.scrumRest = new Set();
+    if (f.scrumOpen) { f.scrumOpen = null; this.openScrum(); }
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
     f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null;
@@ -1119,12 +1129,33 @@ export class MatchEngine {
       this.log(feed === 'h' ? 'Heim sichert das eigene Scrum. Deine Entscheidung!' : 'Heim erobert den Ball im Scrum!', 'ok');
       // Law 19: Das Scrum bleibt gebunden, bis die 9 den Ball gespielt hat
       this.s.flags.bound = scrumPack;
-      this.log('Die Stürmer bleiben im Scrum gebunden, bis die Nr. 9 den Ball spielt.');
+      this.s.flags.scrumOpen = true;
+      this.log('Die Stürmer bleiben im Scrum gebunden, bis die Nr. 9 den Ball spielt. Dann öffnet sich das Scrum.');
       return;
     }
     // Law 19: Das Scrum bleibt gebunden, bis die 9 den Ball gespielt hat; die Stürmer fehlen in dieser Phase
     this.bound = new Set(scrumPack);
+    this.openScrum();
     return this.turnover(w9.x, w9.y, feed === 'g' ? 'Gast sichert das eigene Scrum.' : 'Gast erobert den Ball im Scrum!', feed === 'h');
+  }
+
+  /**
+   * Die 9 spielt den Ball: Das Scrum öffnet sich (Law 19). Die Flanker (6, 7) beider Teams lösen sich sofort und sprinten zum Ball,
+   * um am nächsten Ruck zu unterstützen bzw. den Ballträger zu stellen. Die übrigen Stürmer stehen erst auf und folgen langsamer.
+   */
+  openScrum(): void {
+    const fl = [...this.bound].map(id => this.P(id)).filter(p => (p.n === 6 || p.n === 7) && !p.off);
+    if (!fl.length) return;
+    for (const p of fl) { this.bound.delete(p.id); this.breakaway.add(p.id); }
+    for (const id of this.bound) if (this.P(id).n <= 8) this.scrumRest.add(id);
+    const names = (t: TeamId) => fl.filter(p => p.team === t).map(p => `Nr. ${p.n}`).join(' und ');
+    this.log(`Das Scrum öffnet sich: Die Flanker lösen sich sofort und sprinten zum Ball (Rot ${names('h') || '-'}, Weiß ${names('g') || '-'}). Die übrigen Stürmer folgen langsamer.`);
+  }
+
+  /** Stürmer aus dem geöffneten Scrum: stehen erst auf und folgen dem Ball mit halbem Tempo (bleiben in dieser Phase gebunden). */
+  scrumFollow(team: TeamId, to: Vec, E: number, back: number): [PlayerState, Vec][] {
+    return [...this.scrumRest].map(id => this.P(id)).filter(p => p.team === team && !p.off)
+      .map(p => [p, inField(stepToward(p, { x: to.x + back * 3, y: to.y + (p.n % 2 ? -3 : 3) }, p.spd * E * SCRUM_REST_SPEED))] as [PlayerState, Vec]);
   }
 
   scrumDuel(feed: TeamId, pack: (t: TeamId) => number): DuelResult {
@@ -1525,14 +1556,17 @@ export class MatchEngine {
       if (hit && (!tk || hit.tc < tk.tc)) tk = hit;
     }
     const E = tk ? Math.max(0.2, tk.tc) : 1, stop = tk ? tk.pt : e, plans = new Map<string, Vec>();
-    const chasers = this.team(dt).filter(g => (!tk || g !== tk.def) && !this.bound.has(g.id) && !koff(g)).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
+    const near2 = this.team(dt).filter(g => (!tk || g !== tk.def) && !this.bound.has(g.id) && !koff(g)).sort((a, b) => dist(a, stop) - dist(b, stop)).slice(0, 2);
+    // Flanker aus dem geöffneten Scrum jagen immer den Ball
+    const chasers = [...new Set([...near2, ...this.team(dt).filter(g => this.breakaway.has(g.id) && (!tk || g !== tk.def) && !koff(g))])];
+    const follow = new Map(this.scrumFollow(dt, stop, E, dir).map(([p, v]) => [p.id, v]));
     // Übrige Linie: Mann-gegen-Mann gegen die Angreifer (außer Ballträger, den Tackler und Jäger übernehmen)
     const at: TeamId = dt === 'g' ? 'h' : 'g', carrierId = this.s.ball.held;
     const line = this.team(dt).filter(g => g.n !== 15 && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g));
     const marks = this.manMatch(line, this.markTargets(at, e).filter(a => a.id !== carrierId), e);
     for (const g of this.team(dt)) {
       let t: Vec;
-      if (this.bound.has(g.id)) { plans.set(g.id, { x: g.x, y: g.y }); continue; }
+      if (this.bound.has(g.id)) { plans.set(g.id, follow.get(g.id) ?? { x: g.x, y: g.y }); continue; }
       // Abseitsspieler gehen zurück in Richtung eigene Mallinie, statt auf den Ball zu
       if (koff(g)) { plans.set(g.id, inField(stepToward(g, { x: g.x + dir * 10, y: g.y }, g.spd * E * 0.6))); continue; }
       const dr = this.drawn.get(g.id);
@@ -1565,7 +1599,7 @@ export class MatchEngine {
     const pod = podSystem(this.s).active ? this.podMates(c.id) : null;
     const free = this.team('h').filter(p => p !== c && !p.off && !ord.has(p.id) && !this.bound.has(p.id));
     const fwd = free.filter(p => p.n <= 8).sort((a, b) => dist(a, to) - dist(b, to));
-    const support = new Set([...fwd.slice(0, 3), ...fwd.filter(p => pod?.includes(p.id))].map(p => p.id));
+    const support = new Set([...fwd.slice(0, 3), ...fwd.filter(p => pod?.includes(p.id) || this.breakaway.has(p.id))].map(p => p.id));
     const open = to.y < 35 ? 1 : -1;
     for (const p of free) {
       let t: Vec, spd = p.spd;
@@ -1573,6 +1607,8 @@ export class MatchEngine {
         if (dist(p, to) <= 3) continue;
         t = { x: to.x - 2.5, y: to.y + (p.n % 2 ? -2.5 : 2.5) };
         if (pod?.includes(p.id)) spd += 2;
+        // Flanker aus dem Scrum: so schnell wie möglich zum Ball
+        if (this.breakaway.has(p.id)) spd += 1;
       } else if (p.n <= 8) {
         t = { x: to.x - 6, y: clamp(p.lane * 0.5 + (to.y + open * 8) * 0.5, 4, 66) };
       } else if (p.n === 9) {
@@ -1589,6 +1625,7 @@ export class MatchEngine {
       t = { x: Math.min(t.x, to.x - 1), y: t.y };
       mv.push([p, inField(stepToward(p, t, spd * E))]);
     }
+    mv.push(...this.scrumFollow('h', to, E, -1).filter(([p]) => !ord.has(p.id)));
     return mv;
   }
 
@@ -1806,16 +1843,16 @@ export class MatchEngine {
   /* ---------- Spielzüge (Set-Plays) und Pods ---------- */
 
   /** Kurzer Pass innerhalb eines Spielzugs; moves laufen gleichzeitig mit dem Ballflug. Bei Knock-on: Gedränge Gast. */
-  quickPass(from: PlayerState, to: PlayerState, at: Vec, moves: [PlayerState, Vec][] = [], title = 'Pass', drill = 0, kind: 'set' | 'pod' = drill ? 'pod' : 'set'): boolean {
+  quickPass(from: PlayerState, to: PlayerState, at: Vec, moves: [PlayerState, Vec][] = [], title = 'Pass', drill = 0, kind: 'set' | 'pod' = drill ? 'pod' : 'set', inRun = false): boolean {
     const dd = dist(from, at), near = this.team('g').some(g => dist(g, at) < 4);
     // Teamwert aus dem Training (Set-Plays bzw. Pod-Play): Bonus oder Malus bis ±1
     const td = this.drillBonus(from.team, kind);
-    if (this.forwardPass(from, to, at, false)) return false;
+    if (this.forwardPass(from, to, at, inRun)) return false;
     const res = this.duel({
       title,
       a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: from.pas + to.bsi + drill + td + shortPassBonus(dd) },
       // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
-      b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) },
+      b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) + (inRun ? 1 : 0) },
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
     });
     this.anim(Math.max(300, 250 + dd * 22), [...moves, [to, at]], { to: { x: at.x + 0.9, y: at.y - 0.9 }, h: 0.1 }, 'lin');
@@ -1975,7 +2012,7 @@ export class MatchEngine {
     const nine = this.P(this.s.carrier), lead = pod[0], mates = pod.slice(1).filter(p => !p.off);
     const label = pod.map(p => p.n).join('-');
     this.banner('POD');
-    this.log(`Pod-Spielzug mit Pod ${label}: ${option === 'crash' ? 'Nr. ' + lead.n + ' rennt selbst rein' : option === 'pop' ? 'Pop-Pass im Pod' : 'Pass hinter den Pod'}.`);
+    this.log(`Pod-Spielzug mit Pod ${label}: ${option === 'crash' ? 'Nr. ' + lead.n + ' rennt selbst rein' : option === 'pop' ? 'Pop-Pass im Pod' : option === 'behind' ? `Nr. ${to?.n} hinterläuft den Pod` : 'Pass hinter den Pod'}.`);
     // Der ganze Pod läuft gleichzeitig an: drei mögliche Ballträger
     const up = (p: PlayerState, dx = 1.5): Vec => inField({ x: Math.min(p.x + dx, nine.x - 0.2), y: p.y });
     if (!this.quickPass(nine, lead, up(lead), mates.map(p => [p, up(p)] as [PlayerState, Vec]), 'Pass auf den Pod', 0, 'pod')) return;
@@ -1996,12 +2033,46 @@ export class MatchEngine {
       if (!this.quickPass(lead, r, cp, [], 'Pop-Pass', 1)) return;
       return this.carryRun(r, inField({ x: r.x + r.spd + 1, y: r.y }), bit, others.map(p => [p, fwd(p, 4)] as [PlayerState, Vec]));
     }
+    if (option === 'behind') return this.podBehind(pod, r, won);
     // Hinter den Pod: Alle drei Stürmer laufen als Lockläufer weiter, der Ball geht nach hinten zur Hintermannschaft
     const bit = won ? this.biters(pod.map(p => fwd(p))) : new Set<string>();
     if (won) this.log(`Alle Pod-Stürmer binden Verteidiger: Der Ball geht hinter den Pod zu Nr. ${r.n}!`, 'ok');
     const cp = inField({ x: Math.min(r.x + 2, lead.x - 0.5), y: r.y });
     if (!this.quickPass(lead, r, cp, [...pod.map(p => [p, fwd(p)] as [PlayerState, Vec]), ...this.biteMoves(bit, pod.map(p => fwd(p)))], 'Pass hinter den Pod', 1)) return;
     return this.carryRun(r, inField({ x: r.x + r.spd, y: r.y }), bit);
+  }
+
+  /**
+   * Hinter dem Pod hinterlaufen: Der Back läuft hinter den Stürmern quer, der Pod-Führer legt ihm den Ball in den Lauf.
+   * Der Pod läuft weiter an und dient als Schild: Verteidiger, die auf den Pod gehen, kommen nicht an den Back heran.
+   * Die Phase endet mit dem Back am Ball hinter dem Pod, ohne Kontakt: Er führt die nächste Aktion selbst aus.
+   */
+  podBehind(pod: PlayerState[], r: PlayerState, won: boolean): void {
+    const lead = pod[0];
+    const fwd = (p: PlayerState, d = 3): Vec => inField({ x: p.x + d, y: p.y });
+    const ys = pod.map(p => p.y), cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+    const backX = Math.min(...pod.map(p => p.x)) - POD_BEHIND_DEPTH;
+    const side = r.y >= cy ? -1 : 1, edge = side > 0 ? Math.max(...ys) : Math.min(...ys);
+    // Ballannahme hinter der Mitte des Pods, dann weiter bis knapp hinter den Rand des Pods
+    const cp = inField({ x: Math.min(backX, lead.x - 1), y: cy });
+    const end = inField({ x: cp.x + 1.5, y: edge + side * 3 });
+    const bit = won ? this.biters(pod.map(p => fwd(p))) : new Set<string>();
+    if (won) this.log(`Die Abwehr geht auf die Pod-Stürmer: Nr. ${r.n} läuft ungesehen hinter dem Pod entlang.`, 'ok');
+    const podMoves = pod.map(p => [p, fwd(p)] as [PlayerState, Vec]);
+    if (!this.quickPass(lead, r, cp, [...podMoves, ...this.biteMoves(bit, pod.map(p => fwd(p)))], 'Pass in den Lauf hinter dem Pod', 1, 'pod', true)) return;
+    // Schild: Wer vor dem Pod steht oder gebissen hat, kommt in dieser Phase nicht an den Back heran
+    const blocked = (g: PlayerState) => bit.has(g.id) || pod.some(p => dist(g, fwd(p)) < POD_SHIELD);
+    const { plans } = this.defend(cp, end, r.spd, () => true);
+    const moves: [PlayerState, Vec][] = [[r, end], ...podMoves];
+    for (const g of this.team('g')) {
+      const t = plans.get(g.id)!;
+      // Abgeschirmte Verteidiger bleiben am Pod hängen, die übrigen halten Abstand zum Ballträger
+      moves.push([g, blocked(g) ? { x: g.x, y: g.y } : inField(dist(t, end) < POD_SHIELD ? stepToward(end, t, POD_SHIELD) : t)]);
+    }
+    const moved = new Set(moves.map(([p]) => p.id));
+    moves.push(...this.homeMoves(new Map(), r, end, 0.6).filter(([p]) => !moved.has(p.id)));
+    this.anim(800, moves);
+    this.log(`Nr. ${r.n} ${r.name} hat den Ball hinter dem Pod, der Pod schirmt ihn ab. Deine nächste Aktion!`, 'ok');
   }
 
   /* ---------- Kicks, Fangen, Ballverlust ---------- */
@@ -2283,7 +2354,8 @@ export class MatchEngine {
       const { plans, tk, E, stop } = this.defend(s0, e, run.spd, g => beaten.has(g.id), 'h');
       const mv: [PlayerState, Vec][] = [[run, stop]];
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
-      for (const g of this.team('g')) if (g !== run && g.n <= 8 && !this.bound.has(g.id) && dist(g, stop) > 3) mv.push([g, inField(stepToward(g, { x: stop.x + 2.5, y: stop.y + (g.n % 2 ? -2.5 : 2.5) }, g.spd * E))]);
+      for (const g of this.team('g')) if (g !== run && g.n <= 8 && !this.bound.has(g.id) && dist(g, stop) > 3) mv.push([g, inField(stepToward(g, { x: stop.x + 2.5, y: stop.y + (g.n % 2 ? -2.5 : 2.5) }, (g.spd + (this.breakaway.has(g.id) ? 1 : 0)) * E))]);
+      mv.push(...this.scrumFollow('g', stop, E, 1));
       // Die 9 folgt dem Ball, um am nächsten Kontakt wieder den Ball zu spielen
       const g9 = this.P('g9');
       if (g9 !== run && !g9.off && !this.bound.has(g9.id) && dist(g9, stop) > 2) mv.push([g9, inField(stepToward(g9, { x: stop.x + 2, y: stop.y }, g9.spd * E))]);
