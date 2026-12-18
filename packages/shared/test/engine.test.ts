@@ -14,6 +14,8 @@ const started = (seed = 42): MatchState => {
   const s = applyCommand(m, { type: 'kickoff' }).state;
   // Eigener Drop-out wartet auf ein Ziel: für die Tests direkt aus dem offenen Spiel weiter
   s.flags.restart = null;
+  // Zu kurzer Kick-off (Law 12): für die Mechanik-Tests direkt weiter
+  s.flags.shortKo = null;
   return s;
 };
 
@@ -29,6 +31,7 @@ function randomCommand(s: MatchState, r: Rng): Command {
   if (s.flags.notice) return { type: 'ack' };
   if (s.flags.letGo) return { type: 'letgo', go: r.next() < 0.5 };
   if (s.flags.deadChoice) return { type: 'deadball', pick: r.next() < 0.5 ? 'scrum' : 'dropout' };
+  if (s.flags.shortKo) return { type: 'shortko', pick: s.flags.shortKo.catcher && r.next() < 0.5 ? 'play' : r.next() < 0.5 ? 'scrum' : 'rekick' };
   if (s.flags.restart) { const k = findPlayer(s, s.flags.restart.kicker); return { type: 'restart', x: k.x + 20 + r.next() * 30, y: 5 + r.next() * 60 }; }
   if (s.flags.maulOpt) return { type: 'maul', push: r.next() < 0.6 };
   const c = findPlayer(s, s.carrier);
@@ -1239,7 +1242,7 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
 });
 
 test('Eigener Kick-off und Drop-out: Ziel wählen, Drop-Kick mit Malus', () => {
-  const e = new MatchEngine(structuredClone(started(4)));
+  const e = new MatchEngine(structuredClone(started(5)));
   e.act(() => e.homeKickoff());
   e.finish();
   assert.equal(e.s.flags.restart?.kind, 'kickoff');
@@ -1732,4 +1735,30 @@ test('Blitz: Raum macht die Linie eng, Ball fängt den Pass raus (Entfernung + T
   const near = interceptChance({ ...d, x: 50, y: 30 }, { x: 52, y: 35 }, { x: 54, y: 20 }).chance;
   const far = interceptChance({ ...d, x: 40, y: 30 }, { x: 52, y: 35 }, { x: 54, y: 20 }).chance;
   assert.ok(near > far);
+});
+
+test('Kick-off zu kurz (Law 12): Aufspringen über die 10-m-Linie gilt, sonst spielen oder Sanktion wählen', () => {
+  let crossed = 0, choice = 0, touched = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const st = structuredClone(started(5)); st.rngState = seed * 7919 + 13;
+    const e = new MatchEngine(st);
+    const k = e.P('g10');
+    e.act(() => { e.deadBall(); k.x = 62; k.y = 35; e.hold(k.id); e.s.carrier = k.id; e.shortKickoff(k, { x: 56, y: 30 }); });
+    const txt = e.ev.filter(x => x.type === 'log').map(x => (x as { text: string }).text).join('\n');
+    if (/springt aber noch über die 10-m-Linie/.test(txt)) { crossed++; assert.equal(e.s.flags.shortKo ?? null, null); continue; }
+    if (/berührt den Ball vor der 10-m-Linie/.test(txt)) touched++;
+    const sk = e.s.flags.shortKo;
+    assert.ok(sk, 'Rot muss wählen');
+    choice++;
+    assert.throws(() => applyCommand(e.s, { type: 'turn', orders: [] }), RuleError);
+    const sc = applyCommand(structuredClone(e.s), { type: 'shortko', pick: 'scrum' });
+    assert.equal(sc.state.flags.shortKo ?? null, null);
+    if (sk.catcher) {
+      const pl = applyCommand(structuredClone(e.s), { type: 'shortko', pick: 'play' });
+      assert.ok(pl.events.some(x => x.type === 'log' && /spielt den Ball trotzdem/.test((x as { text: string }).text)));
+    } else assert.throws(() => applyCommand(structuredClone(e.s), { type: 'shortko', pick: 'play' }), RuleError);
+    const rk = applyCommand(structuredClone(e.s), { type: 'shortko', pick: 'rekick' });
+    assert.ok(rk.events.some(x => x.type === 'banner' && (x as { text: string }).text === 'KICK-OFF'));
+  }
+  assert.ok(crossed > 5 && choice > 5, `${crossed}/${choice}/${touched}`);
 });

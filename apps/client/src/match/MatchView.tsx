@@ -461,6 +461,20 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     </>;
   };
 
+  /** Law 12: Kick-off von Weiß erreicht die 10-m-Linie nicht, Rot wählt */
+  const shortKoBar = () => {
+    const sk = state?.flags.shortKo;
+    if (!state || !sk) return null;
+    const c = sk.catcher ? findPlayer(state, sk.catcher) : null;
+    return <>
+      <b>Kick-off zu kurz (Law 12): Was macht Rot?</b>
+      {c && <button className="play" onClick={() => send({ type: 'shortko', pick: 'play' })}>Ball spielen (Nr. {c.n})</button>}
+      <button className="play" onClick={() => send({ type: 'shortko', pick: 'scrum' })}>Scrum in der Mitte</button>
+      <button className="play" onClick={() => send({ type: 'shortko', pick: 'rekick' })}>Kick-off wiederholen</button>
+      <span className="mt">Spielt Rot den Ball, läuft das Spiel weiter. Sonst Scrum mit eigenem Einwurf an der Mittellinie oder Weiß tritt neu an.</span>
+    </>;
+  };
+
   /** Abwehr am Ruck oder Maul des Gasts: Anzahl der Spieler wählen */
   const defenseBar = () => {
     const rd = state?.flags.ruckDef;
@@ -602,6 +616,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
               : state && state.phase === 0 ? tossBar()
               : state?.flags.letGo ? letGoBar()
               : state?.flags.deadChoice ? deadBar()
+              : state?.flags.shortKo ? shortKoBar()
               : state?.flags.ruckDef ? defenseBar()
               : state?.flags.notice ? <><b>{state.flags.notice.kind === 'pen' ? 'Penalty für Weiß' : 'Free Kick für Weiß'}</b><span className="mt why">{colorText(`Grund: ${state.flags.notice.why}.`)}</span><button className="go-inline" onClick={() => send({ type: 'ack' })}>Verstanden, weiter ▸</button></>
               : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>

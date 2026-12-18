@@ -28,6 +28,7 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (f.notice) return { type: 'ack' };
   if (f.letGo) return { type: 'letgo', go: f.letGo.chance >= 0.5 };
   if (f.deadChoice) return { type: 'deadball', pick: 'scrum' };
+  if (f.shortKo) return { type: 'shortko', pick: f.shortKo.catcher ? 'play' : 'scrum' };
   if (f.restart) { const k = findPlayer(s, f.restart.kicker); return { type: 'restart', x: k.x + 25, y: 35 + (r.next() - 0.5) * 30 }; }
   if (f.maulOpt) return { type: 'maul', push: r.next() < 0.5 };
   const c = findPlayer(s, s.carrier);

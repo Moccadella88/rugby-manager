@@ -51,6 +51,11 @@ export interface MatchFlags {
   letGo?: { kicker: string; from: Vec; to: Vec; catcher: string; chance: number; grub?: boolean } | null;
   /** Ball von Weiß ins Rot-Malfeld gekickt und tot (Law 21.11): Rot wählt Scrum am Abstoßpunkt oder 22-m-Drop-out */
   deadChoice?: { x: number; y: number } | null;
+  /**
+   * Kick-off erreicht die 10-m-Linie nicht (Law 12): Rot als nicht schuldiges Team wählt.
+   * catcher = Rot-Spieler, der den Ball spielen kann (dann läuft das Spiel weiter); kicker = Kicker von Weiß.
+   */
+  shortKo?: { x: number; y: number; catcher: string | null; kicker: string; why: string } | null;
   /** Penalty oder Free Kick für Gast: Grund wird angezeigt und muss bestätigt werden */
   notice?: { kind: 'pen' | 'fk'; x: number; y: number; why: string } | null;
   /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
@@ -257,6 +262,8 @@ export type Command =
   | { type: 'letgo'; go: boolean }
   /** Nach Law 21.11: Scrum am Abstoßpunkt oder 22-m-Drop-out */
   | { type: 'deadball'; pick: 'scrum' | 'dropout' }
+  /** Kick-off zu kurz (Law 12): Ball spielen, Scrum in der Mitte oder Kick-off wiederholen */
+  | { type: 'shortko'; pick: 'play' | 'scrum' | 'rekick' }
   /** Taktik ändern (kostet keine Phase) */
   | { type: 'tactic'; kickoff?: KickoffStyle; blitz?: BlitzTactic; depth?: DepthTactic; ruckSpeed?: RuckSpeedTactic }
   /** Eigener Kick-off oder 22-m-Drop-out: Ziel des Drop-Kicks */

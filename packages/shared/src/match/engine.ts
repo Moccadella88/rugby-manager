@@ -110,6 +110,8 @@ const REFORM_REACH = 1;
 const DROP_MALUS = 1;
 /** Chance, dass ein Abseitsspieler im 10-m-Kreis um den Fänger stehen bleibt und eingreift (Law 10.4) */
 const TEN_M_FOUL = 0.25;
+/** Kick-off zu kurz: Chance, dass ein deutlich früher ankommender Jäger den Ball versehentlich berührt (Law 12) */
+const KO_TOUCH = 0.3;
 /** Chance je Scrum, dass sich ein Flanker zu früh löst (Freitritt, Law 19) */
 const SCRUM_EARLY_BREAK = 0.06;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
@@ -172,6 +174,7 @@ export class MatchEngine {
     if (f.maulOpt && cmd.type !== 'maul' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst: Maul schieben oder Ball zur Nr. 9.');
     if (f.letGo && cmd.type !== 'letgo' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst: Ball fangen oder ins Aus gehen lassen.');
     if (f.deadChoice && cmd.type !== 'deadball' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Wähle zuerst: Scrum am Abstoßpunkt oder 22-m-Drop-out.');
+    if (f.shortKo && cmd.type !== 'shortko' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Wähle zuerst: Ball spielen, Scrum oder Kick-off wiederholen.');
     if (f.notice && cmd.type !== 'ack' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Bestätige zuerst die Entscheidung des Schiedsrichters.');
     if (f.restart && cmd.type !== 'restart' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError(f.restart.kind === 'kickoff' ? 'Wähle zuerst das Ziel des Kick-offs.' : 'Wähle zuerst das Ziel des Drop-outs.');
     switch (cmd.type) {
@@ -204,6 +207,15 @@ export class MatchEngine {
         this.act(() => (cmd.pick === 'scrum' ? this.scrum(dc.x, dc.y, 'h', 'Rot wählt das Scrum am Abstoßpunkt (Law 21.11).') : this.dropOut('h')));
         return;
       }
+      case 'shortko': {
+        const sk = f.shortKo;
+        if (!sk) throw new RuleError('Gerade gibt es keinen zu kurzen Kick-off.');
+        if (!['play', 'scrum', 'rekick'].includes(cmd.pick)) throw new RuleError('Unbekannte Wahl.');
+        if (cmd.pick === 'play' && !sk.catcher) throw new RuleError('Kein roter Spieler kann den Ball spielen.');
+        f.shortKo = null;
+        this.act(() => this.shortKoPick('h', sk, cmd.pick));
+        return;
+      }
       case 'sub': {
         const q = (this.s.pendingSubs ??= []);
         if (cmd.cancel) { this.s.pendingSubs = q.filter(x => x.slot !== cmd.slot); return; }
@@ -216,7 +228,7 @@ export class MatchEngine {
         if (done + planned.length + 1 > MAX_SUBS) throw new RuleError(`Höchstens ${MAX_SUBS} Wechsel pro Spiel (Law 3).`);
         this.s.pendingSubs = [...planned, { slot: cmd.slot, bench: cmd.bench }];
         // Ruht der Ball gerade (vor dem Anstoß, Standard, Straftritt), wird sofort gewechselt
-        if (this.s.phase === 0 || f.restart || f.lineoutSet || f.pen || f.fk || f.notice || f.deadChoice) this.applySubs();
+        if (this.s.phase === 0 || f.restart || f.lineoutSet || f.pen || f.fk || f.notice || f.deadChoice || f.shortKo) this.applySubs();
         else this.log(`Wechsel geplant: ${b.name} kommt beim nächsten toten Ball für ${p.name}.`);
         return;
       }
@@ -927,10 +939,7 @@ export class MatchEngine {
     const T = { x: HALFWAY - aim.depth, y: aim.y };
     const wd = windDrift(this.s.wind, k, T), sc = (6 - this.d6()) * 1.2, a = this.rnd() * Math.PI * 2;
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 1, 119), y: T.y + wd.y + Math.sin(a) * sc };
-    if (L.x > HALFWAY - 10) {
-      this.anim(1500, [], { to: L, h: 3 });
-      return this.scrum(HALFWAY, 35, 'h', 'Der Kick-off erreicht die 10-m-Linie nicht.');
-    }
+    if (L.y >= 0 && L.y <= H && L.x > HALFWAY - 10) return this.shortKickoff(k, L);
     if (L.y < 0 || L.y > H) {
       this.anim(1500, [], { to: { x: L.x, y: clamp(L.y, -1.5, H + 1.5) }, h: 3 });
       return this.scrum(HALFWAY, 35, 'h', 'Der Kick-off geht direkt ins Aus.');
@@ -1062,7 +1071,7 @@ export class MatchEngine {
     this.log(`${why} Scrum bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[feed]}.`);
     if (/Knock-on/.test(why)) this.explain(`Knock-on (Law 11): Der Ball ist nach vorn gefallen. Das Team, das den Fehler nicht gemacht hat (${feed === 'h' ? 'Rot' : 'Weiß'}), bekommt das Scrum und wirft ein.`);
     else if (/Maul/.test(why)) this.explain('Maul gestoppt (Law 16): Kommt der Maul zum Stehen und der Ball ist nicht spielbar, bekommt das Team das Scrum, das beim Entstehen des Mauls nicht den Ball hatte.');
-    else if (/10-m-Linie|Kick-off geht direkt ins Aus|Restart-Kick|22-m-Linie nicht/.test(why)) this.explain('Restart-Fehler (Law 12): Kick-off muss mindestens 10 m weit und im Feld landen, ein Drop-out muss die 22-m-Linie überqueren. Sonst bekommt der Gegner das Scrum.');
+    else if (/10-m-Linie|Kick-off geht direkt ins Aus|Restart-Kick|22-m-Linie nicht/.test(why)) this.explain('Restart-Fehler (Law 12): Der Kick-off muss die 10-m-Linie erreichen (auch nach dem Aufspringen) und darf nicht direkt ins Aus gehen, ein Drop-out muss die 22-m-Linie überqueren. Sonst bekommt der Gegner das Scrum mit eigenem Einwurf.');
     const fm = scrumFormation(x, y, feed), fe = feed + '9';
     this.anim(900, this.formationMoves(fm), { to: { x: fm[fe].x + 0.9, y: fm[fe].y - 0.9 }, h: 0 });
     this.hold(fe);
@@ -2569,10 +2578,7 @@ export class MatchEngine {
     const wd = windDrift(this.s.wind, k, T), a = this.rnd() * Math.PI * 2;
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 1, 119), y: T.y + wd.y + Math.sin(a) * sc };
     this.log(`Nr. ${k.n} tritt den ${ko ? 'Kick-off' : 'Drop-out'} ${Math.round(dd)} m${sc > 3 ? `, ${Math.round(sc)} m neben das Ziel` : ''}.`);
-    if (ko && L.x < HALFWAY + 10) {
-      this.anim(1500, [], { to: L, h: 3 });
-      return this.scrum(HALFWAY, 35, 'g', 'Der Kick-off erreicht die 10-m-Linie nicht (Law 12).');
-    }
+    if (ko && L.y >= 0 && L.y <= H && L.x < HALFWAY + 10) return this.shortKickoff(k, L);
     if (!ko && L.x <= MARK_LINE) {
       this.anim(1200, [], { to: L, h: 2 });
       return this.scrum(MARK_LINE, 35, 'g', 'Der Drop-out überquert die 22-m-Linie nicht (Law 12).');
@@ -2958,18 +2964,97 @@ export class MatchEngine {
       return this.lineout(edge.pt.x, side, opp, `Seitenaus nach einem Kick (Law 18): ${kt === 'h' ? 'Rot' : 'Weiß'} hat den Ball zuletzt gespielt, deshalb wirft der Gegner ein. Die Lineout ist dort, wo der Ball ins Aus ging, weil er vorher im Feld aufgesprungen ist.`);
     }
     const h = hit!;
-    // Heim-Spieler erreicht den Ball am Boden: Er entscheidet, ob er ihn aufnimmt oder per Grubber weiterkickt
-    if (h.p.team === 'h' && h.pt.x > OWN_TRY && h.pt.x < TRY) {
-      this.s.carrier = h.p.id;
-      this.s.ball = { x: h.pt.x, y: h.pt.y, held: null };
-      this.s.flags.ground = { id: h.p.id, kicker: k.id };
-      this.log(`Nr. ${h.p.n} ${h.p.name} ist am Ball, der am Boden liegt: aufnehmen oder per Grubber weiterkicken? Deine Entscheidung!`, 'ok');
+    return this.pickUp(h.p, k, h.pt);
+  }
+
+  /** Spieler erreicht den Ball am Boden. Heim entscheidet: aufnehmen oder per Grubber weiterkicken; Gast nimmt ihn mit einer Probe auf. */
+  pickUp(p: PlayerState, k: PlayerState, pt: Vec, restart = false): void {
+    if (p.team === 'h' && pt.x > OWN_TRY && pt.x < TRY) {
+      this.s.carrier = p.id;
+      this.s.ball = { x: pt.x, y: pt.y, held: null };
+      this.s.flags.ground = { id: p.id, kicker: k.id };
+      this.log(`Nr. ${p.n} ${p.name} ist am Ball, der am Boden liegt: aufnehmen oder per Grubber weiterkicken? Deine Entscheidung!`, 'ok');
       return;
     }
-    const hm = this.morale(h.p.team), pr = this.d6(), ok = pr + h.p.bsi + hm >= 4;
-    this.log(`Nr. ${h.p.n} ${h.p.team === 'h' ? '' : '(Gast) '}${h.p.name} nimmt den springenden Ball auf: W6 ${pr} + Ballsicherheit ${h.p.bsi}${hm ? ` + Fans ${hm}` : ''} gegen 4.`, ok === (h.p.team === 'h') ? 'ok' : 'bad');
-    if (ok) this.hold(h.p.id);
-    return this.gathered(h.p, k, h.pt, ok ? 'secured' : 'knock');
+    const hm = this.morale(p.team), pr = this.d6(), ok = pr + p.bsi + hm >= 4;
+    this.log(`Nr. ${p.n} ${p.team === 'h' ? '' : '(Gast) '}${p.name} nimmt den springenden Ball auf: W6 ${pr} + Ballsicherheit ${p.bsi}${hm ? ` + Fans ${hm}` : ''} gegen 4.`, ok === (p.team === 'h') ? 'ok' : 'bad');
+    if (ok) this.hold(p.id);
+    return this.gathered(p, k, pt, ok ? 'secured' : 'knock', restart);
+  }
+
+  /**
+   * Kick-off landet vor der 10-m-Linie (Law 12). Der Ball darf aber noch aufspringen und so die Linie überqueren: dann ist er gültig.
+   * Bleibt er davor, darf das fangende Team ihn trotzdem spielen (das Spiel läuft weiter) oder die Sanktion wählen:
+   * Scrum in der Mitte mit eigenem Einwurf oder Kick-off wiederholen. Berührt das kickende Team den Ball vorher, gibt es sofort die Sanktion.
+   */
+  shortKickoff(k: PlayerState, L: Vec): void {
+    const kt = k.team, rec: TeamId = kt === 'h' ? 'g' : 'h', dir = kt === 'h' ? 1 : -1, line = HALFWAY + dir * 10;
+    // Aufsprung: Mit guter Technik springt der Ball eher nach vorn weiter
+    const fwd = this.rnd() < bounceForward(k.kck);
+    const ang = fwd ? (this.rnd() - 0.5) * 0.6 : (this.rnd() < 0.5 ? -1 : 1) * (0.8 + this.rnd() * 1.6);
+    const roll = fwd ? 3 + this.rnd() * 9 : 1 + this.rnd() * 3;
+    const d0 = dist(k, L) || 1, ux = (L.x - k.x) / d0, uy = (L.y - k.y) / d0;
+    const vx = ux * Math.cos(ang) - uy * Math.sin(ang), vy = ux * Math.sin(ang) + uy * Math.cos(ang);
+    const B = { x: clamp(L.x + vx * roll, 1, 119), y: clamp(L.y + vy * roll, 1, H - 1) };
+    const crossed = (B.x - line) * dir >= 0;
+    const T = 1.6 + roll / 18;
+    const active = this.s.players.filter(p => !p.off && p !== k);
+    const t = (p: PlayerState) => REACT + Math.max(0, dist(p, B) - 1) / p.spd;
+    const first = (team: TeamId) => active.filter(p => p.team === team).sort((a, b) => t(a) - t(b))[0];
+    const rp = first(rec), cp = first(kt);
+    const moves: [PlayerState, Vec][] = [rp, cp].filter(Boolean).map(p => [p, inField(stepToward(p, B, p.spd * Math.max(0, T - REACT)))]);
+    this.anim(1300, moves.map(([p, v]) => [p, { x: p.x + (v.x - p.x) * 0.7, y: p.y + (v.y - p.y) * 0.7 }]), { to: L, h: 3 });
+    this.anim(Math.max(400, 300 + roll * 40), moves, { to: B, h: 0.3 });
+    const tn = this.s.teamNames;
+    if (crossed) {
+      this.log(`Der Kick-off landet ${Math.round(Math.abs(L.x - HALFWAY))} m hinter der Mittellinie, springt aber noch über die 10-m-Linie: gültig, das Spiel läuft weiter (Law 12).`);
+      this.explain('Kick-off (Law 12): Der Ball muss die 10-m-Linie erreichen. Er darf dafür auch aufspringen und rollen. Erst wenn er davor liegen bleibt, gibt es eine Sanktion.');
+      const p = t(rp) <= t(cp) - 0.05 ? rp : cp;
+      return this.pickUp(p, k, B, true);
+    }
+    const why = `Der Kick-off von ${tn[kt]} erreicht die 10-m-Linie nicht (Law 12)`;
+    this.log(`${why}: Der Ball bleibt ${Math.round(Math.abs(line - B.x))} m davor.`, kt === 'h' ? 'bad' : 'ok');
+    // Ein Jäger des kickenden Teams kommt deutlich früher an und berührt den Ball versehentlich: sofort Sanktion
+    if (cp && rp && t(cp) < t(rp) - 0.4 && this.rnd() < KO_TOUCH) {
+      this.log(`Nr. ${cp.n} ${cp.name} (${tn[kt]}) berührt den Ball vor der 10-m-Linie. Jetzt pfeift der Schiedsrichter.`, kt === 'h' ? 'bad' : 'ok');
+      return this.shortKoSanction(rec, k, `${why}, und ${tn[kt]} hat ihn vorher berührt`);
+    }
+    const catcher = rp && (!cp || t(rp) <= t(cp) + 0.3) ? rp : null;
+    this.explain('Kick-off zu kurz (Law 12): Das fangende Team darf den Ball trotzdem spielen, dann läuft das Spiel weiter. Sonst wählt es: Scrum in der Mitte mit eigenem Einwurf oder Kick-off wiederholen. Berührt das kickende Team den Ball zuerst, gibt es die Sanktion sofort.');
+    if (rec === 'h') {
+      this.s.ball = { x: B.x, y: B.y, held: null };
+      this.s.flags.shortKo = { x: B.x, y: B.y, catcher: catcher?.id ?? null, kicker: k.id, why };
+      this.log(catcher ? `Nr. ${catcher.n} ${catcher.name} könnte den Ball spielen. Deine Entscheidung: spielen, Scrum oder neuer Kick-off?` : 'Kein roter Spieler kommt vor den Jägern an den Ball. Wähle: Scrum oder neuer Kick-off.', 'ok');
+      return;
+    }
+    // Gast entscheidet: spielt den Ball, wenn er ihn sicher vor den Jägern bekommt, sonst Scrum
+    const pick = catcher && t(catcher) < (cp ? t(cp) - 0.3 : 99) && this.rnd() < 0.6 ? 'play' : 'scrum';
+    return this.shortKoPick('g', { x: B.x, y: B.y, catcher: catcher?.id ?? null, kicker: k.id, why }, pick);
+  }
+
+  /** Sanktion beim zu kurzen Kick-off: Heim wählt selbst, der Gast nimmt das Scrum. */
+  shortKoSanction(rec: TeamId, k: PlayerState, why: string): void {
+    if (rec === 'h') {
+      this.s.ball = { x: this.s.ball.x, y: this.s.ball.y, held: null };
+      this.s.flags.shortKo = { x: this.s.ball.x, y: this.s.ball.y, catcher: null, kicker: k.id, why };
+      this.log('Rot wählt: Scrum in der Mitte oder neuer Kick-off.', 'ok');
+      return;
+    }
+    return this.shortKoPick('g', { x: HALFWAY, y: 35, catcher: null, kicker: k.id, why }, 'scrum');
+  }
+
+  /** Wahl des fangenden Teams beim zu kurzen Kick-off (Law 12). */
+  shortKoPick(rec: TeamId, sk: { x: number; y: number; catcher: string | null; kicker: string; why: string }, pick: 'play' | 'scrum' | 'rekick'): void {
+    const tn = this.s.teamNames, k = this.P(sk.kicker);
+    if (pick === 'play' && sk.catcher) {
+      this.log(`${tn[rec]} spielt den Ball trotzdem: Das Spiel läuft weiter (Law 12).`, rec === 'h' ? 'ok' : 'bad');
+      return this.pickUp(this.P(sk.catcher), k, { x: sk.x, y: sk.y }, true);
+    }
+    if (pick === 'rekick') {
+      this.log(`${tn[rec]} lässt den Kick-off wiederholen (Law 12).`);
+      return k.team === 'h' ? this.homeKickoff() : this.kickoff(false);
+    }
+    return this.scrum(HALFWAY, 35, rec, `${sk.why}. ${tn[rec]} wählt das Scrum in der Mitte.`);
   }
 
   /** Versuch (5) und sichtbare Erhöhung in Linie mit der Ablage (Law 8), danach Anstoß. */
