@@ -186,16 +186,16 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     } else {
       // Der Halbspieler am Ruck (meist die 9) kann direkt aus dem Ruck kicken (Box-Kick)
       const atRuck = !!f.bound?.length && f.bound.some(id => dist(findPlayer(s, id), p) <= 4);
-      actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: atRuck ? 'Kicken aus dem Ruck (Box-Kick)' : 'Kicken' });
-      if (dist(p, POSTS) <= dropKickRange(p) && p.x < TRY) actions.push({ id: 'drop', label: `Drop-Goal (bis ${dropKickRange(p)} m)` });
-      if (!f.ground && p.x < TRY) actions.push({ id: 'grub', label: 'Grubber (flach, springt unberechenbar)' });
+      actions.push({ id: 'run', label: 'Mit Ball laufen' }, { id: 'step', label: 'Side-Step' }, { id: 'pass', label: 'Passen' }, { id: 'kick', label: atRuck ? 'Box-Kick' : 'Kicken' });
+      if (dist(p, POSTS) <= dropKickRange(p) && p.x < TRY) actions.push({ id: 'drop', label: 'Drop-Goal' });
+      if (!f.ground && p.x < TRY) actions.push({ id: 'grub', label: 'Grubber' });
       if (f.mark === p.id && p.x <= MARK_LINE) actions.push({ id: 'markset', label: 'Mark (Free Kick)' });
     }
   } else if (recv) {
     actions.push({ id: 'catch', label: 'Im Stand fangen' }, { id: 'kick', label: 'Im Stand fangen und kicken' }, { id: 'run', label: 'Laufweg (Pass in den Lauf)' }, { id: 'step', label: 'Laufweg mit Side-Step' });
     if (passChain(orders, s.carrier).indexOf(single!.id) < MAX_CHAIN) actions.push({ id: 'pass', label: 'Im Stand fangen und passen' });
     const dg = dist(single!, POSTS);
-    if (dg <= dropKickRange(single!) && single!.x < TRY && !f.pen && !f.fk) actions.push({ id: 'rdrop', label: `Im Stand fangen und Drop Kick (${Math.round(dg)} m)` });
+    if (dg <= dropKickRange(single!) && single!.x < TRY && !f.pen && !f.fk) actions.push({ id: 'rdrop', label: 'Im Stand fangen und Drop-Goal' });
     const ro = orders.find(o => o.player === single!.id);
     const to = ro?.type === 'pass' ? findPlayer(s, ro.to) : null;
     const po = orders.find(o => o.type === 'pass' && o.to === single!.id);

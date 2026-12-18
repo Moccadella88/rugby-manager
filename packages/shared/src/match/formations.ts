@@ -154,7 +154,8 @@ export function kickoffFormation(style: KickoffStyle = 'even'): Formation {
   const fy = [by(0), by(2), by(4)], byk = [by(1), by(3), by(5)];
   front.forEach((n, i) => { f['h' + n] = { x: 33 - (i % 2) * 1.5, y: fy[i] }; });
   back.forEach((n, i) => { f['h' + n] = { x: 24, y: byk[i] }; });
-  f.h15 = { x: 15, y: clamp((35 * 2 + (blo + bhi) / 2) / 3, 10, 60) };
+  // Ein Back (die 15) steht tief hinter den Stürmer-Pods und sichert lange Kicks in diesen Raum
+  f.h15 = { x: 28, y: clamp(at(0.5), 8, 62) };
   return finish(f);
 }
 

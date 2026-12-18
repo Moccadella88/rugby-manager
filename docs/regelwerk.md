@@ -469,7 +469,7 @@ Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am A
 ## Kick-off-Empfang (Law 12)
 
 - **Stürmer:** Die vier 2er-Pods (Springer und Heber) stehen im erwarteten Kickbereich, also gegenüber den kickenden Stürmern: zwei Pods etwa 12 m hinter der Mittellinie, zwei etwa 18 m dahinter in den Lücken. Bei geteilter Aufstellung des Gegners liegen sie auf dessen Stürmerseite, bei gleichmäßig verteilten Jägern über die ganze Breite.
-- **Hintermannschaft:** wie auf einem Schachbrett in zwei versetzten Reihen gegenüber der kickenden Hintermannschaft. Vorne 9, 10 und 12, dahinter 11, 13 und 14 in den Lücken. Die 15 steht tief und leicht zur Seite der gegnerischen Backs.
+- **Hintermannschaft:** wie auf einem Schachbrett in zwei versetzten Reihen gegenüber der kickenden Hintermannschaft. Vorne 9, 10 und 12, dahinter 11, 13 und 14 in den Lücken. Die 15 steht als einziger Back tief hinter den Stürmer-Pods (rund 18 m hinter der vorderen Pod-Reihe), um lange Kicks über die Stürmer abzufangen.
 
 ## Spiel verlassen, Statistik und Ticker
 
