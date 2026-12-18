@@ -40,6 +40,8 @@ export interface PlayerDef extends PlayerStats {
   n: number;
   name: string;
   pos: string;
+  /** Kader-ID (für Einsatzminuten im Vereinsteil) */
+  sid?: string;
 }
 
 export interface PlayerState extends PlayerDef, Vec {
@@ -164,6 +166,8 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
 export interface TeamInfo {
   name: string;
   players: PlayerDef[];
+  /** Ersatzbank (Nr. 16 bis 23) */
+  bench?: PlayerDef[];
   /** Teamwerte aus dem Training (1–100, 50 = neutral): Lineout-Abstimmung, Set-Plays, Pod-Play */
   sync?: number;
   setplay?: number;

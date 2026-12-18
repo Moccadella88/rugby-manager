@@ -4,7 +4,7 @@ import {
   breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -185,7 +185,9 @@ test('Kader: 15 Starter und 8 Ersatzspieler, Standardaufstellung entspricht den 
   for (const t of ['h', 'g'] as const) {
     assert.equal(SAMPLE_SQUADS[t].players.length, STARTERS + BENCH);
     assert.equal(BENCH, 8);
-    assert.deepEqual(lineupToTeam(SAMPLE_SQUADS[t]), SAMPLE_TEAMS[t]);
+    const lt = lineupToTeam(SAMPLE_SQUADS[t]);
+    assert.deepEqual({ name: lt.name, players: lt.players.map(({ sid: _sid, ...p }) => p) }, SAMPLE_TEAMS[t]);
+    assert.equal(lt.bench!.length, BENCH);
   }
 });
 
@@ -1088,6 +1090,79 @@ test('Kick-off-Empfang: Stürmer-Pods gegenüber den kickenden Stürmern, Backs 
   const t = kickoffFormation('splitTop');
   const podY = [4, 5, 6, 8].map(n => t['h' + n].y), backY = [10, 12, 13].map(n => t['h' + n].y);
   assert.ok(Math.max(...podY) < 45 && Math.min(...backY) > 25, `${podY} / ${backY}`);
+});
+
+test('Statistik und Ticker: werden im Spiel erfasst, Autopilot spielt bis zum Abpfiff', () => {
+  const end = simulateToEnd(createMatch({ id: 't', seed: 11, minutes: 20 }));
+  assert.ok(end.clock?.over, 'Abpfiff');
+  const st = end.stats!;
+  assert.ok(st.h.possession + st.g.possession > 0 && st.h.territory + st.g.territory > 0);
+  assert.ok(st.h.passes + st.g.passes > 0 && st.h.tackles + st.g.tackles > 0);
+  assert.equal(st.h.tries * 5 + st.h.conversions * 2 + (st.h.penaltyGoals + st.h.dropGoals) * 3, end.score.h);
+  assert.equal(st.g.tries * 5 + st.g.conversions * 2 + (st.g.penaltyGoals + st.g.dropGoals) * 3, end.score.g);
+  assert.ok(st.ticker.some(t => t.kind === 'ABPFIFF'));
+  const rows = statRows(st);
+  assert.equal(rows.find(r => r.label === 'Ballbesitz')!.h + rows.find(r => r.label === 'Ballbesitz')!.g, 100);
+});
+
+test('Taktik: Blitz als Grundeinstellung, Tiefe der Backs und Ruck-Tempo', () => {
+  const s = started(2);
+  const r = applyCommand(s, { type: 'tactic', blitz: 'space', depth: 'flat', ruckSpeed: 'fast' });
+  assert.deepEqual({ b: r.state.tactics?.blitz, d: r.state.tactics?.depth, r: r.state.tactics?.ruckSpeed }, { b: 'space', d: 'flat', r: 'fast' });
+  assert.ok(r.state.tactics?.kickoff, 'Kick-off-Einstellung bleibt');
+  assert.throws(() => applyCommand(s, { type: 'tactic', depth: 'weit' as never }), RuleError);
+  // Tief/flach verschiebt die Plätze der Backs nach dem Ruck
+  const xs: Record<string, number> = {};
+  for (const depth of ['deep', 'flat'] as const) {
+    const e = new MatchEngine(structuredClone(afterRuck(4)));
+    e.s.tactics = { kickoff: 'even', depth };
+    e.act(() => e.reform(50, 35, []));
+    e.finish();
+    xs[depth] = e.P('h12').x + e.P('h13').x;
+  }
+  assert.ok(xs.flat > xs.deep, `${xs.flat} ${xs.deep}`);
+  // Blitz aus der Grundeinstellung ohne eigene Wahl am Ruck
+  let blitzed = 0;
+  for (let seed = 1; seed <= 30 && !blitzed; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.s.tactics = { kickoff: 'even', blitz: 'space' };
+    e.act(() => e.aiPhase({ x: 70, y: 35 }, 0));
+    e.finish();
+    if (e.s.flags.ruckDef?.kind !== 'ruck') continue;
+    const res = applyCommand(e.s, { type: 'commit', n: 0 });
+    if (res.events.some(x => x.type === 'banner' && x.text === 'BLITZ')) blitzed++;
+  }
+  assert.ok(blitzed > 0);
+});
+
+test('Auswechslungen (Law 3): Bankspieler übernimmt den Platz beim nächsten toten Ball, höchstens 8', () => {
+  const s0 = createMatch({ id: 't', seed: 3, teams: { h: lineupToTeam(SAMPLE_SQUADS.h), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+  assert.equal(s0.bench!.h.length, BENCH);
+  const b = s0.bench!.h[0];
+  // Vor dem Anstoß ruht der Ball: sofort gewechselt
+  const r = applyCommand(s0, { type: 'sub', slot: 'h2', bench: b.id });
+  const p = findPlayer(r.state, 'h2');
+  assert.equal(p.name, b.name);
+  assert.equal(p.n, 2);
+  assert.ok(r.state.bench!.h.some(x => x.out && x.sid === s0.players.find(q => q.id === 'h2')!.sid));
+  assert.throws(() => applyCommand(r.state, { type: 'sub', slot: 'h3', bench: b.id }), RuleError);
+  // Im laufenden Spiel: geplant, ausgeführt beim nächsten toten Ball
+  const s1 = started(5);
+  s1.bench = structuredClone(r.state.bench!); s1.subs = [];
+  const nb = s1.bench.h.find(x => !x.used && !x.out)!;
+  const q = applyCommand(s1, { type: 'sub', slot: 'h12', bench: nb.id });
+  const e = new MatchEngine(structuredClone(q.state));
+  if (e.s.pendingSubs?.length) {
+    e.act(() => e.scrum(50, 35, 'h', 'Test.'));
+    e.finish();
+  }
+  assert.equal(e.P('h12').name, nb.name);
+  assert.ok(e.s.subs!.length >= 1);
+  // Mehr als 8 Wechsel gehen nicht
+  const full = structuredClone(r.state);
+  full.subs = Array.from({ length: 8 }, () => ({ team: 'h' as const, slot: 'h1', outName: 'a', inName: 'b', min: 1 }));
+  const free = full.bench!.h.find(x => !x.used && !x.out)!;
+  assert.throws(() => applyCommand(full, { type: 'sub', slot: 'h5', bench: free.id }), RuleError);
 });
 
 test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {

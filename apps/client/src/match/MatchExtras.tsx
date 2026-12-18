@@ -1,0 +1,165 @@
+import { useState } from 'react';
+import {
+  MAX_SUBS, statRows, type BlitzTactic, type Command, type DepthTactic, type MatchState, type RuckSpeedTactic, type TickerItem,
+} from '@rugby/shared';
+
+/** Einsatzminuten je Kaderspieler (Heim) aus Startelf und Wechseln, für Frische und Verletzungen im Vereinsteil */
+export function playedMinutes(s: MatchState, total: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const subs = (s.subs ?? []).filter(x => x.team === 'h');
+  // Startelf: wer nie ausgewechselt wurde, spielt durch; Ausgewechselte bis zur Wechselminute
+  const cameIn = new Map(subs.map(x => [x.inSid, x.min]));
+  const wentOut = new Map(subs.map(x => [x.outSid, x.min]));
+  for (const p of s.players.filter(q => q.team === 'h')) if (p.sid) out[p.sid] = total - (cameIn.get(p.sid) ?? 0);
+  for (const [sid, m] of wentOut) if (sid) out[sid] = Math.min(m - (cameIn.get(sid) ?? 0), total);
+  for (const k of Object.keys(out)) out[k] = Math.max(0, Math.min(total, out[k]));
+  return out;
+}
+
+const teamName = (s: MatchState, t?: 'h' | 'g') => (t ? (t === 'h' ? 'Rot' : 'Weiß') : '');
+
+/** Liveticker: wichtige Ereignisse mit Spielminute, neueste oben */
+export function Ticker({ items, max }: { items: TickerItem[]; max?: number }) {
+  const list = [...items].reverse().slice(0, max ?? items.length);
+  if (!list.length) return <p className="muted">Noch keine Ereignisse.</p>;
+  return (
+    <ul className="ticker">
+      {list.map((t, i) => (
+        <li key={i} className={t.team ?? 'n'}>
+          <span className="min">{t.min}'</span>
+          <b>{t.kind}</b>
+          {t.text && <span className="tx">{t.text}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Sicherheitsfrage vor dem Verlassen */
+export function ConfirmLeave({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
+  return (
+    <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Spiel verlassen">
+      <div className="modal small">
+        <h2>Wirklich verlassen und den Rest simulieren?</h2>
+        <p className="muted">Der Rest des Spiels wird automatisch zu Ende gespielt. Danach siehst du Endstand und Statistik.</p>
+        <div className="row">
+          <button className="go-inline" onClick={onYes}>Ja, verlassen und simulieren</button>
+          <button className="ghost" onClick={onNo} autoFocus>Nein, zurück zum Spiel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Statistikboard nach dem Abpfiff (angelehnt an die Match-Statistiken großer Ligen) */
+export function StatsBoard({ s, onContinue, simulated }: { s: MatchState; onContinue: () => void; simulated?: boolean }) {
+  const rows = s.stats ? statRows(s.stats) : [];
+  return (
+    <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Statistik">
+      <div className="modal stats">
+        <header className="st-head">
+          <span className="tm h">{s.teamNames.h}</span>
+          <b>{s.score.h} : {s.score.g}</b>
+          <span className="tm g">{s.teamNames.g}</span>
+        </header>
+        <p className="muted c">Abpfiff{simulated ? ' (Rest simuliert)' : ''}</p>
+        <div className="st-grid">
+          <div className="st-rows">
+            {rows.map(r => {
+              const tot = r.h + r.g || 1;
+              return (
+                <div className="st-row" key={r.label}>
+                  <span className="v">{r.h}{r.unit === '%' ? ' %' : r.unit === 'm' ? ' m' : ''}</span>
+                  <div className="lbl">
+                    <span>{r.label}</span>
+                    <div className="bars"><i className="h" style={{ width: `${(r.h / tot) * 100}%` }} /><i className="g" style={{ width: `${(r.g / tot) * 100}%` }} /></div>
+                  </div>
+                  <span className="v">{r.g}{r.unit === '%' ? ' %' : r.unit === 'm' ? ' m' : ''}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="st-ticker">
+            <h3>Spielverlauf</h3>
+            <Ticker items={s.stats?.ticker ?? []} />
+          </div>
+        </div>
+        <div className="row c"><button className="go-inline" onClick={onContinue}>Zum Training ▸</button></div>
+      </div>
+    </div>
+  );
+}
+
+/** Taktikbildschirm: Grundeinstellungen und Auswechslungen, Änderungen gelten sofort */
+export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: Command) => void; onClose: () => void }) {
+  const t = s.tactics;
+  const [slot, setSlot] = useState<string | null>(null);
+  const seg = <T extends string>(label: string, cur: T, opts: [T, string][], set: (v: T) => void, note: string) => (
+    <div className="tac">
+      <h3>{label}</h3>
+      <div className="seg" role="group" aria-label={label}>
+        {opts.map(([k, l]) => <button key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => set(k)}>{l}</button>)}
+      </div>
+      <p className="muted">{note}</p>
+    </div>
+  );
+  const bench = s.bench?.h ?? [];
+  const done = (s.subs ?? []).filter(x => x.team === 'h');
+  const pend = s.pendingSubs ?? [];
+  const field = s.players.filter(p => p.team === 'h');
+  const left = MAX_SUBS - done.length - pend.length;
+  return (
+    <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Taktik">
+      <div className="modal tactics">
+        <header className="tac-head">
+          <h2>Taktik</h2>
+          <button className="go-inline" onClick={onClose}>Zurück zum Spiel ▸</button>
+        </header>
+        <p className="muted">Änderungen gelten sofort. Wechsel führt der Schiedsrichter beim nächsten toten Ball aus (Law 3).</p>
+        <div className="tac-grid">
+          <div>
+            {seg<BlitzTactic>('Abwehr am Ruck', t?.blitz ?? 'none', [['none', 'Kein Blitz'], ['space', 'Blitz (Raum)'], ['ball', 'Blitz (Ball)']], v => send({ type: 'tactic', blitz: v }),
+              'Grundeinstellung, wenn du am Ruck keine eigene Wahl triffst. Blitz kostet Kondition, gewinnt Raum oder fängt Pässe ab, öffnet bei Fehlschlag aber eine Lücke.')}
+            {seg<DepthTactic>('Hintermannschaft im Angriff', t?.depth ?? 'normal', [['deep', 'Tief'], ['normal', 'Normal'], ['flat', 'Flach']], v => send({ type: 'tactic', depth: v }),
+              'Tief: Backs 2,5 m weiter hinten, Pässe auf sie +0,5 und kaum Vorpass-Risiko, aber weiter weg von der Gain Line. Flach: 2,5 m näher, Backs im Kontakt +0,5, weil die Abwehr weniger Zeit hat, dafür mehr Vorpass-Risiko.')}
+            {seg<RuckSpeedTactic>('Ball aus dem Ruck', t?.ruckSpeed ?? 'normal', [['fast', 'Schnell'], ['normal', 'Normal'], ['slow', 'Langsam']], v => send({ type: 'tactic', ruckSpeed: v }),
+              'Schnell: Die Abwehr hat nur 60 % der Zeit, sich neu zu ordnen, aber −0,5 im eigenen Ruck. Langsam: +0,5 im Ruck (sicherer), die Abwehr steht komplett und die Uhr läuft länger.')}
+          </div>
+          <div className="subs">
+            <h3>Auswechslungen <span className="muted">({done.length + pend.length} von {MAX_SUBS})</span></h3>
+            <p className="muted">{slot ? 'Jetzt den Bankspieler wählen, der hereinkommt.' : 'Wähle den Spieler, der heraus soll.'}</p>
+            <div className="sub-cols">
+              <ul className="sub-list">
+                {field.map(p => {
+                  const pl = pend.find(x => x.slot === p.id);
+                  return (
+                    <li key={p.id}>
+                      <button className={slot === p.id ? 'on' : ''} disabled={!!p.off || (!pl && left <= 0)} onClick={() => setSlot(slot === p.id ? null : p.id)}>
+                        <b>{p.n}</b> {p.name} <span className="muted">{p.pos}</span>{p.off ? ' · Karte' : ''}
+                      </button>
+                      {pl && <span className="pend">→ {bench.find(b => b.id === pl.bench)?.name} <button className="x" onClick={() => send({ type: 'sub', slot: p.id, bench: pl.bench, cancel: true })}>×</button></span>}
+                    </li>
+                  );
+                })}
+              </ul>
+              <ul className="sub-list">
+                {bench.map(b => (
+                  <li key={b.id}>
+                    <button disabled={!slot || b.used || b.out || pend.some(x => x.bench === b.id)} onClick={() => { if (slot) { send({ type: 'sub', slot, bench: b.id }); setSlot(null); } }}>
+                      <b>{b.n}</b> {b.name} <span className="muted">{b.pos}{b.used ? ' · eingewechselt' : b.out ? ' · ausgewechselt' : ''}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {done.length > 0 && <>
+              <h3>Bisherige Wechsel</h3>
+              <ul className="ticker">{done.map((x, i) => <li key={i} className="h"><span className="min">{x.min}'</span><span className="tx">{x.inName} für {x.outName}</span></li>)}</ul>
+            </>}
+            <p className="muted">{teamName(s, 'h')}: Ausgewechselte Spieler dürfen nicht zurück. Spieler mit Karte können nicht ersetzt werden.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

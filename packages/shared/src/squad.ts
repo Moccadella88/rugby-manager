@@ -157,7 +157,12 @@ export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
     const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name } = byId.get(sid)!;
-    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt };
+    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt };
   });
-  return { name: squad.name, players };
+  const bench: PlayerDef[] = lineup.slice(STARTERS).filter(sid => byId.has(sid)).map((sid, i) => {
+    const p = byId.get(sid)!;
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name } = p;
+    return { id: `${squad.team}b${i + 1}`, team: squad.team, n: STARTERS + 1 + i, name, pos: naturalPos(p), sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt };
+  });
+  return { name: squad.name, players, bench };
 }

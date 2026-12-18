@@ -38,6 +38,9 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     toss: rollToss(opts.seed, wind),
     crowd: opts.crowd ?? defaultCrowd('h'),
     wind0: wind,
+    bench: { h: (teams.h.bench ?? []).map(p => ({ ...p })), g: (teams.g.bench ?? []).map(p => ({ ...p })) },
+    pendingSubs: [],
+    subs: [],
   };
 }
 

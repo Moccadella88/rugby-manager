@@ -470,3 +470,18 @@ Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am A
 
 - **Stürmer:** Die vier 2er-Pods (Springer und Heber) stehen im erwarteten Kickbereich, also gegenüber den kickenden Stürmern: zwei Pods etwa 12 m hinter der Mittellinie, zwei etwa 18 m dahinter in den Lücken. Bei geteilter Aufstellung des Gegners liegen sie auf dessen Stürmerseite, bei gleichmäßig verteilten Jägern über die ganze Breite.
 - **Hintermannschaft:** wie auf einem Schachbrett in zwei versetzten Reihen gegenüber der kickenden Hintermannschaft. Vorne 9, 10 und 12, dahinter 11, 13 und 14 in den Lücken. Die 15 steht tief und leicht zur Seite der gegnerischen Backs.
+
+## Spiel verlassen, Statistik und Ticker
+
+- **Spiel verlassen:** Vor dem Verlassen fragt das Spiel „Wirklich verlassen und den Rest simulieren?“. Mit Ja spielt ein Autopilot den Rest bis zum Abpfiff (vorsichtige Entscheidungen, Taktik-Einstellungen gelten weiter), mit Nein geht es zurück ins Spiel.
+- **Statistikboard:** Nach dem Abpfiff (oder nach der Simulation) erscheinen Endstand und Statistik beider Teams: Ballbesitz und Territorium (nach Spielzeit), Tries, Conversions, Penalty-Kicks, Drop-Goals, erlaufene Meter, Ballträger im Kontakt, Linebreaks (Tackling durchbrochen oder mindestens 10 m ohne Kontakt), Pässe, Offloads, Kicks aus der Hand, Tackles, verpasste Tackles, Tackle-Quote, gewonnene Rucks, Turnover, Handlingfehler, verursachte Penaltys und Karten. Daneben steht der Spielverlauf.
+- **Ticker:** Wichtige Ereignisse mit Spielminute (Tries, Kicks aufs Tor, Penaltys, Free Kicks, Karten, Turnover, Abfangen, 50:22, Vorpass, Wechsel, Halbzeit, Abpfiff) erscheinen während des Spiels rechts im Ticker.
+
+## Taktikbildschirm
+
+Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellungen. Änderungen gelten sofort, „Zurück zum Spiel“ schließt den Bildschirm.
+
+- **Abwehr am Ruck:** kein Blitz, Blitz (Raum) oder Blitz (Ball) als Grundeinstellung, wenn du am Ruck nichts anderes wählst.
+- **Hintermannschaft im Angriff:** Tief stellt die Backs 2,5 m weiter hinten auf (Pässe auf sie +0,5, kaum Vorpass-Risiko). Flach stellt sie 2,5 m näher (Backs im Kontakt +0,5, mehr Vorpass-Risiko).
+- **Ball aus dem Ruck:** Schnell lässt der Abwehr nur 60 % der Zeit zum Neuordnen, kostet aber −0,5 im eigenen Ruck. Langsam gibt +0,5 im Ruck, die Abwehr steht komplett, und die Uhr läuft länger.
+- **Auswechslungen (Law 3):** bis zu 8 Wechsel. Der Einwechselspieler übernimmt Platz und Position. Gewechselt wird beim nächsten toten Ball, vor dem Anstoß und bei Standards sofort. Ausgewechselte dürfen nicht zurück, Spieler mit Karte können nicht ersetzt werden. Die Einsatzminuten aller Spieler zählen danach für Frische und Verletzungen.

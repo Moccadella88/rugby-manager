@@ -65,7 +65,7 @@ export function App() {
   const exit = (end: MatchEnd) => {
     setMatch(null);
     if (end.minutes >= 1) {
-      setClub(afterMatch(club, Object.fromEntries(lineup.slice(0, STARTERS).map(id => [id, end.minutes]))));
+      setClub(afterMatch(club, end.played ?? Object.fromEntries(lineup.slice(0, STARTERS).map(id => [id, end.minutes]))));
       setPage('training');
     }
   };

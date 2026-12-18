@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF,
+  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -8,6 +8,7 @@ import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
 import { ZOOM_MAX, PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
+import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'grub';
@@ -55,7 +56,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefer
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
 
 /** Ende eines Matches: gespielte Spielminuten (für Frische und Verletzungen) */
-export interface MatchEnd { minutes: number; over: boolean }
+export interface MatchEnd { minutes: number; over: boolean; /** Einsatzminuten je Kaderspieler (mit Wechseln) */ played?: Record<string, number> }
 
 export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (end: MatchEnd) => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -73,6 +74,11 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
   /** Mehrere Spieler übereinander: Auswahl, wer gemeint ist */
   const [pick, setPick] = useState<{ ids: string[]; x: number; y: number; shift: boolean } | null>(null);
   const [zoom, setZoom] = useState(1);
+  /** Taktikbildschirm, Sicherheitsfrage vor dem Verlassen, Statistikboard nach dem Abpfiff */
+  const overShown = useRef(false);
+  const [tacticsOpen, setTacticsOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [final, setFinal] = useState<{ s: MatchState; simulated: boolean } | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [score, setScore] = useState({ h: 0, g: 0 });
@@ -120,6 +126,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     setFlipped(screenFlip(u.state));
     setState(u.state);
     setScore(u.state.score);
+    // Abpfiff: Statistikboard einmal automatisch zeigen
+    if (u.state.clock?.over && !overShown.current) { overShown.current = true; setFinal({ s: u.state, simulated: false }); }
     setOrders([]);
     const c = u.state.players.find(p => p.id === u.state.carrier);
     setSel(c && c.team === 'h' && u.state.ball.held === c.id ? [c.id] : []);
@@ -551,10 +559,12 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
         </div>
         {clockView}
         <span className="phase">{phaseLabel}</span>
+        {state && <button className="ghost" onClick={() => setTacticsOpen(true)} disabled={!!state.clock?.over}>Taktik</button>}
         {onExit && <button className="ghost" onClick={() => {
-          const c = state?.clock;
-          onExit({ minutes: c ? Math.floor(Math.min(c.ms, c.minutes * 60_000) / 60_000) : 0, over: !!c?.over });
-        }} title="Gespielte Minuten zählen für Frische und Verletzungen">{state?.clock?.over ? 'Zum Training ▸' : '← Spiel verlassen'}</button>}
+          if (state?.clock?.over) return setFinal({ s: state, simulated: false });
+          if (state && state.clock && state.phase > 0) return setConfirmLeave(true);
+          onExit({ minutes: 0, over: false });
+        }} title="Gespielte Minuten zählen für Frische und Verletzungen">{state?.clock?.over ? 'Statistik & Training ▸' : '← Spiel verlassen'}</button>}
       </header>
       <main className="game">
         <section>
@@ -644,6 +654,7 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
               </div>
             );
           })()}
+          <div className="panel"><h2>Ticker</h2><Ticker items={state?.stats?.ticker ?? []} max={12} /></div>
           <HowTo />
           <div className="panel"><h2>Spielbericht</h2>
             <ul className="log">{log.map(l => <li key={l.key} className={l.tone ?? ''}><span>P{l.phase}</span>{l.text}</li>)}</ul>
@@ -651,6 +662,16 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
           <p className="muted">Erfundene Teams und Spielerwerte. Gewürfelt wird auf dem Server mit festem Startwert: gleiche Befehle ergeben denselben Spielverlauf.</p>
         </aside>
       </main>
+      {tacticsOpen && state && <TacticsScreen s={state} send={send} onClose={() => setTacticsOpen(false)} />}
+      {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onYes={() => {
+        setConfirmLeave(false);
+        try { setFinal({ s: simulateToEnd(state), simulated: true }); }
+        catch { onExit?.({ minutes: state.clock ? Math.floor(state.clock.ms / 60_000) : 0, over: false }); }
+      }} />}
+      {final && <StatsBoard s={final.s} simulated={final.simulated} onContinue={() => {
+        const m = final.s.clock?.minutes ?? 0;
+        onExit?.({ minutes: m, over: true, played: playedMinutes(final.s, m) });
+      }} />}
     </>
   );
 }

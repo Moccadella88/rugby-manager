@@ -1,7 +1,8 @@
 import type { Crowd } from '../fans.ts';
 import type { Vec } from '../geometry.ts';
-import type { PlayerState, TeamId } from '../players.ts';
+import type { PlayerDef, PlayerState, TeamId } from '../players.ts';
 import type { Wind } from '../wind.ts';
+import type { MatchStats } from './stats.ts';
 
 export interface MatchFlags {
   /** Spieler darf Mark (Freitritt) wählen */
@@ -123,8 +124,27 @@ export interface Toss {
   guestSwap?: boolean;
 }
 
+/** Grundeinstellung der Abwehr am gegnerischen Ruck */
+export type BlitzTactic = 'none' | 'space' | 'ball';
+/** Tiefe der eigenen Hintermannschaft im Angriff */
+export type DepthTactic = 'deep' | 'normal' | 'flat';
+/** Tempo, mit dem der Ball aus dem eigenen Ruck gespielt wird */
+export type RuckSpeedTactic = 'fast' | 'normal' | 'slow';
+
+/** Spieler auf der Ersatzbank */
+export interface BenchPlayer extends PlayerDef {
+  used?: boolean;
+  out?: boolean;
+}
+
+/** Höchstzahl der Wechsel je Team (Law 3: bis zu 8 Ersatzspieler) */
+export const MAX_SUBS = 8;
+
 export interface Tactics {
   kickoff: KickoffStyle;
+  blitz?: BlitzTactic;
+  depth?: DepthTactic;
+  ruckSpeed?: RuckSpeedTactic;
 }
 
 export interface MatchState {
@@ -146,6 +166,16 @@ export interface MatchState {
   tactics?: Tactics;
   /** Spieluhr in Echtzeit (fehlt bei älteren Spielständen: ohne Uhr) */
   clock?: MatchClock;
+  /** Ersatzbank je Team; used = eingewechselt, out = ausgewechselter Spieler (darf nicht zurück) */
+  bench?: Record<TeamId, BenchPlayer[]>;
+  /** Wechsel, die beim nächsten toten Ball ausgeführt werden (Law 3) */
+  pendingSubs?: { slot: string; bench: string }[];
+  /** Ausgeführte Wechsel mit Spielminute */
+  subs?: { team: TeamId; slot: string; outName: string; inName: string; outSid?: string; inSid?: string; min: number }[];
+  /** Spielstatistik und Ticker (fehlt bei älteren Spielständen) */
+  stats?: MatchStats;
+  /** Für die Meter-Statistik: wer zuletzt am Phasenende den Ball hatte und wo */
+  statPos?: { team: TeamId; x: number } | null;
   /** Ergebnis des Coin Toss (vor dem Anstoß) */
   toss?: Toss;
   /** Zuschauer: daraus der Moralbonus beider Teams in jeder Probe */
@@ -216,17 +246,19 @@ export type Command =
   /** Spielzug ausführen (ersetzt die Einzelbefehle dieses Zugs) */
   | { type: 'play'; setPlay: SetPlay }
   /** Abwehr bei Ruck oder Maul des Gasts: so viele zusätzliche Spieler schickt Heim hinein */
-  | { type: 'commit'; n: number; blitz?: 'space' | 'ball' }
+  | { type: 'commit'; n: number; blitz?: 'space' | 'ball' | 'none' }
   /** Lineout: eigene Spielerzahl (count) oder Einwurfziel (target); beim Einwurf des Gasts: wo Heim hebt (target oder none) */
   | { type: 'lineout'; count?: number; target?: 'front' | 'middle' | 'back' | 'none' }
   /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */
   | { type: 'maul'; push: boolean }
+  /** Auswechslung (Law 3): Spieler auf Platz slot (z. B. h12) gegen den Bankspieler bench (z. B. hb3); wird beim nächsten toten Ball ausgeführt. cancel nimmt einen geplanten Wechsel zurück. */
+  | { type: 'sub'; slot: string; bench: string; cancel?: boolean }
   /** Langer Kick von Weiß Richtung Malfeld: fangen (go = false) oder ins Aus gehen lassen (go = true) */
   | { type: 'letgo'; go: boolean }
   /** Nach Law 21.11: Scrum am Abstoßpunkt oder 22-m-Drop-out */
   | { type: 'deadball'; pick: 'scrum' | 'dropout' }
   /** Taktik ändern (kostet keine Phase) */
-  | { type: 'tactic'; kickoff: KickoffStyle }
+  | { type: 'tactic'; kickoff?: KickoffStyle; blitz?: BlitzTactic; depth?: DepthTactic; ruckSpeed?: RuckSpeedTactic }
   /** Eigener Kick-off oder 22-m-Drop-out: Ziel des Drop-Kicks */
   | { type: 'restart'; x: number; y: number }
   /** Entscheidung des Schiedsrichters gegen Heim (Penalty oder Free Kick für Gast) gelesen und bestätigt */
@@ -257,6 +289,8 @@ export type MatchEvent =
   /** Seitenwechsel zur Halbzeit: Darstellung spiegeln (Heim spielt auf dem Bildschirm nach links) */
   | { type: 'side'; flip: boolean }
   | { type: 'wait'; ms: number }
+  /** Wechsel: Name auf dem Platz id hat sich geändert */
+  | { type: 'sub'; id: string; name: string }
   | { type: 'score'; h: number; g: number }
   /** Strafbank: off > 0 = vom Feld, 0 = zurück an Position x/y */
   | { type: 'off'; id: string; off: number; x?: number; y?: number };
