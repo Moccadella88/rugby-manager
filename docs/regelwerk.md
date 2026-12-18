@@ -450,3 +450,13 @@ Bei einem hohen Tackling mit Karte ist etwa jede fünfte so gefährlich (direkte
 ## Anzeige: Form als Ampel
 
 Die Form (1 bis 100) wird in der Aufstellung auf einer Ampelskala eingefärbt: Rot bei schlechter Form, Gelb bei 50, Grün bei guter Form, dazwischen stufenlos.
+
+## Law 21.11: Ball ins Aus gehen lassen
+
+Kickt Weiß lang Richtung Rot-Malfeld, fragt das Spiel, ob Rot fangen oder den Ball ins Aus gehen lassen will. Die Frage kommt nur, wenn
+- ein Rot-Spieler den Ball fangen könnte,
+- der Landepunkt höchstens 10 m vor der Mallinie oder im Malfeld liegt,
+- der Abstoßpunkt mindestens 20 m weiter vorn liegt (dort ist das Scrum ein Vorteil) und
+- der Ball unberührt mit mindestens 25 % im Malfeld tot wird (über die Tot-Linie oder ins Seitenaus im Malfeld). Die Chance wird aus den möglichen Aufsprüngen und den Jägern von Weiß geschätzt.
+
+Wird der Ball tot, wählt das verteidigende Team: Scrum mit eigenem Einwurf am Abstoßpunkt oder 22-m-Drop-out. Weiß (KI) nimmt das Scrum, wenn der Abstoßpunkt außerhalb der eigenen 22 liegt. Läuft noch ein Vorteil für das kickende Team, geht es zur ursprünglichen Sanktion zurück. Bleibt der Ball im Feld, können die Jäger von Weiß ihn erreichen.

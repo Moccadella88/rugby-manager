@@ -424,6 +424,30 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
     return null;
   };
 
+  /** Law 21.11: langer Kick von Weiß Richtung Malfeld, fangen oder ins Aus gehen lassen */
+  const letGoBar = () => {
+    const lg = state?.flags.letGo;
+    if (!state || !lg) return null;
+    const c = findPlayer(state, lg.catcher);
+    return <>
+      <b>Kick Richtung Malfeld: Nr. {c.n} fangen lassen?</b>
+      <button className="play" onClick={() => send({ type: 'letgo', go: false })}>Fangen (Nr. {c.n})</button>
+      <button className="play" onClick={() => send({ type: 'letgo', go: true })}>Ins Aus gehen lassen · ~{Math.round(lg.chance * 100)} %</button>
+      <span className="mt">Geht der Ball unberührt im Malfeld ins Aus, wählt Rot: Scrum mit eigenem Einwurf am Abstoßpunkt ({Math.round(lg.from.x - 10)} m vor der eigenen Mallinie) oder 22-m-Drop-out (Law 21.11). Bleibt er im Feld, können die Jäger von Weiß ihn erreichen.</span>
+    </>;
+  };
+
+  /** Law 21.11: Ball ist im Malfeld tot, Rot wählt */
+  const deadBar = () => {
+    const dc = state?.flags.deadChoice;
+    if (!state || !dc) return null;
+    return <>
+      <b>Ball im Malfeld tot (Law 21.11): Was wählt Rot?</b>
+      <button className="play" onClick={() => send({ type: 'deadball', pick: 'scrum' })}>Scrum am Abstoßpunkt ({Math.round(dc.x - 10)} m)</button>
+      <button className="play" onClick={() => send({ type: 'deadball', pick: 'dropout' })}>22-m-Drop-out</button>
+    </>;
+  };
+
   /** Abwehr am Ruck oder Maul des Gasts: Anzahl der Spieler wählen */
   const defenseBar = () => {
     const rd = state?.flags.ruckDef;
@@ -546,6 +570,8 @@ export function MatchView({ client, onExit }: { client: MatchClient; onExit?: (e
               : `Vorteil für Weiß läuft (sonst ${state.flags.gadv!.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.gadv!.why}.`)}</span>}
             {busy ? <span className="mt">Aktion läuft …</span>
               : state && state.phase === 0 ? tossBar()
+              : state?.flags.letGo ? letGoBar()
+              : state?.flags.deadChoice ? deadBar()
               : state?.flags.ruckDef ? defenseBar()
               : state?.flags.notice ? <><b>{state.flags.notice.kind === 'pen' ? 'Penalty für Weiß' : 'Free Kick für Weiß'}</b><span className="mt why">{colorText(`Grund: ${state.flags.notice.why}.`)}</span><button className="go-inline" onClick={() => send({ type: 'ack' })}>Verstanden, weiter ▸</button></>
               : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>

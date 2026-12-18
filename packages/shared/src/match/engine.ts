@@ -88,6 +88,8 @@ const FOUL = {
   scrum: (t: string) => `Die ${t}-Packung bricht unter dem Druck ein und lässt das Scrum zusammenfallen. Ein Scrum muss stabil gehalten werden, Einknicken oder Zusammenbrechen wird bestraft (Law 19)`,
 };
 
+/** Ins Aus gehen lassen: Landepunkt höchstens so weit vor der Mallinie, Abstoßpunkt mindestens so viel weiter vorn, Mindestchance */
+const LETGO_DEPTH = 10, LETGO_GAIN = 20, LETGO_MIN = 0.25;
 /** Anspielstationen beim Fang eines Kicks: seitlicher Abstand zum Fänger und wie weit dahinter (Meter) */
 const SUPPORT_W = 6, SUPPORT_BACK = 1.5;
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
@@ -163,6 +165,8 @@ export class MatchEngine {
       throw new RuleError(f.ruckDef.kind === 'ruck' ? 'Entscheide zuerst, wie viele Spieler in den Ruck gehen.' : 'Entscheide zuerst, wie viele Stürmer gegen den Maul binden.');
     if (f.lineoutSet && cmd.type !== 'lineout' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst über die Lineout.');
     if (f.maulOpt && cmd.type !== 'maul' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst: Maul schieben oder Ball zur Nr. 9.');
+    if (f.letGo && cmd.type !== 'letgo' && cmd.type !== 'tactic') throw new RuleError('Entscheide zuerst: Ball fangen oder ins Aus gehen lassen.');
+    if (f.deadChoice && cmd.type !== 'deadball' && cmd.type !== 'tactic') throw new RuleError('Wähle zuerst: Scrum am Abstoßpunkt oder 22-m-Drop-out.');
     if (f.notice && cmd.type !== 'ack' && cmd.type !== 'tactic') throw new RuleError('Bestätige zuerst die Entscheidung des Schiedsrichters.');
     if (f.restart && cmd.type !== 'restart' && cmd.type !== 'tactic') throw new RuleError(f.restart.kind === 'kickoff' ? 'Wähle zuerst das Ziel des Kick-offs.' : 'Wähle zuerst das Ziel des Drop-outs.');
     switch (cmd.type) {
@@ -176,6 +180,23 @@ export class MatchEngine {
           if (!cmd.target || !ok.includes(cmd.target as LineoutTarget)) throw new RuleError('Dieses Ziel gibt es in dieser Gasse nicht.');
         }
         this.act(() => this.lineoutCommand(ls, cmd));
+        return;
+      }
+      case 'letgo': {
+        const lg = f.letGo;
+        if (!lg) throw new RuleError('Gerade fliegt kein Kick Richtung Malfeld.');
+        f.letGo = null;
+        this.act(() => {
+          if (cmd.go) this.log('Rot lässt den Ball gehen.', 'ok');
+          return this.flyAndLand(this.P(lg.kicker), lg.to, { grub: lg.grub, decided: true, letGo: cmd.go });
+        });
+        return;
+      }
+      case 'deadball': {
+        const dc = f.deadChoice;
+        if (!dc) throw new RuleError('Gerade gibt es keine Wahl nach Law 21.11.');
+        f.deadChoice = null;
+        this.act(() => (cmd.pick === 'scrum' ? this.scrum(dc.x, dc.y, 'h', 'Rot wählt das Scrum am Abstoßpunkt (Law 21.11).') : this.dropOut('h')));
         return;
       }
       case 'maul': {
@@ -2414,8 +2435,20 @@ export class MatchEngine {
    * Flug und Landung eines Kicks. Wer den Landepunkt rechtzeitig erreicht (Tempo, Reaktionszeit, Flugzeit), fängt.
    * Erreicht ihn niemand, springt der Ball auf und rollt je nach Kickstärke und Aufsprung weiter (bounce).
    */
-  flyAndLand(k: PlayerState, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean; grub?: boolean; cross?: boolean }): void {
+  flyAndLand(k: PlayerState, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean; grub?: boolean; cross?: boolean; decided?: boolean; letGo?: boolean }): void {
     const kt = k.team, dir = kt === 'h' ? 1 : -1, kx = k.x, from = { x: k.x, y: k.y };
+    // Law 21.11: Langer Kick von Weiß Richtung Rot-Malfeld. Rot darf den Ball fangen oder ihn ins Aus gehen lassen.
+    // Die Wahl gibt es nur, wenn der Ball wirklich tot werden kann und das Rot einen Vorteil bringt (Scrum am weit entfernten Abstoßpunkt).
+    if (kt === 'g' && !o.restart && !o.decided && !o.free && !o.pen && L.y >= 0 && L.y <= H) {
+      const lg = this.letGoOption(k, L, o);
+      if (lg) {
+        this.s.flags.letGo = lg;
+        this.s.ball = { x: k.x, y: k.y, held: null };
+        const c = this.P(lg.catcher);
+        this.log(`Der Kick fliegt Richtung Rot-Malfeld (Landepunkt ${Math.round(Math.max(0, L.x - OWN_TRY))} m vor der Mallinie). Nr. ${c.n} ${c.name} kann fangen, oder Rot lässt den Ball ins Aus gehen (~${Math.round(lg.chance * 100)} %). Deine Entscheidung!`);
+        return;
+      }
+    }
     // Kick-offs und Drop-outs werden hoch getreten: längere Flugzeit, die Jäger können den Ball erreichen
     const high = !!o.restart || !!o.cross;
     const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : high ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
@@ -2437,6 +2470,8 @@ export class MatchEngine {
     if (!out && !o.grub) {
       for (const p of active) {
         if (offs.has(p.id)) continue;
+        // Rot lässt den Ball bewusst ins Aus gehen: niemand von Rot spielt ihn
+        if (o.letGo && p.team !== kt) continue;
         const t = need(p, L) - (p.team !== kt ? 0.05 : 0);
         if (t <= T && t < bt) { bt = t; best = p; }
         if (t <= T && (!first[p.team] || t < first[p.team]!.t)) first[p.team] = { p, t };
@@ -2542,6 +2577,7 @@ export class MatchEngine {
       const res = this.catchBall(best, L);
       return this.gathered(best, k, L, res, o.restart);
     }
+    if (o.letGo) this.log('Rot lässt den Ball fallen und hofft, dass er im Malfeld ins Aus geht.');
     return this.bounce(k, from, L, T, offs, o);
   }
 
@@ -2580,6 +2616,70 @@ export class MatchEngine {
     return this.lineout(lx, side, opp, gain
       ? `Kick direkt ins Aus aus der eigenen 22 (Law 18): Der Raumgewinn zählt, die Lineout ist dort, wo der Ball ins Aus ging. Der Gegner wirft ein, weil ${kt === 'h' ? 'Rot' : 'Weiß'} zuletzt am Ball war.`
       : `Kick direkt ins Aus von außerhalb der eigenen 22 (Law 18): Ohne Aufsprung im Feld gibt es keinen Raumgewinn, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`);
+  }
+
+  /**
+   * Option „ins Aus gehen lassen“ (Law 21.11): Nur wenn ein Rot-Spieler den Kick fangen könnte, der Ball tief Richtung
+   * Malfeld fliegt, der Abstoßpunkt mindestens 20 m weiter vorn liegt (Scrum dort ist ein Vorteil) und der Ball mit
+   * mindestens 25 % unberührt im Malfeld tot wird. Die Chance wird mit eigenem Zufall geschätzt (ändert das Spiel nicht).
+   */
+  letGoOption(k: PlayerState, L: Vec, o: { grub?: boolean }): NonNullable<MatchState['flags']['letGo']> | null {
+    if (L.x > OWN_TRY + LETGO_DEPTH || k.x - L.x < LETGO_GAIN) return null;
+    const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : clamp(0.7 + dd / 40, 0.8, 2.2);
+    const need = (p: PlayerState) => REACT + Math.max(0, dist(p, L) - 1.5) / p.spd;
+    const catcher = this.team('h').filter(p => !p.off && need(p) <= T).sort((a, b) => need(a) - need(b))[0];
+    if (!catcher) return null;
+    // Jäger von Weiß (nicht im Abseits) laufen während des Flugs zum Landepunkt
+    const chasers = this.team('g').filter(p => p !== k && !p.off && p.x - k.x <= 0.5).map(p => ({ p, at: stepToward(p, L, p.spd * T * 0.95) }));
+    const rng = new Rng((this.s.seed * 7919 + this.s.phase * 104729 + Math.round(L.x * 13 + L.y * 17)) | 0);
+    const d0 = dist(k, L) || 1, ux = (L.x - k.x) / d0, uy = (L.y - k.y) / d0, power = clamp(d0 / 40 + k.kck * 0.1, 0.4, 1.5) * (o.grub ? 1.3 : 1);
+    const fwdP = bounceForward(k.kck);
+    let dead = 0;
+    const N = 200;
+    for (let i = 0; i < N; i++) {
+      const u = rng.next();
+      let ang: number, roll: number;
+      if (u < fwdP) { ang = (rng.next() - 0.5) * 0.6; roll = (8 + rng.next() * 12) * power; }
+      else {
+        const v = (u - fwdP) / (1 - fwdP);
+        if (v < 0.3) { ang = rng.next() * Math.PI * 2; roll = 1 + rng.next() * 4; }
+        else if (v < 0.75) { ang = (rng.next() < 0.5 ? -1 : 1) * (0.6 + rng.next() * 1.2); roll = (5 + rng.next() * 8) * power; }
+        else { ang = Math.PI + (rng.next() - 0.5) * 1.2; roll = 3 + rng.next() * 6; }
+      }
+      const vx = ux * Math.cos(ang) - uy * Math.sin(ang), vy = ux * Math.sin(ang) + uy * Math.cos(ang), Tr = 0.25 + roll / 18;
+      for (let j = 1; j <= 20; j++) {
+        const f = j / 20, pt = { x: L.x + vx * roll * f, y: L.y + vy * roll * f };
+        if (pt.x <= 0 || ((pt.y <= 0 || pt.y >= H) && pt.x <= OWN_TRY)) { dead++; break; }
+        if (pt.y <= 0 || pt.y >= H) break;
+        const tb = Tr * (1 - Math.sqrt(1 - f)) + 0.15;
+        if (chasers.some(c => REACT + Math.max(0, dist(c.at, pt) - 1) / c.p.spd <= tb)) break;
+      }
+    }
+    const chance = dead / N;
+    if (chance < LETGO_MIN) return null;
+    return { kicker: k.id, from: { x: k.x, y: k.y }, to: { x: L.x, y: L.y }, catcher: catcher.id, chance, grub: o.grub };
+  }
+
+  /** Law 21.11: Ball vom Gegner ins Malfeld gekickt und tot. Rot wählt selbst, Weiß (KI) nimmt das Scrum, wenn der Abstoßpunkt weit weg ist. */
+  deadKick(def: TeamId, from: Vec): void {
+    // Lief ein Vorteil für das kickende Team, ist er mit dem toten Ball nicht entstanden: zurück zur ursprünglichen Sanktion
+    if (def === 'h' && this.advBackGuest('Der Ball ist im Rot-Malfeld tot.')) return;
+    if (def === 'g' && this.advBackHome('Der Ball ist im Weiß-Malfeld tot.')) return;
+    this.deadBall();
+    const why = `Law 21.11: ${def === 'h' ? 'Weiß' : 'Rot'} hat den Ball ins Malfeld des Gegners gekickt, dort ist er ohne Berührung tot geworden. Das verteidigende Team wählt: Scrum mit eigenem Einwurf dort, wo gekickt wurde, oder 22-m-Drop-out.`;
+    this.explain(why);
+    if (def === 'h') {
+      this.s.flags.deadChoice = { x: from.x, y: from.y };
+      this.log(`Der Ball geht im Rot-Malfeld ins Aus. Rot wählt: Scrum bei ${Math.round(from.x - OWN_TRY)} m (Abstoßpunkt) oder 22-m-Drop-out.`, 'ok');
+      return;
+    }
+    // Weiß verteidigt: Scrum, wenn der Abstoßpunkt außerhalb der eigenen 22 liegt
+    if (from.x < OPP_22) {
+      this.log(`Der Ball geht im Weiß-Malfeld ins Aus. Weiß wählt das Scrum am Abstoßpunkt.`, 'bad');
+      return this.scrum(from.x, from.y, 'g', 'Law 21.11: Scrum am Abstoßpunkt.');
+    }
+    this.log('Der Ball geht im Weiß-Malfeld ins Aus. Weiß wählt den 22-m-Drop-out.', 'bad');
+    return this.dropOut('g');
   }
 
   /** Ball wurde gefangen oder aufgenommen: Malfeld, Knock-on, Ballbesitz. */
@@ -2639,7 +2739,7 @@ export class MatchEngine {
    * Die Rollweite hängt von Kickweite und Kicken ab. Der erste Spieler, der den rollenden Ball erreicht, nimmt ihn auf
    * (W6 + Ballsicherheit, Mindestwert 4). Rollt er vorher ins Aus oder über die Tot-Linie, gelten Law 18 und 21.
    */
-  bounce(k: PlayerState, from: Vec, L: Vec, T: number, offs: Set<string>, o: { restart?: boolean; grub?: boolean }): void {
+  bounce(k: PlayerState, from: Vec, L: Vec, T: number, offs: Set<string>, o: { restart?: boolean; grub?: boolean; letGo?: boolean }): void {
     const kt = k.team, opp: TeamId = kt === 'h' ? 'g' : 'h';
     const d0 = dist(from, L) || 1, ux = (L.x - from.x) / d0, uy = (L.y - from.y) / d0;
     const power = clamp(d0 / 40 + k.kck * 0.1, 0.4, 1.5) * (o.grub ? 1.3 : 1);
@@ -2667,6 +2767,7 @@ export class MatchEngine {
       let bestT = 1e9;
       for (const p of active) {
         if (offs.has(p.id) && p.team === kt) continue;
+        if (o.letGo && p.team !== kt) continue;
         const t = REACT + Math.max(0, dist(p, pt) - 1) / p.spd;
         if (t <= tb && t < bestT) { bestT = t; hit = { p, pt, f }; }
       }
@@ -2682,8 +2783,9 @@ export class MatchEngine {
     this.anim(Math.max(450, 350 + Tr * 600), mv, { to: { x: end.x, y: edge?.why === 'touch' ? (end.y <= 0 ? -1.2 : H + 1.2) : end.y }, h: 0.35 }, 'out');
     if (edge) {
       if (edge.why === 'dead') {
-        // Law 21.11: Ball vom Gegner ins Malfeld gekickt und tot → 22-m-Drop-out für das verteidigende Team
+        // Law 21.11: Ball vom Gegner ins Malfeld gekickt und tot → das verteidigende Team wählt Scrum am Abstoßpunkt oder 22-m-Drop-out
         const defTeam: TeamId = edge.pt.x >= W / 2 ? 'g' : 'h';
+        if (defTeam !== kt && !o.restart) return this.deadKick(defTeam, from);
         this.log(`Der Ball rollt im Malfeld ins Aus oder über die Tot-Linie: 22-m-Drop-out für ${this.s.teamNames[defTeam]} (Law 21).`);
         return this.dropOut(defTeam);
       }

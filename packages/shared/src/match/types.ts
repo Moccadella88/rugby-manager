@@ -43,6 +43,13 @@ export interface MatchFlags {
   maulOpt?: MaulState | null;
   /** Heim tritt Kick-off oder 22-m-Drop-out: wartet auf das Ziel */
   restart?: { kind: 'kickoff' | 'dropout'; kicker: string } | null;
+  /**
+   * Weiß kickt lang Richtung Rot-Malfeld: Rot darf den Ball fangen oder ins Aus gehen lassen (Law 21.11).
+   * chance = geschätzte Wahrscheinlichkeit, dass der Ball unberührt im Malfeld tot wird.
+   */
+  letGo?: { kicker: string; from: Vec; to: Vec; catcher: string; chance: number; grub?: boolean } | null;
+  /** Ball von Weiß ins Rot-Malfeld gekickt und tot (Law 21.11): Rot wählt Scrum am Abstoßpunkt oder 22-m-Drop-out */
+  deadChoice?: { x: number; y: number } | null;
   /** Penalty oder Free Kick für Gast: Grund wird angezeigt und muss bestätigt werden */
   notice?: { kind: 'pen' | 'fk'; x: number; y: number; why: string } | null;
   /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
@@ -214,6 +221,10 @@ export type Command =
   | { type: 'lineout'; count?: number; target?: 'front' | 'middle' | 'back' | 'none' }
   /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */
   | { type: 'maul'; push: boolean }
+  /** Langer Kick von Weiß Richtung Malfeld: fangen (go = false) oder ins Aus gehen lassen (go = true) */
+  | { type: 'letgo'; go: boolean }
+  /** Nach Law 21.11: Scrum am Abstoßpunkt oder 22-m-Drop-out */
+  | { type: 'deadball'; pick: 'scrum' | 'dropout' }
   /** Taktik ändern (kostet keine Phase) */
   | { type: 'tactic'; kickoff: KickoffStyle }
   /** Eigener Kick-off oder 22-m-Drop-out: Ziel des Drop-Kicks */

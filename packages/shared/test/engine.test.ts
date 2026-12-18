@@ -27,6 +27,8 @@ function randomCommand(s: MatchState, r: Rng): Command {
     return { type: 'lineout', target: tg[Math.floor(r.next() * tg.length)] };
   }
   if (s.flags.notice) return { type: 'ack' };
+  if (s.flags.letGo) return { type: 'letgo', go: r.next() < 0.5 };
+  if (s.flags.deadChoice) return { type: 'deadball', pick: r.next() < 0.5 ? 'scrum' : 'dropout' };
   if (s.flags.restart) { const k = findPlayer(s, s.flags.restart.kicker); return { type: 'restart', x: k.x + 20 + r.next() * 30, y: 5 + r.next() * 60 }; }
   if (s.flags.maulOpt) return { type: 'maul', push: r.next() < 0.6 };
   const c = findPlayer(s, s.carrier);
@@ -1034,6 +1036,42 @@ test('Rote Karte: erst bei der Unterbrechung, dann Platzverweis bis zum Spielend
   // Viele Phasen später ist er immer noch draußen
   for (let i = 0; i < 40; i++) e.endPhase();
   assert.ok(d.off! > 0);
+});
+
+test('Law 21.11: Kick Richtung Malfeld, Rot darf den Ball ins Aus gehen lassen und dann Scrum oder Drop-out wählen', () => {
+  let offered = 0, dead = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    const k = e.P('g10'), c = e.P('h15');
+    k.x = 55; k.y = 35; c.x = 13; c.y = 35;
+    e.s.flags.adv = null; e.s.flags.gadv = null;
+    e.act(() => e.flyAndLand(k, { x: 4, y: 35 }, {}));
+    e.finish();
+    const lg = e.s.flags.letGo;
+    if (!lg) continue;
+    offered++;
+    assert.ok(lg.chance >= 0.25 && lg.catcher.startsWith('h'));
+    assert.throws(() => applyCommand(e.s, { type: 'turn', orders: [] }), RuleError);
+    const r = applyCommand(e.s, { type: 'letgo', go: true });
+    // Rot spielt den Ball nicht
+    assert.ok(!r.events.some(x => x.type === 'log' && /fängt/.test(x.text) && /^Nr\./.test(x.text)));
+    if (r.state.flags.deadChoice) {
+      dead++;
+      const sc = applyCommand(r.state, { type: 'deadball', pick: 'scrum' });
+      assert.ok(sc.events.some(x => x.type === 'banner' && x.text === 'SCRUM'));
+      const dr = applyCommand(r.state, { type: 'deadball', pick: 'dropout' });
+      assert.ok(dr.events.some(x => x.type === 'banner' && x.text === '22 DROP-OUT'), JSON.stringify(dr.events.filter(x => x.type === 'log' || x.type === 'banner')));
+    }
+    // Fangen geht weiterhin
+    const f = applyCommand(e.s, { type: 'letgo', go: false });
+    assert.equal(f.state.flags.letGo ?? null, null);
+  }
+  assert.ok(offered > 0 && dead > 0, `angeboten ${offered}, tot ${dead}`);
+  // Kein Vorteil, kein Angebot: Landepunkt mitten im Feld
+  const e = new MatchEngine(structuredClone(started(2)));
+  const k = e.P('g10'); k.x = 70; k.y = 35;
+  e.act(() => e.flyAndLand(k, { x: 40, y: 35 }, {}));
+  assert.equal(e.s.flags.letGo ?? null, null);
 });
 
 test('Überkick: Mitspieler bieten sich schon im Flug neben dem Fänger an, andere decken ihren Raum ab', () => {
