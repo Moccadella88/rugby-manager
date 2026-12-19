@@ -21,7 +21,7 @@ import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
   blitzBallOption, breakPower,
 } from './plays.ts';
-import { CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
@@ -360,7 +360,10 @@ export class MatchEngine {
         if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
         const sp = validateSetPlay(this.s, cmd.setPlay);
         const pods = f.pods ?? [];
+        const tap = f.pen === c.id ? 'Penalty' : f.fk === c.id ? 'Free Kick' : null, inContact = f.contact?.carrier === c.id;
         this.act(() => {
+          if (tap) this.log(`Nr. ${c.n} ${c.name} tippt den ${tap} an und startet sofort den Spielzug.`, 'ok');
+          if (inContact) this.log(`Nr. ${c.n} ${c.name} spielt den Spielzug noch vor dem Tackling.`);
           if (sp.play === 'loop') this.loopPlay(c, this.P(sp.partner));
           else if (sp.play === 'cross') this.crossPlay(c, this.P(sp.partner), sp.option, sp.to ? this.P(sp.to) : null);
           else if (sp.play === 'crosskick') this.crossKickPlay(c, this.P(sp.partner), sp.x !== undefined && sp.y !== undefined ? { x: sp.x, y: sp.y } : undefined);
@@ -2343,6 +2346,11 @@ export class MatchEngine {
     const dd = dist(c, o), free = !!o.free, pen = !!o.pen, grub = !!o.grub;
     // Box-Kick: Der Halbspieler kickt direkt am Ruck (gebundene Spieler in 4 m)
     const box = !free && !pen && !grub && !cross && [...this.bound].some(id => id !== c.id && dist(this.P(id), c) <= 4);
+    // Charge-down: Ein naher Verteidiger kann den Kick aus dem Spiel blocken
+    if (!free && !pen) {
+      const ch = kickBlockChance(this.s, c, grub, [...this.bound]);
+      if (ch && this.rnd() < ch) return this.chargeDown(c, grub, ch);
+    }
     if (pen) this.log(`Nr. ${c.n} ${c.name} kickt den Penalty zur Seitenlinie.`, 'ok');
     const r = this.duel({
       pa: c,
@@ -2806,6 +2814,8 @@ export class MatchEngine {
   aiKick(k: PlayerState, at: Vec): void {
     // Im offenen Spiel kickt, wer den Ball hat. Ein Kicker (10 oder 15) übernimmt nur, wenn er anspielbar steht und angespielt wird
     const kicker = this.aiKickerByPass(k, ['g10', 'g15']);
+    const ch = kickBlockChance(this.s, kicker, false, [...this.bound]);
+    if (ch && this.rnd() < ch) return this.chargeDown(kicker, false, ch);
     const own22 = kicker.x >= OPP_22, r = this.rnd();
     let T: Vec, what: string;
     if (own22 && r < 0.6) { T = { x: kicker.x - 30 - this.rnd() * 15, y: kicker.y < 35 ? -3 : H + 3 }; what = 'kickt zur Seitenlinie'; }
@@ -2827,6 +2837,35 @@ export class MatchEngine {
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 0.5, W - 0.5), y: T.y + wd.y + Math.sin(a) * sc };
     this.log(`Gast Nr. ${kicker.n} ${kicker.name} ${what} (W6 ${roll} + Kicken ${kicker.kck}).`, 'bad');
     return this.flyAndLand(kicker, L, { grub, box: what.includes('Box-Kick') });
+  }
+
+  /**
+   * Kick abgeblockt (Charge-down): Der Ball prallt nach hinten ab und liegt frei. Wer zuerst dort ist, hat ihn.
+   * Das Abblocken eines Kicks ist kein Knock-on (Law 11), das Spiel läuft weiter.
+   */
+  chargeDown(k: PlayerState, grub: boolean, chance: number): void {
+    const opp = this.s.players.filter(p => p.team !== k.team && !p.off && !this.bound.has(p.id));
+    const b = nearest(opp, k), back = k.team === 'h' ? -1 : 1;
+    const spot = inField({ x: k.x + back * (3 + this.rnd() * 5), y: k.y + (this.rnd() - 0.5) * 6 });
+    this.banner('ABGEBLOCKT');
+    this.log(`${k.team === 'g' ? 'Gast ' : ''}Nr. ${k.n} ${k.name} will ${grub ? 'den Grubber setzen' : 'kicken'}, aber ${b.team === 'g' ? 'Gast ' : ''}Nr. ${b.n} ${b.name} blockt den Kick ab (Risiko ${Math.round(chance * 100)} %)! Der Ball prallt nach hinten.`, k.team === 'h' ? 'bad' : 'ok');
+    this.explain('Charge-down: Steht ein Verteidiger nah genug am Kicker, kann er den Kick mit dem Körper oder den Armen blocken. Je näher er ist, desto größer das Risiko. Das Abblocken ist kein Knock-on (Law 11), der Ball bleibt im Spiel und gehört dem, der zuerst dort ist.');
+    this.anim(450, [], { to: spot, h: 0.4 });
+    const cand = this.s.players.filter(p => !p.off && !this.bound.has(p.id));
+    const t = (p: PlayerState) => dist(p, spot) / p.spd + (p === k ? 0.25 : 0) + (p === b ? 0.15 : 0);
+    const w = cand.reduce((a, p) => (t(p) < t(a) ? p : a));
+    this.anim(Math.min(1500, Math.max(400, t(w) * 900)), [[w, spot]], { to: { x: spot.x + 0.9, y: spot.y - 0.9 }, h: 0 });
+    this.hold(w.id);
+    this.s.carrier = w.id;
+    this.setLanes();
+    if (w.team === 'h') {
+      if (k.team === 'g') this.homeGains();
+      this.log(`Nr. ${w.n} ${w.name} ist zuerst am Ball und sichert ihn. Deine Entscheidung!`, 'ok');
+      return;
+    }
+    this.log(`Gast Nr. ${w.n} ${w.name} ist zuerst am Ball.`, k.team === 'h' ? 'bad' : undefined);
+    if (k.team === 'h') return this.turnover(spot.x, spot.y, 'Kick abgeblockt.', true);
+    return this.aiAttack(spot, 0, true);
   }
 
   /** 22-m-Drop-out (Law 12): das verteidigende Team kickt von seiner 22-m-Linie, der Gegner fängt. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  kickBlockChance, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -338,10 +338,38 @@ test('Spielzüge werden geprüft', () => {
   const r = afterRuck(3);
   assert.throws(() => validateSetPlay(r, { play: 'pod', pod: 0, option: 'pop', to: 'h10' }), RuleError);
   assert.throws(() => validateSetPlay(r, { play: 'pod', pod: 5, option: 'crash' }), RuleError);
-  // Im Kontakt keine Spielzüge
+  // Spielzüge gehen immer, auch im Kontakt und nach Antippen eines Penaltys, solange genug Partner bereitstehen
   const c = tenHasBall(3);
   c.flags.contact = { carrier: 'h10', def: 'g6' };
-  assert.throws(() => validateSetPlay(c, { play: 'loop', partner: loopPartners(tenHasBall(3))[0].id }), RuleError);
+  assert.equal(validateSetPlay(c, { play: 'loop', partner: loopPartners(tenHasBall(3))[0].id }).play, 'loop');
+  assert.ok(setPlayActions(c, ['h10']).some(a => a.id === 'play_loop'));
+  const pn = tenHasBall(3); pn.flags.pen = 'h10';
+  assert.ok(setPlayActions(pn, ['h10']).length > 0);
+  // Ohne Partner in Reichweite kein Loop
+  const alone = tenHasBall(3);
+  for (const p of alone.players) if (p.team === 'h' && p.id !== 'h10') { p.x = 5; p.y = 5; }
+  assert.ok(!setPlayActions(alone, ['h10']).some(a => a.id === 'play_loop'));
+});
+
+test('Kick und Grubber gehen im offenen Spiel immer, ein naher Verteidiger kann sie blocken (Charge-down)', () => {
+  const c = tenHasBall(3);
+  const ten = findPlayer(c, 'h10'), d = findPlayer(c, 'g6');
+  d.x = ten.x + 1; d.y = ten.y;
+  c.flags.contact = { carrier: 'h10', def: 'g6' };
+  const ids = availableActions(c, [], ['h10'])!.actions.map(a => a.id);
+  assert.ok(ids.includes('kick') && ids.includes('grub'));
+  assert.ok(kickBlockChance(c, ten, false) > kickBlockChance(c, ten, true) && kickBlockChance(c, ten, true) > 0);
+  // Weit weg: kein Block-Risiko
+  d.x = ten.x + 10;
+  assert.equal(kickBlockChance(c, ten, false), 0);
+  d.x = ten.x + 0.5;
+  let blocked = 0, flew = 0;
+  for (let i = 0; i < 40; i++) {
+    const t = structuredClone(c); t.rngState = 1000 + i * 7919;
+    const res = applyCommand(t, { type: 'turn', orders: [{ player: 'h10', type: 'kick', x: ten.x + 30, y: ten.y }] });
+    if (res.events.some(e => e.type === 'banner' && e.text === 'ABGEBLOCKT')) blocked++; else flew++;
+  }
+  assert.ok(blocked > 0 && flew > blocked, `${blocked}/${flew}`);
 });
 
 /* ---------- Größe und Gewicht ---------- */

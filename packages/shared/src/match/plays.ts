@@ -62,7 +62,8 @@ export function podOf(id: string): string[] | null {
 export function canStartPlay(s: MatchState): boolean {
   const c = s.players.find(p => p.id === s.carrier);
   const f = s.flags;
-  return !!c && c.team === 'h' && !c.off && s.ball.held === c.id && !f.contact && !f.pen && !f.fk;
+  // Spielzüge gehen immer bei eigenem Ballbesitz, auch im Kontakt und nach Antippen eines Frei- oder Penaltys; es müssen nur genug Partner bereitstehen
+  return !!c && c.team === 'h' && !c.off && s.ball.held === c.id && !f.ground;
 }
 
 export const loopPartners = (s: MatchState): PlayerState[] => {
@@ -109,7 +110,7 @@ export function podTargets(s: MatchState, pod: number, option: 'pop' | 'back' | 
 
 /** Prüft einen Spielzug. Wirft RuleError mit deutscher Meldung. */
 export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
-  if (!canStartPlay(s)) throw new RuleError('Spielzüge gehen nur bei eigenem Ballbesitz ohne Kontakt, Frei- oder Penalty.');
+  if (!canStartPlay(s)) throw new RuleError('Spielzüge gehen nur bei eigenem Ballbesitz.');
   const has = (list: PlayerState[], id?: string) => !!id && list.some(p => p.id === id);
   switch (sp.play) {
     case 'loop':
