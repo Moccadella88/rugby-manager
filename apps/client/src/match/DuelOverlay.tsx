@@ -21,8 +21,9 @@ function Side({ s, team, rolling, spin }: { s: DuelSide; team: 'h' | 'g'; rollin
     <div className={`side ${team}`}>
       <span>{s.who}</span>
       {s.fixed ? <div className="die tgt">{s.fixed}</div> : <Die n={rolling ? spin : (s.roll ?? 1)} />}
-      <small>
-        {s.fixed ? 'Mindestwert' : rolling ? 'würfelt …' : `W6 ${s.roll} + ${s.stat} ${de(s.bonus ?? 0)} = ${de(s.total)}`}
+      {/* Alle Boni und Mali zusammengefasst als ein Faktor; die Einzelposten stehen im Tooltip */}
+      <small title={s.fixed || rolling ? undefined : `Faktor aus: ${s.stat ?? ''}`}>
+        {s.fixed ? 'Mindestwert' : rolling ? 'würfelt …' : `W6 ${s.roll} ${(s.bonus ?? 0) < 0 ? '−' : '+'} Faktor ${de(Math.abs(s.bonus ?? 0))} = ${de(s.total)}`}
       </small>
     </div>
   );

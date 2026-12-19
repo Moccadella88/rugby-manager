@@ -507,6 +507,10 @@ Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellunge
 - Anzeige: Frische-Balken in der Spielerkarte und eine Ampel (grün bis rot) bei jedem Spieler im Taktikboard, auch bei der Bank. Ein eingewechselter Spieler kommt mit seiner eigenen Frische.
 - Taktikboard: Wie im Aufstellungsbildschirm stehen bei jedem Spieler Größe, Gewicht, Tempo, Kraft, Tackle und Pass. Wählst du einen Spieler auf dem Feld und fährst über einen Bankspieler, siehst du beide im Vergleich.
 
+## Würfelfenster
+
+- Jede Probe zeigt nur noch den Wurf, einen zusammengefassten Faktor und die Summe, z. B. „W6 4 + Faktor 3,4 = 7,4“. Der Faktor enthält alle Boni und Mali (Werte, Fans, Führung, Fähigkeiten, Taktik, Distanz). Wer die Einzelposten sehen will, fährt mit der Maus über die Zeile (Tooltip).
+
 ## Flugkurve der Kicks
 
 - Jeder Kick fliegt auf einer Wurfparabel (ohne Luftwiderstand). Der Abflugwinkel hängt davon ab, wie weit der Kick im Verhältnis zur Kickweite des Kickers geht: Kurze Kicks sind steil, je näher an der Kickweite, desto flacher, bis 35°. Die Abflachung wächst quadratisch mit dem Anteil an der Kickweite, kurze Kicks bleiben also lange steil.
@@ -515,7 +519,7 @@ Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellunge
 
 ## Besondere Fähigkeiten und Schwächen
 
-Jeder Spieler hat keine, eine oder zwei besondere Eigenschaften. Sie stehen in der Aufstellung unter dem Namen (★ grün = Stärke, ▼ rot = Schwäche), mit Wirkung in den Spielerdetails und in der Spielerkarte im Spiel, und im Würfelfenster als eigener Posten (z. B. „Kicken+Box-Kick-Spezialist“).
+Jeder Spieler hat keine, eine oder zwei besondere Eigenschaften. Sie stehen in der Aufstellung unter dem Namen (★ grün = Stärke, ▼ rot = Schwäche), mit Wirkung in den Spielerdetails und in der Spielerkarte im Spiel, und fließen im Würfelfenster in den Faktor ein.
 
 | Eigenschaft | Art | Wirkung |
 |---|---|---|
