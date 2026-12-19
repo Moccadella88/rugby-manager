@@ -69,7 +69,7 @@ export class LocalMatchClient implements MatchClient {
     this.onError = onError;
     const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
     try {
-      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, scrumNotice: true, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: lineupToTeam(SAMPLE_SQUADS.g) } });
     } catch (err) { onError(err instanceof Error ? err.message : 'Fehler'); return; }
     this.lastAt = performance.now();
     // Vor dem Anstoß: Coin Toss, der Spieler entscheidet im Match-Bildschirm

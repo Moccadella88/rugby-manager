@@ -17,7 +17,7 @@ export class MatchStore {
       h: clubTeam(SAMPLE_SQUADS.h, lineup === undefined ? defaultLineup(SAMPLE_SQUADS.h) : (lineup as string[]), club && typeof club === 'object' ? (club as ClubMatchData) : null),
       g: lineupToTeam(SAMPLE_SQUADS.g),
     };
-    const initial = createMatch({ id, seed, teams, minutes: minutes === undefined ? undefined : Number(minutes) });
+    const initial = createMatch({ id, seed, teams, scrumNotice: true, minutes: minutes === undefined ? undefined : Number(minutes) });
     // Vor dem Anstoß steht der Coin Toss: Der Client schickt den Kick-off mit der Entscheidung
     this.matches.set(id, { state: initial, commands: [], lastAt: Date.now() });
     return { state: initial, events: [] };

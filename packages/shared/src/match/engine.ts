@@ -101,8 +101,25 @@ const DEPTH_SHIFT = 2.5, DEPTH_EDGE = 0.5, RUCK_TEMPO = 0.5;
 const TICKER_KINDS = ['TRY', '+2 CONVERSION', '+3', 'DROP-GOAL GAST', 'PENALTY', 'FREE KICK', 'GELBE KARTE', 'ROTE KARTE', 'TURNOVER', 'INTERCEPT', '50:22', 'HALBZEIT', 'ABPFIFF', 'VORPASS', 'VORTEIL VORBEI', 'WECHSEL'];
 /** Anspielstationen beim Fang eines Kicks: seitlicher Abstand zum Fänger und wie weit dahinter (Meter) */
 const SUPPORT_W = 6, SUPPORT_BACK = 1.5;
+/** Begründung mit Regel für ein Scrum (wie beim Penalty), nach dem Grund */
+export function scrumLaw(why: string, feed: TeamId): string {
+  const team = feed === 'h' ? 'Rot' : 'Weiß', other = feed === 'h' ? 'Weiß' : 'Rot';
+  if (/Vorpass/.test(why)) return `Vorpass (Law 11): Der Ball darf nur seitlich oder nach hinten gepasst werden. Steht der Empfänger flach, besonders beim Pass in den Lauf, rutscht der Ball leichter nach vorn. Sanktion: Scrum für das andere Team, also ${team}.`;
+  if (/Knock-on/.test(why)) return `Knock-on (Law 11): Der Ball ist ${other} nach vorn aus den Händen gefallen und hat den Boden oder einen anderen Spieler berührt. Kann der Gegner keinen Vorteil daraus ziehen, gibt es ein Scrum für das Team ohne Fehler, also ${team}.`;
+  if (/Maul/.test(why)) return `Erfolgloser Maul (Law 16): Kommt ein Maul zum Stehen oder bewegt sich nicht mehr vorwärts und der Ball wird nicht in angemessener Zeit gespielt, bekommt das Team das Scrum, das beim Entstehen des Mauls nicht im Ballbesitz war, also ${team}.`;
+  if (/Einwurf nicht gerade/.test(why)) return `Schiefer Einwurf (Law 18): Der Ball muss gerade über die Mittellinie der Gasse geworfen werden. Bei einem schiefen Wurf wählt der Gegner Lineout oder Scrum; ${team} nimmt das Scrum mit eigenem Einwurf.`;
+  if (/10-m-Linie|Kick-off geht direkt ins Aus|Restart-Kick|22-m-Linie nicht/.test(why)) return `Restart-Fehler (Law 12): Der Kick-off muss die 10-m-Linie erreichen (auch nach dem Aufspringen) und darf nicht direkt ins Aus gehen, ein Drop-out muss die 22-m-Linie überqueren. Sonst wählt der Gegner, hier ${team}, unter anderem ein Scrum in der Mitte.`;
+  if (/Malfeld|Abstoßpunkt/.test(why)) return `Ball im Malfeld tot (Law 21): Hat der Angreifer den Ball ins Malfeld gebracht und er geht dort ins Aus, wählt der Verteidiger den 22-m-Drop-out oder ein Scrum an der Stelle, wo der Ball getreten wurde. ${team} wirft ein.`;
+  return '';
+}
+
 /** Neustart: Jäger des kickenden Teams sind die Spieler bis so weit seitlich vom Landepunkt (ohne Flügel und Fullback) */
 const KO_RUSH_W = 22;
+/**
+ * Box-Kick: kurzer, kontrollierter Kick des Gedrängehalbs, sein Spezialgebiet (Bonus auf die Kickprobe, Distanz zählt erst ab 20 m).
+ * Verzieht er doch, landet der Ball nur bis 7 m neben dem Ziel.
+ */
+export const BOX_SKILL = 1.5, BOX_MISS = 7;
 /**
  * Flugzeit eines Kick-offs oder Drop-outs: Kurze Neustarts werden steil getreten (bis 3,6 s in der Luft, die Jäger kommen unter den Ball),
  * je weiter der Kick, desto flacher und kürzer ist er in der Luft.
@@ -253,7 +270,7 @@ export class MatchEngine {
         const dc = f.deadChoice;
         if (!dc) throw new RuleError('Gerade gibt es keine Wahl nach Law 21.11.');
         f.deadChoice = null;
-        this.act(() => (cmd.pick === 'scrum' ? this.scrum(dc.x, dc.y, 'h', 'Rot wählt das Scrum am Abstoßpunkt (Law 21.11).') : this.dropOut('h')));
+        this.act(() => (cmd.pick === 'scrum' ? this.scrum(dc.x, dc.y, 'h', 'Rot wählt das Scrum am Abstoßpunkt (Law 21.11).', false) : this.dropOut('h')));
         return;
       }
       case 'shortko': {
@@ -326,7 +343,7 @@ export class MatchEngine {
         const n = f.notice;
         if (!n) throw new RuleError('Es gibt nichts zu bestätigen.');
         f.notice = null;
-        this.act(() => (n.kind === 'pen' ? this.penaltyAwayGo(n.x, n.y) : this.freeKickAwayGo(n.x, n.y)));
+        this.act(() => (n.kind === 'pen' ? this.penaltyAwayGo(n.x, n.y) : n.kind === 'scrum' ? this.scrumGo(n.x, n.y, n.feed ?? 'h') : this.freeKickAwayGo(n.x, n.y)));
         return;
       }
       case 'restart': {
@@ -363,7 +380,7 @@ export class MatchEngine {
         return;
       case 'pscrum':
         if (!homeBall || f.pen !== c.id) throw new RuleError('Kein Penalty.');
-        this.act(() => this.scrum(c.x, c.y, 'h', 'Heim wählt Scrum statt Penalty.'));
+        this.act(() => this.scrum(c.x, c.y, 'h', 'Heim wählt Scrum statt Penalty.', false));
         return;
       case 'play': {
         if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
@@ -1251,7 +1268,11 @@ export class MatchEngine {
   }
 
   /** Gedränge (Law 19): Einwurf für das nicht schuldige Team. */
-  scrum(x: number, y: number, feed: TeamId, why: string): void {
+  /**
+   * Scrum (Law 19) nach einem Fehler: Wie beim Penalty sieht der Manager erst, wofür es das Scrum gibt (mit Regel), und bestätigt.
+   * ask = false: Das Team hat das Scrum selbst gewählt (statt Penalty, Drop-out oder Neustart), dann ohne Rückfrage.
+   */
+  scrum(x: number, y: number, feed: TeamId, why: string, ask = true): void {
     this.addTime(STOP.scrum);
     this.s.flags.kickOff = null;
     this.deadBall();
@@ -1262,9 +1283,14 @@ export class MatchEngine {
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('SCRUM');
     this.log(`${why} Scrum bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[feed]}.`);
-    if (/Knock-on/.test(why)) this.explain(`Knock-on (Law 11): Der Ball ist nach vorn gefallen. Das Team, das den Fehler nicht gemacht hat (${feed === 'h' ? 'Rot' : 'Weiß'}), bekommt das Scrum und wirft ein.`);
-    else if (/Maul/.test(why)) this.explain('Maul gestoppt (Law 16): Kommt der Maul zum Stehen und der Ball ist nicht spielbar, bekommt das Team das Scrum, das beim Entstehen des Mauls nicht den Ball hatte.');
-    else if (/10-m-Linie|Kick-off geht direkt ins Aus|Restart-Kick|22-m-Linie nicht/.test(why)) this.explain('Restart-Fehler (Law 12): Der Kick-off muss die 10-m-Linie erreichen (auch nach dem Aufspringen) und darf nicht direkt ins Aus gehen, ein Drop-out muss die 22-m-Linie überqueren. Sonst bekommt der Gegner das Scrum mit eigenem Einwurf.');
+    const law = scrumLaw(why, feed);
+    if (law) this.explain(law);
+    if (!ask || !this.s.scrumNotice) return this.scrumGo(x, y, feed);
+    this.s.flags.notice = { kind: 'scrum', x, y, why: `${why.replace(/\.$/, '')}.${law ? ' ' + law : ''}`, feed };
+  }
+
+  /** Scrum nach der Bestätigung aufbauen und ausspielen. */
+  scrumGo(x: number, y: number, feed: TeamId): void {
     const fm = scrumFormation(x, y, feed), fe = feed + '9';
     this.anim(900, this.formationMoves(fm), { to: { x: fm[fe].x + 0.9, y: fm[fe].y - 0.9 }, h: 0 });
     this.hold(fe);
@@ -1623,8 +1649,7 @@ export class MatchEngine {
     const tr = throwResult(roll, pas, target);
     if (tr === 'crooked') {
       this.log(`Einwurf nicht gerade (W6 ${roll} + Passen ${pas} + 1 gegen ${THROW_NEED[target]}): Scrum für ${this.s.teamNames[opp]} (Law 18).`, thr === 'h' ? 'bad' : 'ok');
-      this.explain(`Schiefer Einwurf (Law 18): Der Hooker Nr. ${hooker.n} ${hooker.name} muss den Ball gerade über die Mitte der Gasse werfen. Wie gut das klappt, hängt von seinem Passen ab. Bei einem schiefen Wurf bekommt der Gegner das Scrum.`);
-      return this.scrum(ls.x, e + sd * 15, opp, 'Einwurf nicht gerade.');
+      return this.scrum(ls.x, e + sd * 15, opp, `Einwurf nicht gerade: Hooker Nr. ${hooker.n} ${hooker.name} wirft schief.`);
     }
     if (tr === 'miss') {
       // Gerade, aber zu kurz oder zu lang: Der Fänger kommt nicht ran, der Ball fällt in die Gasse und wird erkämpft
@@ -1721,7 +1746,7 @@ export class MatchEngine {
       b: { team: 'g', who: `${this.s.teamNames.g}: ${def.length} binden`, stat: 'Stürmer', bonus: stop },
       tie: 'a', win: 'Der Maul rollt!', lose: 'Der Maul steht!',
     });
-    if (!r.win) return this.scrum(j.x, j.y, 'g', 'Maul gestoppt, der Ball ist nicht spielbar: Scrum für den Gegner (Law 16).');
+    if (!r.win) return this.scrum(j.x, j.y, 'g', 'Maul gestoppt: Der Rot-Maul steht und der Ball kommt nicht heraus.');
     const gain = (r.ta - r.tb) * 2 + 1, to = Math.min(TRY + 1, j.x + gain);
     this.anim(Math.max(500, gain * 120), [j, ...pack, ...def].map(p => [p, inField({ x: p.x + (to - j.x), y: p.y })] as [PlayerState, Vec]), undefined, 'lin');
     this.hold(j.id);
@@ -1886,9 +1911,8 @@ export class MatchEngine {
     this.anim(Math.max(300, 250 + dist(from, at) * 22), [], { to: inField({ x: at.x + fx * 1.2, y: at.y }), h: 0.12 }, 'lin');
     this.banner(from.team === 'h' ? 'VORPASS' : 'VORPASS GAST');
     this.log(`Vorpass! ${from.team === 'g' ? 'Gast ' : ''}Nr. ${from.n} spielt den Ball ${inRun ? 'in den Lauf von' : 'auf'} Nr. ${to.n} nach vorn (Risiko ${Math.round(risk * 100)} %).`, from.team === 'h' ? 'bad' : 'ok');
-    this.explain(`Vorpass (Law 11): Der Ball darf nur seitlich oder nach hinten gepasst werden. Steht der Empfänger flach, besonders beim Pass in den Lauf, rutscht der Ball leichter nach vorn. Je tiefer er steht, desto sicherer. Es gibt ein Scrum für ${opp === 'h' ? 'Rot' : 'Weiß'}.`);
     if (from.team === 'h' ? this.advBackHome('Vorpass.') : this.advBackGuest('Vorpass.')) return true;
-    this.scrum(from.x, from.y, opp, 'Vorpass.');
+    this.scrum(from.x, from.y, opp, `Vorpass von ${from.team === 'g' ? 'Gast ' : ''}Nr. ${from.n} ${from.name} auf Nr. ${to.n}.`);
     return true;
   }
 
@@ -1920,7 +1944,7 @@ export class MatchEngine {
         tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
       });
       this.anim(300 + dd * 22, inRun ? [[r, cp]] : [], { to: { x: cp.x + 0.9, y: cp.y - 0.9 }, h: 0.12 }, inRun ? 'lin' : undefined);
-      if (!res.win) { this.log(`Pass von Nr. ${c.n} auf Nr. ${r.n} misslingt.`, 'bad'); return this.scrum(r.x, r.y, 'g', 'Knock-on.'); }
+      if (!res.win) { this.log(`Pass von Nr. ${c.n} auf Nr. ${r.n} misslingt.`, 'bad'); return this.scrum(r.x, r.y, 'g', `Knock-on: Nr. ${r.n} ${r.name} lässt den Pass von Nr. ${c.n} fallen.`); }
       this.hold(r.id);
       this.s.carrier = r.id;
       this.log(`Nr. ${c.n} passt ${Math.round(dd)} m ${inRun ? 'in den Lauf von' : 'auf'} Nr. ${r.n}.`, 'ok');
@@ -1994,7 +2018,7 @@ export class MatchEngine {
           tie: 'b', win: 'Offload kommt an!', lose: 'Ball geht verloren: Knock-on!',
         });
         this.anim(300, [], { to: { x: r.x + 0.9, y: r.y - 0.9 }, h: 0.05 });
-        if (!res.win) return this.scrum(r.x, r.y, 'g', 'Offload misslingt.');
+        if (!res.win) return this.scrum(r.x, r.y, 'g', `Knock-on: Der Offload von Nr. ${c.n} auf Nr. ${r.n} ${r.name} geht verloren.`);
         this.hold(r.id);
         this.s.carrier = r.id;
         this.log(`Nr. ${c.n} wird getackelt, legt aber auf Nr. ${r.n} ab!`, 'ok');
@@ -2032,7 +2056,7 @@ export class MatchEngine {
             if (this.rnd() < 0.5) {
               this.log(`Nr. ${d.n} ${d.name} trifft Nr. ${c.n} hart, der Ball springt nach vorn aus den Händen!`, 'bad');
               this.ps(c, 'errors');
-              return this.scrum(c.x, c.y, 'g', 'Knock-on im Tackling.');
+              return this.scrum(c.x, c.y, 'g', `Knock-on im Tackling: Nr. ${c.n} ${c.name} verliert den Ball nach vorn.`);
             }
             this.log(`Nr. ${d.n} ${d.name} reißt Nr. ${c.n} den Ball im Tackling aus den Händen!`, 'bad');
             this.stat('g', 'turnovers'); this.ps(d, 'turnovers');
@@ -2120,7 +2144,7 @@ export class MatchEngine {
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
     });
     this.anim(Math.max(300, 250 + dd * 22), [...moves, [to, at]], { to: { x: at.x + 0.9, y: at.y - 0.9 }, h: 0.1 }, 'lin');
-    if (!res.win) { this.log(`Pass von Nr. ${from.n} auf Nr. ${to.n} misslingt.`, 'bad'); this.scrum(to.x, to.y, 'g', 'Knock-on.'); return false; }
+    if (!res.win) { this.log(`Pass von Nr. ${from.n} auf Nr. ${to.n} misslingt.`, 'bad'); this.scrum(to.x, to.y, 'g', `Knock-on: Nr. ${to.n} ${to.name} lässt den Pass von Nr. ${from.n} fallen.`); return false; }
     this.hold(to.id);
     this.s.carrier = to.id;
     return true;
@@ -2387,11 +2411,11 @@ export class MatchEngine {
     const r = this.duel({
       pa: c,
       title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : grub ? 'Grubber' : cross ? 'Cross-Kick' : box ? 'Box-Kick' : 'Kick',
-      a: { who: `Nr. ${c.n} ${c.name}`, stat: stand ? 'Kicken+im Stand' : 'Kicken', bonus: c.kck + (stand ? STAND_BONUS : 0) },
-      b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : 15)) },
+      a: { who: `Nr. ${c.n} ${c.name}`, stat: (stand ? 'Kicken+im Stand' : 'Kicken') + (box ? '+Box-Kick-Technik' : ''), bonus: c.kck + (stand ? STAND_BONUS : 0) + (box ? BOX_SKILL : 0) },
+      b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : box ? 20 : 15)) },
       tie: 'a', win: 'Präziser Kick!', lose: 'Der Kick verzieht.',
     });
-    const m = r.ta - r.tb, sc = m >= 2 ? 1.5 : m >= 0 ? 5 : 11, a = this.rnd() * Math.PI * 2;
+    const m = r.ta - r.tb, sc = m >= 2 ? 1.5 : m >= 0 ? 5 : box ? BOX_MISS : 11, a = this.rnd() * Math.PI * 2;
     const wd = windDrift(this.s.wind, c, o);
     const L = { x: clamp(o.x + wd.x + Math.cos(a) * sc, 0.5, W - 0.5), y: o.y + wd.y + Math.sin(a) * sc };
     if (Math.hypot(wd.x, wd.y) >= 3) this.log(`Der Wind versetzt den Ball um ${Math.round(Math.hypot(wd.x, wd.y))} m.`);
@@ -2559,7 +2583,7 @@ export class MatchEngine {
       if (pr !== 6 && pr + from.pas + to.bsi + this.morale('g') < need) {
         this.stat('g', 'handlingErrors'); this.ps(from, 'errors');
         this.log(`Gast: Pass von Nr. ${from.n} auf Nr. ${to.n} fällt herunter (W6 ${pr}, ${Math.round(pd)} m).`, 'ok');
-        return this.scrum(to.x, to.y, 'h', 'Knock-on des Gasts.');
+        return this.scrum(to.x, to.y, 'h', `Knock-on des Gasts: Nr. ${to.n} ${to.name} lässt den Pass von Nr. ${from.n} fallen.`);
       }
       this.hold(to.id);
       this.lastPass = { from: from.id, to: to.id };
@@ -2668,7 +2692,7 @@ export class MatchEngine {
         if (this.rnd() < 0.5) {
           this.stat('g', 'handlingErrors'); this.ps(run, 'errors');
           this.log(`Heim Nr. ${d.n} ${d.name} trifft Gast Nr. ${run.n} hart, der Ball springt nach vorn aus den Händen!`, 'ok');
-          return this.scrum(run.x, run.y, 'h', 'Knock-on des Gasts im Tackling.');
+          return this.scrum(run.x, run.y, 'h', `Knock-on des Gasts im Tackling: Nr. ${run.n} ${run.name} verliert den Ball nach vorn.`);
         }
         this.log(`Heim Nr. ${d.n} ${d.name} reißt Gast Nr. ${run.n} den Ball im Tackling aus den Händen!`, 'ok');
         this.stat('h', 'turnovers'); this.ps(d, 'turnovers');
@@ -2753,7 +2777,7 @@ export class MatchEngine {
       if (r.win) {
         // Law 16: Maul kommt zum Stehen und der Ball ist nicht spielbar: Scrum für das Team, das den Ball nicht hatte
         this.anim(300, []);
-        return this.scrum(c.x, c.y, 'h', 'Maul gestoppt, der Ball ist nicht spielbar: Scrum für Heim (Law 16).');
+        return this.scrum(c.x, c.y, 'h', 'Maul gestoppt: Der Weiß-Maul steht und der Ball kommt nicht heraus.');
       }
       gain = (r.tb - r.ta) * 2 + 1;
     } else gain = 5 + this.d6();
@@ -2880,13 +2904,14 @@ export class MatchEngine {
     T = { x: clamp(T.x, grubTarget(what) ? 2 : OWN_TRY + 6, 118), y: T.y };
     const grub = what.includes('Grubber');
     this.stat('g', 'kicks');
-    const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team), diff = 1 + Math.floor(dd / 15);
+    const box = what.includes('Box-Kick');
+    const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team) + (box ? BOX_SKILL : 0), diff = box ? Math.floor(dd / 20) : 1 + Math.floor(dd / 15);
     this.ps(kicker, 'kicks'); if (tot >= diff) this.ps(kicker, 'kicksGood');
-    const sc = tot - diff >= 2 ? 1.5 : tot >= diff ? 5 : 11, a = this.rnd() * Math.PI * 2;
+    const sc = tot - diff >= 2 ? 1.5 : tot >= diff ? 5 : box ? BOX_MISS : 11, a = this.rnd() * Math.PI * 2;
     const wd = grub ? { x: 0, y: 0 } : windDrift(this.s.wind, kicker, T);
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 0.5, W - 0.5), y: T.y + wd.y + Math.sin(a) * sc };
     this.log(`Gast Nr. ${kicker.n} ${kicker.name} ${what} (W6 ${roll} + Kicken ${kicker.kck}).`, 'bad');
-    return this.flyAndLand(kicker, L, { grub, box: what.includes('Box-Kick') });
+    return this.flyAndLand(kicker, L, { grub, box });
   }
 
   /**
@@ -3273,7 +3298,7 @@ export class MatchEngine {
     // Weiß verteidigt: Scrum, wenn der Abstoßpunkt außerhalb der eigenen 22 liegt
     if (from.x < OPP_22) {
       this.log(`Der Ball geht im Weiß-Malfeld ins Aus. Weiß wählt das Scrum am Abstoßpunkt.`, 'bad');
-      return this.scrum(from.x, from.y, 'g', 'Law 21.11: Scrum am Abstoßpunkt.');
+      return this.scrum(from.x, from.y, 'g', 'Der Ball ist im Weiß-Malfeld ins Aus gegangen, Weiß wählt das Scrum am Abstoßpunkt.', false);
     }
     this.log('Der Ball geht im Weiß-Malfeld ins Aus. Weiß wählt den 22-m-Drop-out.', 'bad');
     return this.dropOut('g');
@@ -3492,7 +3517,7 @@ export class MatchEngine {
       this.log(`${tn[rec]} lässt den Kick-off wiederholen (Law 12).`);
       return k.team === 'h' ? this.homeKickoff() : this.kickoff(false);
     }
-    return this.scrum(HALFWAY, 35, rec, `${sk.why}. ${tn[rec]} wählt das Scrum in der Mitte.`);
+    return this.scrum(HALFWAY, 35, rec, `${sk.why}. ${tn[rec]} wählt das Scrum in der Mitte.`, rec === 'g');
   }
 
   /** Versuch (5) und sichtbare Erhöhung in Linie mit der Ablage (Law 8), danach Anstoß. */

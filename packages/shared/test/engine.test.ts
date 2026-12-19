@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { engineMs, BIP_FACTOR, restartHang,
+import { scrumLaw, engineMs, BIP_FACTOR, restartHang,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -2037,4 +2037,21 @@ test('Durchbruch zum Try: Läufer zieht im Malfeld Richtung Mitte, bis ein Gegne
   const ev2 = e2.finish();
   assert.ok(!logs(ev2).some(t => /läuft im Malfeld/.test(t)));
   assert.equal(off(ev2), 27);
+});
+
+test('Scrum nach einem Fehler: Grund mit Regel anzeigen und bestätigen (wie beim Penalty)', () => {
+  const s0 = structuredClone(started(4)); s0.scrumNotice = true; s0.flags.adv = null; s0.flags.gadv = null;
+  const e = new MatchEngine(s0);
+  e.act(() => e.scrum(60, 35, 'h', 'Maul gestoppt: Der Weiß-Maul steht und der Ball kommt nicht heraus.'));
+  const s = e.finish() && e.s;
+  assert.equal(s.flags.notice?.kind, 'scrum');
+  assert.equal(s.flags.notice?.feed, 'h');
+  assert.match(s.flags.notice!.why, /Law 16/);
+  assert.throws(() => applyCommand(s, { type: 'turn', orders: [] }), RuleError);
+  const r = applyCommand(s, { type: 'ack' });
+  assert.equal(r.state.flags.notice, null);
+  assert.ok(r.events.some(ev => ev.type === 'log' && /Gewicht der Packungen/.test(ev.text)));
+  // Selbst gewähltes Scrum (statt Penalty) ohne Rückfrage; Begründungen für alle Scrum-Gründe
+  for (const why of ['Knock-on: Nr. 12 lässt den Pass fallen.', 'Vorpass von Nr. 10 auf Nr. 12.', 'Einwurf nicht gerade: Hooker wirft schief.', 'Der Kick-off geht direkt ins Aus.', 'Der Drop-out überquert die 22-m-Linie nicht (Law 12).'])
+    assert.match(scrumLaw(why, 'g'), /Law \d+/, why);
 });

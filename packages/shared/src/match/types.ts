@@ -67,7 +67,8 @@ export interface MatchFlags {
   /** Scrum gewonnen: Sobald die 9 den Ball spielt, öffnet sich das Scrum und die Flanker sprinten zum Ball */
   scrumOpen?: boolean | null;
   /** Penalty oder Free Kick für Gast: Grund wird angezeigt und muss bestätigt werden */
-  notice?: { kind: 'pen' | 'fk'; x: number; y: number; why: string } | null;
+  /** Entscheidung des Schiedsrichters, die der Manager erst liest und bestätigt (Penalty/Free Kick für Weiß, jedes Scrum nach einem Fehler) */
+  notice?: { kind: 'pen' | 'fk' | 'scrum'; x: number; y: number; why: string; feed?: TeamId } | null;
   /** Phasen seit dem letzten toten Ball (lange Sequenzen machen müde) */
   seq?: number;
   /** Erschöpfter Spieler, der nach dem Ruck noch im Abseits steht; n = verbleibende Phasen */
@@ -197,6 +198,8 @@ export interface MatchState {
   toss?: Toss;
   /** Zuschauer: daraus der Moralbonus beider Teams in jeder Probe */
   crowd?: Crowd;
+  /** Jedes Scrum nach einem Fehler erst mit Begründung zeigen und bestätigen lassen (wie beim Penalty) */
+  scrumNotice?: boolean;
   /** Seitenwahl: swap = Heim spielt in der 1. Halbzeit auf das andere Tor (Bildschirm gespiegelt); first = wer die 1. Halbzeit anstößt */
   ends?: { swap: boolean; first: TeamId };
   /** Wind zu Spielbeginn aus Sicht des Bildschirms (ungespiegelt), für die Seitenwahl */
