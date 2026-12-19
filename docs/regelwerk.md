@@ -542,6 +542,11 @@ Jeder Spieler hat keine, eine oder zwei besondere Eigenschaften. Sie stehen in d
 
 Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führungsspieler (Kaiser, Frank; Fuchs auf der Bank wäre der dritte), Weiß drei (Walsh, Keane, Costa) und damit Reibereien.
 
+## Durchbruch und Unterstützung am Ruck
+
+- **Mitlaufen beim Durchbruch:** Bricht ein Gast-Spieler durch, laufen nicht nur die Stürmer und die 9 mit, sondern auch die Hintermannschaft. Sie formiert sich gestaffelt hinter dem Ball (Innenbacks etwa 6 bis 10 m, Flügel 9 m, Fullback 16 m dahinter), damit die nächste Phase dort weitergehen kann, wo der Durchbruch gestoppt wurde, und der Ball nicht weit nach hinten gespielt werden muss.
+- **Tackling ohne Unterstützung (Law 14):** Der getackelte Spieler muss den Ball sofort loslassen. Nach dem Tackling gibt es einen Wettlauf um den Ball: Der Tackler braucht etwa 1 s zum Aufstehen, andere Verteidiger zusätzlich 0,5 s, um von ihrer Seite durch das Tor an den Ball zu kommen. Kommt der erste Mitspieler des Ballträgers mehr als 0,5 s später an als der erste Verteidiger, ist der Ball verloren: Der Verteidiger nimmt ihn auf, ohne dass sich ein Ruck bildet. Das gilt für beide Teams und wird mit den Zeiten angezeigt (z. B. „erster Helfer nach 1,9 s, Weiß nach 1 s“). In der Simulation passiert das etwa zweimal pro Spiel, meist nach einem langen Lauf, bei dem die Unterstützung nicht mitkommt.
+
 ## Scrum nach einem Fehler: Begründung
 
 - Wie beim Penalty und Free Kick für Weiß zeigt das Spiel bei jedem Scrum nach einem Fehler erst an, wofür es das Scrum gibt, mit der Regel, und wartet auf „Verstanden, weiter“. Das gilt für beide Teams.

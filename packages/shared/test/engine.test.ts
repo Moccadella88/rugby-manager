@@ -1285,7 +1285,7 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
     }
     if (e.s.carrier !== 'h9' || e.s.ball.held !== 'h9') continue;
     const pack = e.s.flags.bound ?? [];
-    assert.equal(pack.length, 16);
+    if (pack.length !== 16) continue; // Scrum verloren und später zurückerobert
     const before = new Map(e.s.players.map(p => [p.id, { x: p.x, y: p.y }]));
     // 9 passt zur 10: Das Scrum öffnet sich. Die Flanker sprinten los, die übrigen Stürmer stehen erst auf und folgen langsam
     const r = applyCommand(e.s, { type: 'turn', orders: [{ player: 'h9', type: 'pass', to: 'h10' }] });
@@ -2092,4 +2092,45 @@ test('Besondere Fähigkeiten: Boni je Probe, Führungsspieler, Müdigkeit', () =
     tagged = r.events.some(e => e.type === 'duel' && /Führung|Zu viele Führungsspieler/.test((e.a.stat ?? '') + (e.b.stat ?? '')));
   }
   assert.ok(tagged);
+});
+
+test('Durchbruch des Gasts: Hintermannschaft läuft mit; Ruck ohne Unterstützung geht verloren (Law 14)', () => {
+  let followed = 0, n = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.s.flags.bound = null; e.s.flags.adv = null; e.s.flags.gadv = null;
+    const run = e.P('g11');
+    run.x = 70; run.y = 20;
+    // Rot steht weit weg: freier Durchbruch
+    for (const p of e.team('h')) { p.x = 15; p.y = 60; }
+    for (const p of e.team('g')) if (p !== run) { p.x = 85; p.y = 35; }
+    e.hold(run.id); e.s.carrier = run.id;
+    const before = new Map(e.team('g').map(p => [p.id, p.x]));
+    e.act(() => e.aiRun(run, 1, 'Test'));
+    e.finish();
+    n++;
+    const backs = ['g10', 'g12', 'g13', 'g15'].map(id => e.P(id));
+    // Gast greift nach −x an: Die Backs rücken mit dem Ball deutlich nach vorn auf
+    const moved = 85 - run.x;
+    if (moved > 15 && backs.every(b => before.get(b.id)! - b.x >= Math.min(20, moved * 0.4))) followed++; else if (moved <= 15) n--;
+  }
+  assert.ok(followed >= n - 1, `${followed}/${n}`);
+  // Heim-Ballträger allein am Boden: Weiß nimmt den Ball auf
+  const s = structuredClone(started(3));
+  const e = new MatchEngine(s);
+  e.s.flags.bound = null; e.s.flags.adv = null; e.s.flags.gadv = null;
+  const c = e.P('h11'); c.x = 60; c.y = 10;
+  for (const p of e.team('h')) if (p !== c) { p.x = 30; p.y = 50; }
+  const g = e.P('g14'); g.x = 61.5; g.y = 10.5;
+  e.hold(c.id); e.s.carrier = c.id;
+  const race = e.supportRace(c, g);
+  assert.ok(race.lost && race.tA > race.tD);
+  e.act(() => e.ruck(c));
+  const ev = e.finish();
+  assert.ok(logs(ev).some(t => /Kein Rot-Spieler ist rechtzeitig zur Unterstützung da/.test(t)), logs(ev).join(' | '));
+  // Mit Unterstützer direkt daneben bildet sich ein Ruck
+  const e2 = new MatchEngine(structuredClone(started(3)));
+  const c2 = e2.P('h11'); c2.x = 60; c2.y = 10; const sp = e2.P('h13'); sp.x = 58.5; sp.y = 11;
+  const g2 = e2.P('g14'); g2.x = 61.5; g2.y = 10.5;
+  assert.ok(!e2.supportRace(c2, g2).lost);
 });

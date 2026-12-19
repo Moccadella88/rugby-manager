@@ -130,6 +130,8 @@ export function scrumLaw(why: string, feed: TeamId): string {
 
 /** Neustart: Jäger des kickenden Teams sind die Spieler bis so weit seitlich vom Landepunkt (ohne Flügel und Fullback) */
 const KO_RUSH_W = 22;
+/** Ruck: So lange braucht der Tackler, um aufzustehen und den Ball zu spielen; so viel später darf der erste Helfer kommen */
+export const TACKLER_UP = 1.0, SUPPORT_SLACK = 0.5, DEF_GATE = 0.5;
 /**
  * Box-Kick: kurzer, kontrollierter Kick des Gedrängehalbs, sein Spezialgebiet (Bonus auf die Kickprobe, Distanz zählt erst ab 20 m).
  * Verzieht er doch, landet der Ball nur bis 7 m neben dem Ziel.
@@ -596,6 +598,25 @@ export class MatchEngine {
     const h = this.P(b.held);
     b.x = h.x + 0.9; b.y = h.y - 0.9; b.held = null;
     this.ev.push({ type: 'hold', id: null, x: b.x, y: b.y });
+  }
+
+  /**
+   * Wettlauf zum Ball nach dem Tackling (Law 14): Der Getackelte muss den Ball sofort freigeben. Kommt der erste Mitspieler
+   * deutlich später an als der erste Gegner auf den Beinen (der Tackler braucht etwa 1 s zum Aufstehen), ist der Ball weg.
+   */
+  supportRace(c: PlayerState, tk: PlayerState | null): { lost: boolean; tA: number; tD: number; taker: PlayerState | null } {
+    const t = c.team, dir = t === 'h' ? 1 : -1;
+    const need = (p: PlayerState) => REACT + Math.max(0, dist(p, c) - 1) / Math.max(p.spd, 1);
+    const own = this.team(t).filter(p => p !== c && !p.off && (p.x - c.x) * dir <= 1);
+    const opp = this.team(t === 'h' ? 'g' : 'h').filter(p => !p.off && p !== tk);
+    const tA = Math.min(99, ...own.map(need));
+    // Andere Verteidiger müssen erst durch das Tor von ihrer Seite an den Ball (Law 15)
+    const cand = opp.map(p => ({ p, t: need(p) + DEF_GATE }));
+    if (tk) cand.push({ p: tk, t: TACKLER_UP });
+    cand.sort((a, b) => a.t - b.t);
+    const first = cand[0];
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    return { lost: !!first && tA > first.t + SUPPORT_SLACK, tA: r1(tA), tD: r1(first?.t ?? 99), taker: first?.p ?? null };
   }
 
   /** Lage für Fähigkeiten: liegt das Team zurück, ist es eine knappe Schlussphase? */
@@ -1455,6 +1476,16 @@ export class MatchEngine {
     // Nur wer den Ruck in 3 Sekunden erreicht, kann helfen (Law 15: von der eigenen Seite)
     const near = this.team('g').filter(p => !p.off && canSupport(p, c)).sort((a, b) => dist(a, c) - dist(b, c));
     const tk = near[0] && dist(near[0], c) <= 5 ? near[0] : null;
+    // Kein Rot-Spieler kann den Ruck rechtzeitig erreichen (Law 14): Der Getackelte muss loslassen, der erste Weiß-Verteidiger hat freies Spiel
+    const race = this.supportRace(c, tk);
+    if (race.lost) {
+      const taker = race.taker ?? near[0];
+      this.bound = new Set([c.id]);
+      this.ps(taker, 'turnovers');
+      this.log(`Kein Rot-Spieler ist rechtzeitig zur Unterstützung da (erster Helfer nach ${race.tA} s, Weiß nach ${race.tD} s): Nr. ${c.n} muss den Ball am Boden loslassen, Gast Nr. ${taker.n} ${taker.name} nimmt ihn auf.`, 'bad');
+      this.explain('Tackling ohne Unterstützung (Law 14): Der getackelte Spieler muss den Ball sofort loslassen oder ablegen. Ist kein Mitspieler da, um einen Ruck zu bilden, darf der erste Gegner auf den Beinen den Ball von seiner Seite aufnehmen. Unterstützer sollten deshalb in der Nähe des Ballträgers bleiben.');
+      return this.turnover(c.x, c.y, 'Ohne Unterstützung am Boden.');
+    }
     const want = c.x >= OPP_22 ? 2 : c.x >= HALFWAY ? (this.rnd() < 0.5 ? 1 : 2) : this.rnd() < 0.4 ? 0 : 1;
     // Zusätzliche Gast-Spieler dürfen nur von ihrer Seite (onside) in den Ruck
     const joiners = near.slice(1).filter(p => !p.off && p.x >= c.x - 1);
@@ -2727,6 +2758,13 @@ export class MatchEngine {
       // Die 9 folgt dem Ball, um am nächsten Kontakt wieder den Ball zu spielen
       const g9 = this.P('g9');
       if (g9 !== run && !g9.off && !this.bound.has(g9.id) && dist(g9, stop) > 2) mv.push([g9, inField(stepToward(g9, { x: stop.x + 2, y: stop.y }, g9.spd * E))]);
+      // Die Hintermannschaft läuft mit dem Ball mit und formiert sich gestaffelt dahinter für die nächste Phase
+      for (const g of this.team('g')) {
+        if (g === run || g === g9 || g.n <= 8 || g.off || this.bound.has(g.id)) continue;
+        const depth = g.n === 15 ? 16 : g.n === 11 || g.n === 14 ? 9 : 6 + (g.n - 10) * 1.5;
+        const to = { x: stop.x + depth, y: clamp(stop.y + (g.y - stop.y) * 0.85, 4, H - 4) };
+        if (dist(g, to) > 1) mv.push([g, inField(stepToward(g, to, g.spd * E))]);
+      }
       this.anim(Math.max(350, 900 * E), mv);
       if (run.x <= OWN_TRY) return this.aiTry(run);
       if (!tk) { this.log(`Gast: Nr. ${run.n} findet eine Lücke, ${Math.round(dist(s0, stop))} m Raumgewinn.`, 'bad'); continue; }
@@ -2792,11 +2830,13 @@ export class MatchEngine {
     const snap = { ...this.s, flags: { ...this.s.flags, ruckDef: rd } };
     const helpers = commitHelpers(snap, n), bonus = ruckDefenseBonus(snap, n);
     const c = this.P(rd.carrier), tk = this.P(rd.tackler!);
+    // Wettlauf um den Ball vor dem Hineinlaufen der Helfer (sie kommen erst in ihrer echten Laufzeit an)
+    const race = this.supportRace(c, tk);
     if (helpers.length) {
       this.anim(500, helpers.map((p, i) => [p, inField({ x: c.x - 1.6 - (i === 2 ? 1 : 0), y: c.y + [-1, 1, 0][i % 3] })] as [PlayerState, Vec]));
       this.log(`Heim schickt ${helpers.length} Spieler in den Ruck (Nr. ${helpers.map(p => p.n).join(', ')}). Sie fehlen in der nächsten Abwehrlinie.`);
     } else this.log('Heim hält die Linie: nur der Tackler kämpft um den Ball.');
-    const res = this.aiRuck(c, helpers, tk, bonus);
+    const res = this.aiRuck(c, helpers, tk, bonus, race);
     if (res) return this.aiAttack(res, rd.phase + 1);
   }
 
@@ -2854,7 +2894,7 @@ export class MatchEngine {
   }
 
   /** Ruck nach einem Gast-Angriff: Heim kann den Ball erobern (Jackal), Fouls beider Teams möglich. */
-  aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }): Vec | null {
+  aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }, race0?: ReturnType<MatchEngine['supportRace']>): Vec | null {
     this.addTime(STOP.ruck);
     this.s.flags.phaseNo = (this.s.flags.phaseNo ?? 1) + 1;
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
@@ -2866,7 +2906,21 @@ export class MatchEngine {
     const jk = this.trait(tk, 'jackal');
     if (jk.tags.length) this.log(`Nr. ${tk.n} ${tk.name} (${jk.tags.map(t => t.slice(1)).join(', ')}) kämpft über dem Ball.`, 'ok');
     const gs = bonus.guest, hs = bonus.home + jk.bonus;
-    const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c, helpers.length)].map(p => p.id);
+    const gSup = guestRuckers(this.s, c, helpers.length);
+    // Kein Unterstützer rechtzeitig da (Law 14): Der Getackelte muss den Ball loslassen, der erste Verteidiger auf den Beinen nimmt ihn auf
+    const race = race0 ?? this.supportRace(c, tk);
+    if (!gSup.length || race.lost) {
+      if (this.advBackGuest('Heim erobert den Ball am Ruck.')) return null;
+      const taker = race.taker ?? helpers[0] ?? tk;
+      this.banner('TURNOVER');
+      this.stat('h', 'turnovers'); this.stat('g', 'rucks'); this.ps(taker, 'turnovers');
+      this.log(`Kein Weiß-Spieler ist rechtzeitig zur Unterstützung da (erster Helfer nach ${race.tA} s, Rot nach ${race.tD} s): Gast Nr. ${c.n} muss den Ball am Boden loslassen, Nr. ${taker.n} ${taker.name} nimmt ihn auf. Ballgewinn für Rot!`, 'ok');
+      this.explain('Tackling ohne Unterstützung (Law 14): Der getackelte Spieler muss den Ball sofort loslassen oder ablegen. Ist kein Mitspieler da, um einen Ruck zu bilden, darf der erste Gegner auf den Beinen den Ball von seiner Seite aufnehmen.');
+      this.homeGains();
+      this.reform(c.x, c.y, [c, tk, ...helpers].filter(p => p !== taker).map(p => p.id));
+      return null;
+    }
+    const bound = [c, tk, ...helpers, ...gSup].map(p => p.id);
     const ra = this.d6(), rb = this.d6(), mh = this.morale('h'), mg = this.morale('g');
     // Gast hat den Ball (+1 Ballpräsentation) und gewinnt bei Gleichstand
     if (rb + hs + mh > ra + gs + mg) {
