@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang,
+import { hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -1258,7 +1258,7 @@ test('Kick-off: nur die nächsten Spieler laufen zum Ball, der Rest bleibt breit
 });
 
 test('Kick-off-Jagd: kurze, hohe Neustarts werden öfter umkämpft als weite, flache', () => {
-  assert.ok(restartHang(15) > restartHang(40));
+  assert.ok(kickFlight(15, 55, 'restart').angle > kickFlight(40, 55, 'restart').angle && kickFlight(15, 55, 'restart').apex / 15 > kickFlight(40, 55, 'restart').apex / 40);
   let shortC = 0, longC = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const r = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' });
@@ -1321,7 +1321,7 @@ test('Eigener Kick-off und Drop-out: Ziel wählen, Drop-Kick mit Malus', () => {
     assert.equal(r.state.flags.restart ?? null, null);
     const d = r.events.find(x => x.type === 'duel' && /Drop-Kick/.test(x.title));
     assert.ok(d && d.type === 'duel' && d.a.stat?.includes('Drop-Kick'));
-    const fly = r.events.find(x => x.type === 'anim' && x.ball && x.ball.h >= 1.5);
+    const fly = r.events.find(x => x.type === 'anim' && x.ball && x.ball.h >= 0.5 && x.moves.length > 20);
     if (fly && fly.type === 'anim' && fly.ball && dist(fly.ball, { x: 80, y: 20 }) < 12) hit++;
   }
   assert.ok(hit > 10, `${hit}`);

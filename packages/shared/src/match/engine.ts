@@ -139,7 +139,27 @@ export const BOX_SKILL = 1.5, BOX_MISS = 7;
  * Flugzeit eines Kick-offs oder Drop-outs: Kurze Neustarts werden steil getreten (bis 3,6 s in der Luft, die Jäger kommen unter den Ball),
  * je weiter der Kick, desto flacher und kürzer ist er in der Luft.
  */
-export const restartHang = (dd: number): number => clamp(3.6 - Math.max(0, dd - 15) / 22, 2, 3.6);
+export const restartHang = (dd: number, rmax = 55): number => kickFlight(dd, rmax, 'restart').T;
+
+/** Art des Kicks für die Flugkurve: Grundwinkel beim kürzesten Kick */
+export type KickArc = 'restart' | 'box' | 'cross' | 'punt' | 'touch';
+const ARC_ANGLE: Record<KickArc, number> = { restart: 76, box: 78, cross: 68, punt: 58, touch: 45 };
+/** Abflugwinkel beim weitesten Kick (Grad, nahe der Kickweite des Kickers) */
+export const ARC_MIN = 35;
+const G = 9.81;
+/**
+ * Physikalische Flugkurve (Wurfparabel ohne Luftwiderstand): Je näher der Kick an die Kickweite des Kickers geht,
+ * desto flacher wird der Abflugwinkel (vom Grundwinkel bis 35°, quadratisch mit dem Anteil an der Kickweite). Aus Weite und Winkel folgen Abfluggeschwindigkeit,
+ * Flugzeit T = 2·v·sin(θ)/g und Scheitelhöhe v²·sin²(θ)/(2g).
+ */
+export function kickFlight(dd: number, rmax: number, arc: KickArc): { T: number; apex: number; angle: number } {
+  const share = clamp(dd / Math.max(rmax, 10), 0, 1);
+  // Kurze Kicks bleiben steil, erst gegen die Kickweite wird die Kurve deutlich flacher
+  const deg = ARC_ANGLE[arc] - (ARC_ANGLE[arc] - ARC_MIN) * share * share, th = (deg * Math.PI) / 180;
+  const v = Math.sqrt((Math.max(dd, 3) * G) / Math.sin(2 * th));
+  const vy = v * Math.sin(th);
+  return { T: clamp((2 * vy) / G, 0.8, 4.5), apex: (vy * vy) / (2 * G), angle: Math.round(deg) };
+}
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
 const ADV_GAIN = 30;
 /** Beim Scrum-Vorteil (Knock-on) reicht weniger Raumgewinn, bis er vorbei ist */
@@ -162,8 +182,6 @@ const SLOT_SWITCH = 150, SLOT_KEY = 60;
  * dazu je gelaufenem Meter und je Phase mit Kontakt. Halbzeit: Erholung.
  */
 const FAT_FWD = 12, FAT_BACK = 8, FAT_METRE = 0.0032, FAT_CONTACT = 0.12, FAT_HALFTIME = 4;
-/** Box-Kick: Flugzeit = BOX_HANG + Distanz / BOX_HANG_PER (2 bis 3,4 Phasenanteile), höher als ein normaler Kick */
-const BOX_HANG = 1.6, BOX_HANG_PER = 22;
 /** Geöffnetes Scrum: Die übrigen Stürmer stehen erst auf und folgen mit diesem Anteil ihres Tempos */
 const SCRUM_REST_SPEED = 0.5;
 /** Hinterlaufen: Ballannahme so viele Meter hinter dem Pod; Verteidiger in diesem Abstand zum Pod bleiben am Schild hängen */
@@ -3090,7 +3108,12 @@ export class MatchEngine {
     // Kick-offs und Drop-outs werden hoch getreten: längere Flugzeit, die Jäger können den Ball erreichen
     const high = !!o.restart || !!o.cross || !!o.box;
     // Box-Kick: so hoch wie möglich für die geplante Entfernung, damit die Jäger unter den Ball kommen
-    const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : o.box ? clamp(BOX_HANG + dd / BOX_HANG_PER, 2, 3.4) : o.restart ? restartHang(dd) : high ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
+    // Flugkurve nach Physik: je weiter der Kick im Verhältnis zur Kickweite, desto flacher (Grubber rollt flach)
+    const dd = dist(k, L), rmax = o.restart ? dropKickRange(k) : kickRange(k) + (o.free || o.pen ? 15 : 0);
+    const arc: KickArc = o.restart ? 'restart' : o.box ? 'box' : o.cross ? 'cross' : o.pen || o.free ? 'touch' : 'punt';
+    const fl = o.grub ? null : kickFlight(dd, rmax, arc);
+    const T = fl ? fl.T : 0.35 + dd / 60;
+    if (fl && dd >= 8) this.log(`Flugkurve: ${fl.angle}° Abflugwinkel, ${String(Math.round(fl.T * 10) / 10).replace('.', ',')} s in der Luft, bis ${Math.round(fl.apex)} m hoch.`);
     const out = L.y < 0 || L.y > H;
     // Abseits beim Kick (Law 10): Mitspieler vor dem Kicker dürfen den Ball nicht spielen
     const offs = new Set(this.team(kt).filter(p => p !== k && !p.off && (p.x - kx) * dir > 0.5).map(p => p.id));
@@ -3152,7 +3175,8 @@ export class MatchEngine {
     const catcher = first[recTeam]?.p;
     if (catcher && !o.restart && !o.grub) {
       // Anspielbar ist nur, wer im Flug auf Höhe des Fängers oder dahinter kommt: Spieler weit vor dem Fänger scheiden aus
-      const ahead = (p: PlayerState) => (L.x - p.x) * dir - Math.max(0, T - REACT) * p.spd * 0.95;
+      const reach = (p: PlayerState) => Math.max(0, T - REACT) * p.spd * 0.95;
+      const ahead = (p: PlayerState) => Math.max((L.x - p.x) * dir - reach(p), dist(p, L) - reach(p) - 2);
       const sup = active.filter(p => p.team === recTeam && p !== catcher && p.n !== 9 && !offs.has(p.id) && ahead(p) <= SUPPORT_BACK)
         .sort((a, b) => dist(a, L) - dist(b, L)).slice(0, 2);
       const room = (y: number) => y >= 4 && y <= H - 4;
@@ -3213,7 +3237,7 @@ export class MatchEngine {
       return [p, inField(stepToward(p, toward, p.spd * T * 0.95))] as [PlayerState, Vec];
     });
     const shown = out ? { x: L.x, y: L.y < 0 ? -1.5 : H + 1.5 } : L;
-    this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: o.grub ? 0.15 : 1.5 });
+    this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: fl ? clamp(fl.apex / 6, 0.5, 2.6) : 0.15 });
     if (out) return this.directTouch(k, from, L, o);
     this.kickOnside();
     // 10-m-Regel (Law 10.4): Wer es nicht rechtzeitig aus dem 10-m-Kreis um den Fänger schafft und dort bleibt, wird bestraft
