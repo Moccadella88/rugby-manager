@@ -542,6 +542,12 @@ Jeder Spieler hat keine, eine oder zwei besondere Eigenschaften. Sie stehen in d
 
 Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führungsspieler (Kaiser, Frank; Fuchs auf der Bank wäre der dritte), Weiß drei (Walsh, Keane, Costa) und damit Reibereien.
 
+## Staffelung im Angriff, flache Abwehrlinie, hinteres Feld
+
+- Angriff: Alle Angreifer stehen nach dem Ruck hinter dem Ball und diagonal nach hinten versetzt (Stürmer 2 bis 8 m, Backs 7 bis 18 m dahinter), damit sie anspielbar sind. Unterstützer laufen zum Ballträger auf einen Platz 2,5 m hinter ihm, und für die Unterstützung am Ruck zählen nur Spieler, die von ihrer Seite (nicht aus dem Abseits) kommen (Law 15).
+- Abwehr: Die Linie steht gerade und flach an der Abseitslinie (letzter Fuß im Ruck), mit 5,2 m Abstand. Im Lauf rückt jeder Verteidiger flach vor seinen Gegenspieler, nicht hinter die Höhe des Ballträgers.
+- Hinteres Feld: Der Schlussmann steht etwa 24 m tief auf der offenen Seite, der Flügel der geschlossenen Seite 16 m hinter dem Ruck (gegen Box-Kicks und Durchbrüche). Ein Flügel, der so tief steht, bleibt auch im offenen Spiel als Abdecker hinten, statt in die Linie zu rücken.
+
 ## Laufwege: Backs weichen aus, Stürmer suchen den Kontakt
 
 - Backs (Nr. 9 bis 15) versuchen, dem Kontakt aus dem Weg zu gehen: Beim Laufen wählen sie unter Laufwegen bis 6 m quer den mit dem größten Abstand zum nächsten Verteidiger (die Lücke). Ein weiter Querlauf kostet etwas, bei fast gleicher Lücke laufen sie lieber gerade. Das gilt für den Gast, den Autopiloten und für Heim-Backs, die nach einem Durchbruch selbstständig weiterlaufen.

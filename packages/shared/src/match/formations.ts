@@ -62,6 +62,9 @@ function wideBacks(f: Formation, bx: number, by: number, s: number): void {
   f.h15 = { x: bx - 18, y: Y(open * 0.3) };
 }
 
+/** Tiefe des zweiten Abdeckers (Flügel der geschlossenen Seite) hinter dem Ruck */
+export const COVER_DEPTH = 16;
+
 /** Geschlossene Seite: ab so viel Platz bis zur Seitenlinie steht ein Flügel dort */
 const BLIND_WING = 14;
 
@@ -80,8 +83,11 @@ export function ruckFormation(bx: number, by: number, bound?: readonly string[])
   const ys: number[] = [];
   for (let k = 1; k <= 13; k++) for (const sg of [1, -1]) { const y = by + sg * k * 5.2; if (y > 1.5 && y < 68.5) ys.push(y); }
   // Abwehrlinie gerade auf Höhe der Abseitslinie (letzter Fuß im Ruck, Law 15)
-  LINE_ORDER.filter(n => !b.includes('g' + n)).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + OFFSIDE_GAP, 112), y: ys[i] ?? 35 }; });
-  f.g15 = { x: Math.min(bx + 24, 114), y: (35 + by) / 2 };
+  // Ein Flügel (geschlossene Seite) bleibt mit dem Schlussmann hinten und deckt das hintere Feld gegen Kicks und Durchbrüche
+  const cover = s > 0 ? 'g11' : 'g14';
+  LINE_ORDER.filter(n => !b.includes('g' + n) && 'g' + n !== cover).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + OFFSIDE_GAP, 112), y: ys[i] ?? 35 }; });
+  if (!b.includes(cover)) f[cover] = { x: Math.min(bx + COVER_DEPTH, 113), y: clamp(by - s * 6, 8, 62) };
+  f.g15 = { x: Math.min(bx + 24, 114), y: clamp(by + s * Math.max(8, (s > 0 ? 68 - by : by - 2) * 0.45), 8, 62) };
   placeBound(f, bx, by, b.filter(id => id !== 'h9'));
   return finish(f);
 }

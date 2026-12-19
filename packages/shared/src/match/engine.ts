@@ -16,7 +16,7 @@ import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
 import { driftWind, goalWind, mirrorWind, windDrift, windText } from '../wind.ts';
 import {
-  aiPodRuckFormation, aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, type Formation,
+  aiPodRuckFormation, aiRuckFormation, conversionFormation, dropOutFormation, freeKickFormation, kickoffAim, kickoffFormation, mirrorFormation, podRuckFormation, ruckFormation, scrumFormation, boundSpots, COVER_DEPTH, type Formation,
 } from './formations.ts';
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
@@ -1885,6 +1885,13 @@ export class MatchEngine {
     return out;
   }
 
+  /** Zweiter Abdecker hinten: der Flügel, der am tiefsten (mindestens 8 m) hinter dem Ball steht, sonst niemand */
+  coverWing(dt: TeamId, ball: Vec, tackler: PlayerState | null, chasers: PlayerState[]): PlayerState | null {
+    const dir = dt === 'g' ? 1 : -1;
+    const ws = this.team(dt).filter(g => (g.n === 11 || g.n === 14) && !g.off && !this.bound.has(g.id) && g !== tackler && !chasers.includes(g) && (g.x - ball.x) * dir >= 8);
+    return ws.sort((a, b) => (b.x - a.x) * dir)[0] ?? null;
+  }
+
   /** Angreifer, die ein Verteidiger decken muss: nicht gebunden, auf dem Feld, nicht weit hinter dem Ball (Schlussmann tief) */
   markTargets(at: TeamId, ball: Vec, pos?: Map<string, Vec>): { id: string; x: number; y: number }[] {
     const back = at === 'h' ? -1 : 1;
@@ -1926,7 +1933,9 @@ export class MatchEngine {
     const follow = new Map(this.scrumFollow(dt, stop, E, dir).map(([p, v]) => [p.id, v]));
     // Übrige Linie: Mann-gegen-Mann gegen die Angreifer (außer Ballträger, den Tackler und Jäger übernehmen)
     const at: TeamId = dt === 'g' ? 'h' : 'g', carrierId = this.s.ball.held;
-    const line = this.team(dt).filter(g => g.n !== 15 && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g));
+    // Hinteres Feld: Schlussmann und ein Flügel, der schon tief steht, bleiben als Abdecker hinten (Kicks, Durchbrüche)
+    const cover = this.coverWing(dt, e, tk?.def ?? null, chasers);
+    const line = this.team(dt).filter(g => g.n !== 15 && g !== cover && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g));
     const marks = this.manMatch(line, this.markTargets(at, e).filter(a => a.id !== carrierId), e);
     for (const g of this.team(dt)) {
       let t: Vec;
@@ -1938,6 +1947,7 @@ export class MatchEngine {
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
       else if (g.n === 15) t = stepToward(g, { x: clamp(e.x + 20 * dir, 4, 116), y: (35 + e.y) / 2 }, g.spd * E);
+      else if (g === cover) t = stepToward(g, { x: clamp(e.x + COVER_DEPTH * dir, 4, 116), y: clamp(g.y * 0.7 + e.y * 0.3, 6, 64) }, g.spd * E);
       else {
         const m = marks.get(g.id);
         // Gegenüber bleiben: vor dem eigenen Mann, nicht hinter der Linie des Ballträgers

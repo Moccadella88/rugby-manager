@@ -28,3 +28,19 @@ test('Standards: Hintermannschaft nutzt fast die ganze Breite, Verteidigung 1 ge
   const lo = lineoutFormation(60, 0, 'h', s.players);
   assert.ok(lo.h14.y >= 60 && lo.g14.y >= 60, 'Flügel an der gegenüberliegenden Seitenlinie');
 });
+
+test('Ruck: Abwehrlinie flach an der Abseitslinie, Flügel und Schlussmann decken hinten, Angriff gestaffelt', async () => {
+  const { ruckFormation, aiRuckFormation, OFFSIDE_GAP, COVER_DEPTH } = await import('../src/index.ts');
+  for (const by of [20, 35, 50]) {
+    const f = ruckFormation(60, by);
+    const line = Object.entries(f).filter(([id]) => id[0] === 'g' && !['g1', 'g2', 'g3', 'g15'].includes(id) && f[id].x < 70);
+    for (const [id, p] of line) assert.ok(Math.abs(p.x - (60 + OFFSIDE_GAP)) < 0.01, `${id} steht gerade an der Abseitslinie`);
+    const deep = ['g11', 'g14'].filter(id => f[id].x >= 60 + COVER_DEPTH - 0.01);
+    assert.equal(deep.length, 1, 'ein Flügel deckt hinten ab');
+    assert.ok(f.g15.x > 80);
+    // Angreifer stehen alle hinter dem Ball (onside und anspielbar)
+    for (const [id, p] of Object.entries(f)) if (id[0] === 'h' && !['h9'].includes(id)) assert.ok(p.x <= 60.7, `${id} hinter dem Ball`);
+    const m = aiRuckFormation(60, by);
+    assert.equal(['h11', 'h14'].filter(id => m[id].x <= 60 - COVER_DEPTH + 0.01).length, 1);
+  }
+});
