@@ -101,6 +101,13 @@ const DEPTH_SHIFT = 2.5, DEPTH_EDGE = 0.5, RUCK_TEMPO = 0.5;
 const TICKER_KINDS = ['TRY', '+2 CONVERSION', '+3', 'DROP-GOAL GAST', 'PENALTY', 'FREE KICK', 'GELBE KARTE', 'ROTE KARTE', 'TURNOVER', 'INTERCEPT', '50:22', 'HALBZEIT', 'ABPFIFF', 'VORPASS', 'VORTEIL VORBEI', 'WECHSEL'];
 /** Anspielstationen beim Fang eines Kicks: seitlicher Abstand zum Fänger und wie weit dahinter (Meter) */
 const SUPPORT_W = 6, SUPPORT_BACK = 1.5;
+/** Neustart: Jäger des kickenden Teams sind die Spieler bis so weit seitlich vom Landepunkt (ohne Flügel und Fullback) */
+const KO_RUSH_W = 22;
+/**
+ * Flugzeit eines Kick-offs oder Drop-outs: Kurze Neustarts werden steil getreten (bis 3,6 s in der Luft, die Jäger kommen unter den Ball),
+ * je weiter der Kick, desto flacher und kürzer ist er in der Luft.
+ */
+export const restartHang = (dd: number): number => clamp(3.6 - Math.max(0, dd - 15) / 22, 2, 3.6);
 /** Erlaufener Raumgewinn, nach dem der Vorteil eines Straftritts vorbei ist (Meter) */
 const ADV_GAIN = 30;
 /** Beim Scrum-Vorteil (Knock-on) reicht weniger Raumgewinn, bis er vorbei ist */
@@ -3015,7 +3022,7 @@ export class MatchEngine {
     // Kick-offs und Drop-outs werden hoch getreten: längere Flugzeit, die Jäger können den Ball erreichen
     const high = !!o.restart || !!o.cross || !!o.box;
     // Box-Kick: so hoch wie möglich für die geplante Entfernung, damit die Jäger unter den Ball kommen
-    const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : o.box ? clamp(BOX_HANG + dd / BOX_HANG_PER, 2, 3.4) : high ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
+    const dd = dist(k, L), T = o.grub ? 0.35 + dd / 60 : o.box ? clamp(BOX_HANG + dd / BOX_HANG_PER, 2, 3.4) : o.restart ? restartHang(dd) : high ? clamp(1.3 + dd / 30, 1.8, 2.8) : clamp(0.7 + dd / 40, 0.8, 2.2);
     const out = L.y < 0 || L.y > H;
     // Abseits beim Kick (Law 10): Mitspieler vor dem Kicker dürfen den Ball nicht spielen
     const offs = new Set(this.team(kt).filter(p => p !== k && !p.off && (p.x - kx) * dir > 0.5).map(p => p.id));
@@ -3041,7 +3048,16 @@ export class MatchEngine {
         if (t <= T && (!first[p.team] || t < first[p.team]!.t)) first[p.team] = { p, t };
       }
     }
-    const rec = first[kt === 'h' ? 'g' : 'h']?.p, chase = first[kt]?.p;
+    const rec = first[kt === 'h' ? 'g' : 'h']?.p;
+    // Kick-off und Drop-out: Die Spieler auf der Seite, zu der gekickt wird, sprinten sofort dem Ball hinterher
+    // (Flügel und Fullback bleiben hinten und decken den Raum). Wer rechtzeitig unter dem Ball ist, geht in den Luftkampf:
+    // je weiter der Kick (längerer Weg) und je flacher (kürzere Flugzeit), desto seltener
+    const koRush = o.restart && !out ? active.filter(p => p.team === kt && !offs.has(p.id) && p.n !== 11 && p.n !== 14 && p.n !== 15 && Math.abs(p.y - L.y) <= KO_RUSH_W) : [];
+    const koFirst = koRush.map(p => ({ p, t: need(p, L) })).filter(x => x.t <= T).sort((a, b) => a.t - b.t)[0];
+    const chase = o.restart ? koFirst?.p : first[kt]?.p;
+    // Beim Neustart erreicht vom kickenden Team nur ein Jäger den Ball, Flügel und Fullback bleiben hinten
+    if (o.restart && best?.team === kt && !koRush.includes(best)) best = chase ?? null;
+    if (koRush.length) this.log(`${kt === 'h' ? 'Rot' : 'Weiß'} jagt den Neustart: ${koRush.map(p => `Nr. ${p.n}`).join(', ')} sprinten zum Ball${chase ? `, Nr. ${chase.n} ist rechtzeitig unter dem Ball` : ', aber niemand kommt rechtzeitig an'}. Flügel und Fullback bleiben hinten.`, kt === 'h' ? 'ok' : 'bad');
     let lifted = false;
     if (high && rec) {
       // 2er-Pod: Steht ein Mitspieler dicht beim Fänger, hebt er ihn (+1 im Luftkampf)
@@ -3056,7 +3072,7 @@ export class MatchEngine {
     const helpers = near(recTeam, 3, () => false), chasers = near(kt, 3, p => offs.has(p.id));
     // Jeder Kick wird gejagt (Law 10): Die zwei schnellsten Spieler, die nicht im Abseits stehen, laufen dem Ball hinterher,
     // der erste bis unter den Ball. Beim Box-Kick geht er in den Luftkampf
-    const boxChase = !out && !o.grub ? active.filter(p => p.team === kt && !offs.has(p.id) && p.n !== 15).sort((a, b) => need(a, L) - need(b, L)).slice(0, 2) : [];
+    const boxChase = !out && !o.grub && !o.restart ? active.filter(p => p.team === kt && !offs.has(p.id) && p.n !== 15).sort((a, b) => need(a, L) - need(b, L)).slice(0, 2) : [];
     if (boxChase.length) {
       for (const p of boxChase) chasers.delete(p.id);
       if (o.box) this.log(`${boxChase.map(p => `Nr. ${p.n} ${p.name}`).join(' und ')} ${boxChase.length > 1 ? 'jagen' : 'jagt'} dem Box-Kick hinterher.`, kt === 'h' ? 'ok' : 'bad');
@@ -3102,6 +3118,12 @@ export class MatchEngine {
       else if (helpers.has(p.id)) toward = { x: L.x + dir * 2.5, y: L.y + side * 2.5 };
       // Die 9 des fangenden Teams läuft zum Fänger, um nach dem nächsten Kontakt den Ball zu spielen
       else if (p.team === recTeam && p.n === 9 && !offs.has(p.id)) toward = { x: L.x + dir * 3, y: L.y };
+      else if (koRush.includes(p)) {
+        // Neustart-Jäger: volles Tempo zum Landepunkt, gestaffelt um den Ball
+        const i = koRush.indexOf(p);
+        return [p, inField(stepToward(p, { x: L.x - dir * (1.5 + (i % 3)), y: L.y + side * (1 + (i % 2) * 2) }, p.spd * Math.max(0, T - REACT)))] as [PlayerState, Vec];
+      }
+      else if (o.restart && p.team === kt && (p.n === 11 || p.n === 14)) toward = { x: L.x - dir * 18, y: clamp(p.y, 6, H - 6) };
       else if (chasers.has(p.id)) toward = { x: L.x - dir * 4, y: L.y + side * 3 };
       else if (p.team === recTeam) {
         // Fangendes Team: breit aufgestellt, Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten

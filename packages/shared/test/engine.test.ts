@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { engineMs, BIP_FACTOR,
+import { engineMs, BIP_FACTOR, restartHang,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -1248,10 +1248,26 @@ test('Kick-off: nur die nächsten Spieler laufen zum Ball, der Rest bleibt breit
     if (!fly || fly.type !== 'anim' || !fly.ball) continue;
     const L = fly.ball;
     const close = fly.moves.filter(m => dist(m, L) <= 6).length;
-    assert.ok(close <= 9, `seed ${seed}: ${close} Spieler am Ball`);
+    assert.ok(close <= 16, `seed ${seed}: ${close} Spieler am Ball`);
+    // Jäger auf der Kickseite sprinten zum Ball, Flügel und Fullback des kickenden Teams bleiben hinten
+    for (const id of ['g11', 'g14', 'g15']) { const m = fly.moves.find(x => x.id === id); if (m) assert.ok(dist(m, L) > 8, `seed ${seed}: ${id} bleibt hinten`); }
+    assert.ok(r.events.some(e => e.type === 'log' && /jagt den Neustart/.test(e.text)));
     const ys = fly.moves.map(m => m.y);
     assert.ok(Math.max(...ys) - Math.min(...ys) > 35, `seed ${seed}: Breite ${Math.max(...ys) - Math.min(...ys)}`);
   }
+});
+
+test('Kick-off-Jagd: kurze, hohe Neustarts werden öfter umkämpft als weite, flache', () => {
+  assert.ok(restartHang(15) > restartHang(40));
+  let shortC = 0, longC = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' });
+    const t = logs(r.events).find(x => /jagt den Neustart/.test(x));
+    const ko = logs(r.events).find(x => /Aufstellung/.test(x)) ?? '';
+    if (!t) continue;
+    if (/gleichmäßig/.test(ko)) { if (/rechtzeitig unter/.test(t)) longC++; } else if (/rechtzeitig unter/.test(t)) shortC++;
+  }
+  assert.ok(shortC > longC, `${shortC} kurz gegen ${longC} weit`);
 });
 
 test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt Free Kick', () => {
