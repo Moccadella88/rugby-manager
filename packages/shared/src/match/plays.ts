@@ -66,6 +66,38 @@ export function canStartPlay(s: MatchState): boolean {
   return !!c && c.team === 'h' && !c.off && s.ball.held === c.id && !f.ground;
 }
 
+/** Pick & Go: Stürmer höchstens so weit vom Ball am Ruck */
+export const PICKGO_RANGE = 7;
+
+/** Spielstand aus Sicht des Spielers via, der den Ball per Pass bekommt und dann den Spielzug startet */
+export function playState(s: MatchState, via?: string): MatchState {
+  if (!via) return s;
+  return { ...s, carrier: via, ball: { ...s.ball, held: via }, flags: { ...s.flags, contact: null, pen: null, fk: null, ground: null } };
+}
+
+/** Steht der Ballträger am Ruck (direkt bei gebundenen Spielern)? */
+export function atRuck(s: MatchState): boolean {
+  const c = s.players.find(p => p.id === s.carrier);
+  if (!c) return false;
+  const r = s.flags.ruckAt;
+  if (r && dist(c, r) <= 3) return true;
+  return !!s.flags.bound?.length && s.flags.bound.some(id => id !== c.id && dist(findPlayer(s, id), c) <= 4);
+}
+
+/** Pick & Go: freie oder am Ruck stehende Stürmer nahe am Ball */
+export const pickGoPartners = (s: MatchState): PlayerState[] => {
+  if (!atRuck(s)) return [];
+  const c = findPlayer(s, s.carrier);
+  return s.players.filter(p => p.team === 'h' && !p.off && p.n <= 8 && p.id !== c.id && dist(p, c) <= PICKGO_RANGE);
+};
+
+/** Empfänger eines Passes, die danach einen Spielzug starten können */
+export function viaReceivers(s: MatchState): PlayerState[] {
+  if (!canStartPlay(s)) return [];
+  const c = findPlayer(s, s.carrier);
+  return s.players.filter(p => canPass(c, p) && !s.flags.bound?.includes(p.id));
+}
+
 export const loopPartners = (s: MatchState): PlayerState[] => {
   const c = findPlayer(s, s.carrier);
   return s.players.filter(p => canPass(c, p) && dist(c, p) <= Math.min(LOOP_MAX, passRange(c)));
@@ -111,6 +143,11 @@ export function podTargets(s: MatchState, pod: number, option: 'pop' | 'back' | 
 /** Prüft einen Spielzug. Wirft RuleError mit deutscher Meldung. */
 export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
   if (!canStartPlay(s)) throw new RuleError('Spielzüge gehen nur bei eigenem Ballbesitz.');
+  if ('via' in sp && sp.via) {
+    if (!viaReceivers(s).some(p => p.id === sp.via)) throw new RuleError('Spielzug nach Pass: Der Empfänger muss anspielbar sein (seitlich oder hinter dem Ballträger, in Passweite).');
+    const { via, ...rest } = sp;
+    return { ...validateSetPlay(playState(s, via), rest as SetPlay), via } as SetPlay;
+  }
   const has = (list: PlayerState[], id?: string) => !!id && list.some(p => p.id === id);
   switch (sp.play) {
     case 'loop':
@@ -124,6 +161,9 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
         return { play: 'cross', partner: sp.partner, option: 'dummyPass', to: sp.to };
       }
       return { play: 'cross', partner: sp.partner, option: sp.option };
+    case 'pickgo':
+      if (!has(pickGoPartners(s), sp.partner)) throw new RuleError(`Pick & Go: Ein Stürmer höchstens ${PICKGO_RANGE} m vom Ball am Ruck nimmt auf.`);
+      return { play: 'pickgo', partner: sp.partner };
     case 'crosskick':
       if (!has(crossKickTargets(s), sp.partner)) throw new RuleError(`Cross-Kick: Der Jäger muss ein Back sein, mindestens ${CROSSKICK_MIN_WIDE} m seitlich vom Kicker, neben oder hinter dem Ball und in Kickweite.`);
       if ((sp.x === undefined) !== (sp.y === undefined) || (sp.x !== undefined && (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)))) throw new RuleError('Cross-Kick: Ungültiges Ziel.');
@@ -144,8 +184,19 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
 
 /** Spielzug-Knöpfe für die Aktionsleiste, wenn genau der Ballträger ausgewählt ist. */
 export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
+  // Passempfänger ausgewählt: Pass vom Ballträger, dann startet er den Spielzug
+  if (ids.length === 1 && ids[0] !== s.carrier && viaReceivers(s).some(p => p.id === ids[0])) {
+    const sv = playState(s, ids[0]), c = findPlayer(s, s.carrier), v = findPlayer(s, ids[0]);
+    const pre = `Pass Nr. ${c.n} → Nr. ${v.n}, dann`;
+    const out: MenuAction[] = [];
+    if (loopPartners(sv).length) out.push({ id: 'vplay_loop', label: `${pre} Loop` });
+    if (crossPartners(sv).length) out.push({ id: 'vplay_cross', label: `${pre} Crosslauf` });
+    if (crossKickTargets(sv).length) out.push({ id: 'vplay_crosskick', label: `${pre} Cross-Kick` });
+    return out;
+  }
   if (ids.length !== 1 || ids[0] !== s.carrier || !canStartPlay(s)) return [];
   const out: MenuAction[] = [];
+  if (pickGoPartners(s).length) out.push({ id: 'play_pickgo', label: 'Pick & Go' });
   const pods = activePods(s);
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   if (loopPartners(s).length) out.push({ id: 'play_loop', label: 'Spielzug: Loop' });

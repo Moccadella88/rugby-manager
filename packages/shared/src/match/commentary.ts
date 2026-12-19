@@ -142,6 +142,10 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
         if (best) add('form', `Spieler des Spiels: ${best.p.name} (${best.p.n}, ${N[best.p.team]}) mit der Note ${fmtRating(best.r)}.`, best.p.team);
       }
       else if (b === '22 DROP-OUT') add('set', 'Der Ball ist im Malfeld tot: 22-m-Drop-out.');
+      else if (b === 'PICK & GO') add('info', pick([
+        'Pick & Go! Ein Stürmer nimmt den Ball direkt am Ruck auf und geht in den Kontakt.',
+        `${N.h} bleibt eng: Pick & Go am Ruck.`,
+      ], k), 'h');
       else if (b === 'LOOP' || b === 'CROSSLAUF' || b === 'POD') add('info', pick([
         `Einstudierter Spielzug: ${b === 'POD' ? 'die Stürmer im Pod' : b === 'LOOP' ? 'ein Loop' : 'ein Crosslauf'}!`,
         `${N.h} packt den ${b === 'POD' ? 'Pod-Spielzug' : b === 'LOOP' ? 'Loop' : 'Crosslauf'} aus.`,

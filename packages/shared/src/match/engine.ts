@@ -134,6 +134,8 @@ const SCRUM_EARLY_BREAK = 0.02;
 /** Ab diesem Vorsprung im Scrum-Duell bricht die unterlegene Packung ein (Penalty-Vorteil, Law 19) */
 const SCRUM_DOMINANCE = 5;
 /** Schneller Einwurf (Law 18): ein Spieler muss so nah an der Stelle sein, wo der Ball ins Aus ging; Ziel so weit im Feld (mindestens 5 m); Mindestwert der Wurfprobe; Chance, dass Weiß ihn nimmt */
+/** Lauf zum Try: Ablegen, sobald ein Gegner so nah ist (m); Zeitschritt der Laufsimulation (Phasen) */
+const TRY_CLOSE = 3, TRY_DT = 0.2;
 const QT_REACH = 15, QT_DEPTH = 7, QT_NEED = 3, QT_GUEST = 0.3;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
 
@@ -360,13 +362,23 @@ export class MatchEngine {
         if (this.s.phase === 0) throw new RuleError('Erst der Kick-off.');
         const sp = validateSetPlay(this.s, cmd.setPlay);
         const pods = f.pods ?? [];
-        const tap = f.pen === c.id ? 'Penalty' : f.fk === c.id ? 'Free Kick' : null, inContact = f.contact?.carrier === c.id;
+        const tap = f.pen === c.id ? 'Penalty' : f.fk === c.id ? 'Free Kick' : null, inContact = f.contact?.carrier === c.id, c0 = c;
         this.act(() => {
           if (tap) this.log(`Nr. ${c.n} ${c.name} tippt den ${tap} an und startet sofort den Spielzug.`, 'ok');
           if (inContact) this.log(`Nr. ${c.n} ${c.name} spielt den Spielzug noch vor dem Tackling.`);
-          if (sp.play === 'loop') this.loopPlay(c, this.P(sp.partner));
-          else if (sp.play === 'cross') this.crossPlay(c, this.P(sp.partner), sp.option, sp.to ? this.P(sp.to) : null);
-          else if (sp.play === 'crosskick') this.crossKickPlay(c, this.P(sp.partner), sp.x !== undefined && sp.y !== undefined ? { x: sp.x, y: sp.y } : undefined);
+          if (sp.play === 'pickgo') return this.pickGoPlay(c, this.P(sp.partner));
+          // Pass auf den Spieler, der den Spielzug startet (z. B. 9 auf 10, dann Loop)
+          let k = c0;
+          if ('via' in sp && sp.via) {
+            const v = this.P(sp.via);
+            this.log(`Nr. ${k.n} passt auf Nr. ${v.n}, der den Spielzug startet.`);
+            if (!this.quickPass(k, v, { x: v.x, y: v.y }, [], 'Pass')) return;
+            this.s.carrier = v.id;
+            k = v;
+          }
+          if (sp.play === 'loop') this.loopPlay(k, this.P(sp.partner));
+          else if (sp.play === 'cross') this.crossPlay(k, this.P(sp.partner), sp.option, sp.to ? this.P(sp.to) : null);
+          else if (sp.play === 'crosskick') this.crossKickPlay(k, this.P(sp.partner), sp.x !== undefined && sp.y !== undefined ? { x: sp.x, y: sp.y } : undefined);
           else this.podPlay(pods[sp.pod].map(id => this.P(id)), sp.option, sp.to ? this.P(sp.to) : null);
         });
         return;
@@ -390,7 +402,7 @@ export class MatchEngine {
     if (f.scrumOpen) { f.scrumOpen = null; this.openScrum(); }
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null; f.quickThrow = null;
+    f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null; f.quickThrow = null; f.ruckAt = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -802,7 +814,7 @@ export class MatchEngine {
     if (!this.timeUp()) return false;
     const c = this.s.clock!, f = this.s.flags;
     f.mark = null; f.fk = null; f.pen = null; f.adv = null; f.gadv = null; f.contact = null; f.pods = null; f.edge = 0;
-    f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null;
+    f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ruckAt = null;
     if (c.half === 1) {
       c.half = 2;
       c.ms = (c.minutes * 60_000) / 2;
@@ -1022,6 +1034,7 @@ export class MatchEngine {
   reform(bx: number, by: number, bound: string[] = []): void {
     // Ruck oder Maul: Ab jetzt gelten deren Abseitslinien (Law 15/16), das Abseits nach dem Kick endet
     this.s.flags.kickOff = null;
+    this.s.flags.ruckAt = { x: bx, y: by };
     const active = podSystem(this.s).active;
     const gBound = bound.filter(id => id[0] === 'g'), hBound = bound.filter(id => id[0] === 'h' && id !== 'h9');
     const all = POD_GROUPS.map(g => g.map(n => 'h' + n));
@@ -1705,7 +1718,7 @@ export class MatchEngine {
     const gain = (r.ta - r.tb) * 2 + 1, to = Math.min(TRY + 1, j.x + gain);
     this.anim(Math.max(500, gain * 120), [j, ...pack, ...def].map(p => [p, inField({ x: p.x + (to - j.x), y: p.y })] as [PlayerState, Vec]), undefined, 'lin');
     this.hold(j.id);
-    if (j.x >= TRY) return this.tryScored(j);
+    if (j.x >= TRY) return this.tryScored(j, false);
     const next: MaulState = { jumper: j.id, drives: mo.drives + 1, pack: pack.map(p => p.id), def: def.map(p => p.id) };
     this.log(`Der Maul schiebt ${Math.round(gain)} m.`, 'ok');
     if (next.drives >= 3) { this.log('Der Schiedsrichter ruft „Use it“: Der Ball muss raus (Law 16).'); return this.maulOut(next); }
@@ -2252,6 +2265,18 @@ export class MatchEngine {
     return this.carryRun(a, inField({ x: a.x + a.spd, y: a.y + sg * 2 }), bit, decoys);
   }
 
+  /** Pick & Go: Ein Stürmer nimmt den Ball hinten am Ruck auf und geht sofort in den Kontakt (kurz, tief, ohne Pass). */
+  pickGoPlay(nine: PlayerState, f: PlayerState): void {
+    this.banner('PICK & GO');
+    this.log(`Pick & Go: Nr. ${f.n} ${f.name} nimmt den Ball hinten am Ruck auf und geht direkt in den Kontakt.`, 'ok');
+    const spot = { x: this.s.ball.x, y: this.s.ball.y };
+    this.anim(Math.max(300, (dist(f, spot) / f.spd) * 800), [[f, inField({ x: spot.x - 0.3, y: spot.y })]], { to: spot, h: 0 });
+    this.hold(f.id);
+    this.s.carrier = f.id;
+    this.bound.delete(f.id);
+    return this.carryRun(f, inField({ x: f.x + Math.min(4, f.spd), y: f.y }), new Set<string>());
+  }
+
   /** Pod-Spielzug: Der Gedrängehalb passt auf den Pod-Führer; der Gegner weiß nicht, welche der Optionen kommt. */
   podPlay(pod: PlayerState[], option: PodOption, to: PlayerState | null): void {
     const nine = this.P(this.s.carrier), lead = pod[0], mates = pod.slice(1).filter(p => !p.off);
@@ -2711,7 +2736,7 @@ export class MatchEngine {
     const to = Math.max(OWN_TRY - 1, c.x - gain);
     const pack = [c, ...gfw.filter(p => p !== c), ...helpers];
     this.anim(Math.max(500, gain * 120), pack.map(p => [p, inField({ x: p.x - (c.x - to), y: p.y })] as [PlayerState, Vec]), undefined, 'lin');
-    if (to <= OWN_TRY) return this.aiTry(c);
+    if (to <= OWN_TRY) return this.aiTry(c, false);
     this.log(`Der Maul schiebt ${Math.round(c.x - to)} m. Der Scrum-half nimmt den Ball.`, 'bad');
     const g9 = this.P('g9');
     this.anim(350, [[g9, inField({ x: c.x + 1.8, y: c.y })]], { to: { x: c.x + 2.7, y: c.y - 0.9 }, h: 0 });
@@ -2751,7 +2776,8 @@ export class MatchEngine {
   }
 
   /** Versuch des Gasts, Conversion, danach Kick-off durch Heim (das Team, das den Versuch kassiert hat). */
-  aiTry(c: PlayerState): void {
+  aiTry(c: PlayerState, run = true): void {
+    if (run) this.runToPosts(c);
     this.addTime(STOP.conversion);
     this.advOver('g', 'der Try zählt'); this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.g += 5; this.scoreEv(); this.stat('g', 'tries'); this.psTry(c);
@@ -3431,7 +3457,33 @@ export class MatchEngine {
   }
 
   /** Versuch (5) und sichtbare Erhöhung in Linie mit der Ablage (Law 8), danach Anstoß. */
-  tryScored(c: PlayerState): void {
+  /**
+   * Durchbruch zum Try: Der Ballträger läuft im Malfeld so weit wie möglich Richtung Mitte (Erhöhung in Linie mit der Ablage, Law 8),
+   * bis ein Gegner auf 3 m herankommt oder er vor den Stangen ist. Dann legt er ab.
+   */
+  runToPosts(c: PlayerState): void {
+    const t = c.team, dir = t === 'h' ? 1 : -1, line = t === 'h' ? TRY : OWN_TRY;
+    const opp = this.s.players.filter(p => p.team !== t && !p.off && !this.bound.has(p.id));
+    const close = () => opp.some(p => dist(p, c) <= TRY_CLOSE);
+    if (close() || Math.abs(c.y - H / 2) < 1) return;
+    const target = { x: line + dir * clamp(Math.abs(c.x - line) + 3, 1.5, 8), y: H / 2 };
+    const start = new Map([c, ...opp].map(p => [p, { x: p.x, y: p.y }])), pos = new Map(start);
+    let steps = 0;
+    for (; steps < 24; steps++) {
+      const cp = pos.get(c)!;
+      if (dist(cp, target) < 0.8) break;
+      if (opp.some(p => dist(pos.get(p)!, cp) <= TRY_CLOSE)) break;
+      pos.set(c, stepToward(cp, target, c.spd * TRY_DT));
+      for (const p of opp) pos.set(p, stepToward(pos.get(p)!, pos.get(c)!, p.spd * TRY_DT));
+    }
+    if (!steps) return;
+    const end = pos.get(c)!;
+    this.log(`Nr. ${c.n} ${c.name} läuft im Malfeld noch Richtung Stangen, damit die Erhöhung leichter wird.`, t === 'h' ? 'ok' : 'bad');
+    this.anim(Math.round(steps * TRY_DT * 1000), [...pos].filter(([p]) => p !== c || dist(start.get(p)!, end) > 0.1).map(([p, v]) => [p, inField(v)] as [PlayerState, Vec]));
+  }
+
+  tryScored(c: PlayerState, run = true): void {
+    if (run) this.runToPosts(c);
     this.addTime(STOP.conversion);
     this.advOver('h', 'der Try zählt'); this.s.flags.adv = null; this.s.flags.gadv = null;
     this.s.score.h += 5; this.scoreEv(); this.stat('h', 'tries'); this.psTry(c);

@@ -38,6 +38,8 @@ export interface MatchFlags {
    * Sie stehen am Ruck, nehmen in der folgenden Phase nicht an Pods teil und fehlen in der Abwehr.
    */
   bound?: string[] | null;
+  /** Position des letzten Rucks (für Pick & Go, solange der Ball dort liegt) */
+  ruckAt?: { x: number; y: number } | null;
   /** Heim verteidigt: Gast-Ballträger ist im Tackling oder Maul, Heim entscheidet, wie viele Spieler dazukommen */
   ruckDef?: RuckDefense | null;
   /** Offene Lineout: Heim wählt Spielerzahl und Einwurfziel (eigener Einwurf) oder wo es hebt (Einwurf Gast) */
@@ -246,13 +248,18 @@ export type CrossOption = 'give' | 'dummy' | 'dummyPass';
  */
 export type PodOption = 'crash' | 'pop' | 'back' | 'behind';
 
+/**
+ * Spielzüge. via: Der Ballträger (z. B. die 9 am Ruck) passt zuerst auf diesen Spieler (z. B. die 10), der dann den Spielzug startet.
+ */
 export type SetPlay =
   /** 10-12-10: A passt auf B, läuft um ihn herum und bekommt den Ball zurück */
-  | { play: 'loop'; partner: string }
+  | { play: 'loop'; partner: string; via?: string }
   /** Crosslauf mit Dummy-Option; to = Empfänger außen bei dummyPass */
-  | { play: 'cross'; partner: string; option: CrossOption; to?: string }
+  | { play: 'cross'; partner: string; option: CrossOption; to?: string; via?: string }
   /** Cross-Kick: hoher Kick in den freien Raum auf einen flach stehenden Jäger (meist den Flügel) */
-  | { play: 'crosskick'; partner: string; x?: number; y?: number }
+  | { play: 'crosskick'; partner: string; x?: number; y?: number; via?: string }
+  /** Pick & Go: Ein Stürmer nimmt den Ball hinten am Ruck auf und geht direkt in den Kontakt */
+  | { play: 'pickgo'; partner: string }
   /** Spielzug über einen Pod nach dem Ruck; to = Empfänger bei pop/back */
   | { play: 'pod'; pod: number; option: PodOption; to?: string };
 

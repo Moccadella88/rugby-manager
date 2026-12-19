@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  kickBlockChance, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -1962,4 +1962,60 @@ test('Crash-Ball und Durchbrechen: Bonus nach Crash, kleines Risiko Ballverlust;
   assert.ok(lost > 0 && lost < n * 0.2, `${lost}/${n}`);
   assert.equal(groundLost, 0);
   assert.ok(crashDuel >= 60, `${crashDuel}`);
+});
+
+test('Pick & Go: Stürmer am Ruck nimmt auf und geht direkt in den Kontakt', () => {
+  const s = afterRuck(3);
+  const ps = pickGoPartners(s);
+  assert.ok(ps.length > 0 && ps.every(p => p.n <= 8));
+  assert.ok(setPlayActions(s, [s.carrier]).some(a => a.id === 'play_pickgo'));
+  // Fern vom Ruck (die 10 hat den Ball): kein Pick & Go
+  assert.ok(!setPlayActions(tenHasBall(3), ['h10']).some(a => a.id === 'play_pickgo'));
+  assert.throws(() => validateSetPlay(s, { play: 'pickgo', partner: 'h15' }), RuleError);
+  let contact = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const t = afterRuck(seed), f = pickGoPartners(t)[0];
+    const res = applyCommand(t, { type: 'play', setPlay: { play: 'pickgo', partner: f.id } });
+    assert.ok(res.events.some(e => e.type === 'banner' && e.text === 'PICK & GO'));
+    assert.ok(res.events.some(e => e.type === 'hold' && e.id === f.id));
+    if (res.state.flags.contact?.carrier === f.id || res.events.some(e => e.type === 'duel' && /Tackling|Side-Step/.test(e.title))) contact++;
+  }
+  assert.ok(contact > 5, `${contact}`);
+});
+
+test('Spielzug nach Pass: 9 passt auf 10, die 10 startet den Loop', () => {
+  const s = afterRuck(3);
+  const ten = findPlayer(s, 'h10');
+  const menu = setPlayActions(s, ['h10']);
+  assert.ok(menu.some(a => a.id === 'vplay_loop'), JSON.stringify(menu));
+  const partner = loopPartners(playState(s, 'h10'))[0];
+  assert.equal(validateSetPlay(s, { play: 'loop', partner: partner.id, via: 'h10' }).play, 'loop');
+  assert.throws(() => validateSetPlay(s, { play: 'loop', partner: partner.id, via: 'g10' }), RuleError);
+  const res = applyCommand(s, { type: 'play', setPlay: { play: 'loop', partner: partner.id, via: 'h10' } });
+  const holds = res.events.filter(e => e.type === 'hold' && e.id).map(e => (e as { id: string }).id);
+  assert.equal(holds[0], 'h10');
+  assert.ok(logs(res.events).some(t => /Loop/.test(t)) || res.events.some(e => e.type === 'banner' && e.text === 'LOOP'));
+  void ten;
+});
+
+test('Durchbruch zum Try: Läufer zieht im Malfeld Richtung Mitte, bis ein Gegner auf 3 m herankommt', () => {
+  const e = new MatchEngine(structuredClone(started(3)));
+  const c = e.P('h14');
+  for (const p of e.s.players) if (p.team === 'g') { p.x = 60; p.y = 35; }
+  c.x = TRY + 1; c.y = 8;
+  e.s.flags.bound = null;
+  e.act(() => { e.hold(c.id); e.s.carrier = c.id; e.tryScored(c); });
+  const ev1 = e.finish();
+  const off = (ev: Parameters<typeof logs>[0]) => Number(/(\d+) m neben der Mitte/.exec(logs(ev).find(t => /neben der Mitte/.test(t)) ?? '')?.[1]);
+  assert.ok(logs(ev1).some(t => /läuft im Malfeld/.test(t)));
+  assert.ok(off(ev1) <= 2, `Ablage ${off(ev1)} m neben der Mitte`);
+  // Gegner direkt dahinter: sofort ablegen
+  const e2 = new MatchEngine(structuredClone(started(3)));
+  const c2 = e2.P('h14'), g = e2.P('g11');
+  c2.x = TRY + 1; c2.y = 8; g.x = TRY; g.y = 9;
+  e2.s.flags.bound = null;
+  e2.act(() => { e2.hold(c2.id); e2.s.carrier = c2.id; e2.tryScored(c2); });
+  const ev2 = e2.finish();
+  assert.ok(!logs(ev2).some(t => /läuft im Malfeld/.test(t)));
+  assert.equal(off(ev2), 27);
 });

@@ -318,3 +318,15 @@ aside{display:grid;gap:14px;align-content:start}
 .ticker-live.wide .lt-main{min-height:0;flex:1}
 .ticker-live.wide .lt-strip{display:none}
 .ticker-live.wide .lt-body{grid-template-rows:minmax(0,1fr)}
+
+.lt-acc{display:flex;flex-direction:column;gap:6px;min-height:0;flex:1}
+.lt-sec{display:flex;flex-direction:column;min-height:0;border:1px solid var(--ln);border-radius:8px;background:#101712}
+.lt-sec.open{flex:1}
+.lt-sechead{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.06em;text-align:left;cursor:pointer}
+.lt-sec.open .lt-sechead{color:#ffd23f}
+.lt-sechead .chev{width:14px}
+.lt-secbody{min-height:0;flex:1;overflow:auto;padding:0 8px 8px}
+.lt-acc .lt-feed,.lt-acc .lt-lineup{max-height:none;overflow:visible}
+.lt-acc .lt-lineup{flex-direction:row;flex-wrap:wrap}.lt-acc .lt-team{flex:1;min-width:240px}
+.ticker-live{height:92vh}
+@media(max-width:700px){.ticker-live{height:auto;min-height:92vh}.lt-acc .lt-secbody{max-height:60vh}}

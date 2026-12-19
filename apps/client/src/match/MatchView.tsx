@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, type TickerLine,
-  colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
+  colorText, dropKickRange, pickGoPartners, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -13,10 +13,10 @@ import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from '
 import { PlayerCard } from './PlayerCard.tsx';
 import { LiveTicker, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
 
-type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
+type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'pickgo' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
 
 /** Entwurf eines Spielzugs, während der Manager Partner und Option wählt */
-interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' | 'behind' }
+interface Draft { partner?: string; pod?: number; option?: 'pop' | 'back' | 'behind'; /** Spielzug nach Pass: dieser Spieler bekommt zuerst den Ball und startet den Spielzug */ via?: string }
 
 const HINT: Record<Mode, string> = {
   idle: 'Klicke einen roten Spieler an: Ballträger für Aktionen mit Ball, Mitspieler für Laufen ohne Ball (Shift-Klick für mehrere).',
@@ -28,6 +28,7 @@ const HINT: Record<Mode, string> = {
   mark: 'Free Kick: Klicke aufs Feld, Kick ohne Gegnerdruck. Achte auf den Wind! Esc bricht ab.',
   touch: 'Penalty: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Rot ein. Esc bricht ab.',
   offload: 'Klicke einen grün markierten Mitspieler (bis 6 m) für den Offload an. Esc bricht ab.',
+  pickgo: 'Pick & Go: Klicke den grün markierten Stürmer am Ruck an. Er nimmt den Ball hinten am Ruck auf und geht direkt in den Kontakt.',
   loop: 'Loop: Klicke den grün markierten Partner an. Der Ballträger passt, läuft um ihn herum und bekommt den Ball zurück.',
   cross: 'Crosslauf: Klicke den grün markierten Mitspieler an, der hinter dem Ballträger kreuzt.',
   crossOpt: 'Crosslauf: Wähle, ob der Ball wirklich gegeben oder nur angetäuscht wird.',
@@ -50,7 +51,7 @@ const pruneChain = (s: MatchState, orders: Order[]): Order[] => {
   return orders.filter(o => o.player === s.carrier || chain.includes(o.player) || o.type === 'run' || o.type === 'contact');
 };
 
-const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick';
+const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'pickgo' || m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick';
 
 const aiming = (m: Mode) => m === 'crossKickAim' || m === 'grub' || m === 'restart' || m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
 const kicking = (m: Mode) => m === 'kick' || m === 'mark' || m === 'touch' || m === 'grub';
@@ -175,9 +176,11 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
   }, [client]);
 
   /** Spielzug prüfen (gleiche Regeln wie der Server) und sofort ausführen. */
-  const sendPlay = useCallback((sp: SetPlay) => {
+  const sendPlay = useCallback((sp0: SetPlay) => {
     const s = ui.current.state;
     if (!s) return;
+    // Spielzug nach Pass: Der zuvor gewählte Empfänger startet ihn
+    const via = ui.current.draft.via, sp: SetPlay = via && sp0.play !== 'pod' && sp0.play !== 'pickgo' ? { ...sp0, via } : sp0;
     try { validateSetPlay(s, sp); }
     catch (err) { if (err instanceof RuleError) { say(err.message); return; } throw err; }
     if (ui.current.orders.length) say('Spielzug läuft: Die geplanten Einzelbefehle entfallen.');
@@ -227,16 +230,18 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     if (!s || b) return;
     const p = findPlayer(s, id);
     if (aiming(m)) return target({ x: p.x, y: p.y });
-    if (m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick') {
+    if (m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick' || m === 'pickgo') {
       const ok = (list: PlayerState[]) => list.some(q => q.id === id);
-      if (m === 'crossKick') return ok(crossKickTargets(s)) ? (setDraft({ partner: id }), setMode('crossKickAim')) : say('Wähle einen grün markierten Jäger: einen Back mindestens 15 m seitlich, neben oder hinter dem Ball.');
-      if (m === 'loop') return ok(loopPartners(s)) ? sendPlay({ play: 'loop', partner: id }) : say('Wähle einen grün markierten Partner neben oder hinter dem Ballträger.');
+      if (m === 'pickgo') return ok(pickGoPartners(s)) ? sendPlay({ play: 'pickgo', partner: id }) : say('Wähle einen grün markierten Stürmer direkt am Ruck.');
+      const sv = playState(s, dr.via);
+      if (m === 'crossKick') return ok(crossKickTargets(sv)) ? (setDraft(d => ({ ...d, partner: id })), setMode('crossKickAim')) : say('Wähle einen grün markierten Jäger: einen Back mindestens 15 m seitlich, neben oder hinter dem Ball.');
+      if (m === 'loop') return ok(loopPartners(sv)) ? sendPlay({ play: 'loop', partner: id }) : say('Wähle einen grün markierten Partner neben oder hinter dem Ballträger.');
       if (m === 'cross') {
-        if (!ok(crossPartners(s))) return say('Wähle einen grün markierten Mitspieler bis 10 m neben oder hinter dem Ballträger.');
-        setDraft({ partner: id });
+        if (!ok(crossPartners(sv))) return say('Wähle einen grün markierten Mitspieler bis 10 m neben oder hinter dem Ballträger.');
+        setDraft(d => ({ ...d, partner: id }));
         return setMode('crossOpt');
       }
-      if (m === 'crossTo') return ok(dummyPassTargets(s, dr.partner!)) ? sendPlay({ play: 'cross', partner: dr.partner!, option: 'dummyPass', to: id }) : say('Wähle einen grün markierten Mitspieler außen.');
+      if (m === 'crossTo') return ok(dummyPassTargets(sv, dr.partner!)) ? sendPlay({ play: 'cross', partner: dr.partner!, option: 'dummyPass', to: id }) : say('Wähle einen grün markierten Mitspieler außen.');
       return ok(podTargets(s, dr.pod!, dr.option!)) ? sendPlay({ play: 'pod', pod: dr.pod!, option: dr.option!, to: id }) : say('Wähle einen grün markierten Empfänger.');
     }
     if (m === 'pass' || m === 'offload') {
@@ -360,17 +365,19 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
       // Kreis nur beim Kick (Reichweite); beim Laufen zählt nur die Richtung
       if (mode === 'restart' && state.flags.restart) { const k = P(state.flags.restart.kicker); o.ranges.push({ at: k, r: dropKickRange(k) }); }
       if (mode === 'grub') { const p = P(state.flags.ground?.id ?? state.carrier); o.ranges.push({ at: p, r: grubRange(p) }); }
-      else if (mode === 'crossKickAim') { const p = P(state.carrier); o.ranges.push({ at: p, r: kickRange(p) }); if (draft.partner) o.targets = [draft.partner]; }
+      else if (mode === 'crossKickAim') { const p = P(draft.via ?? state.carrier); o.ranges.push({ at: p, r: kickRange(p) }); if (draft.partner) o.targets = [draft.partner]; }
       else if (kicking(mode)) for (const id of sel) { const p = P(id); o.ranges.push({ at: p, r: mode === 'kick' ? kickRange(p) : freeKickRange(p) }); }
       if (mode === 'pass' || mode === 'offload') {
         const c = mode === 'pass' ? passerOf(state, orders, sel) : P(state.carrier), ok = mode === 'pass' ? canPass : canOffload;
         const used = c.id !== state.carrier ? passChain(orders, state.carrier) : [];
         o.targets = state.players.filter(p => ok(c, p) && !used.includes(p.id) && !state.flags.bound?.includes(p.id)).map(p => p.id);
       }
-      if (mode === 'loop') o.targets = loopPartners(state).map(p => p.id);
-      if (mode === 'crossKick') o.targets = crossKickTargets(state).map(p => p.id);
-      if (mode === 'cross') o.targets = crossPartners(state).map(p => p.id);
-      if (mode === 'crossTo' && draft.partner) o.targets = dummyPassTargets(state, draft.partner).map(p => p.id);
+      const sv = playState(state, draft.via);
+      if (mode === 'pickgo') o.targets = pickGoPartners(state).map(p => p.id);
+      if (mode === 'loop') o.targets = loopPartners(sv).map(p => p.id);
+      if (mode === 'crossKick') o.targets = crossKickTargets(sv).map(p => p.id);
+      if (mode === 'cross') o.targets = crossPartners(sv).map(p => p.id);
+      if (mode === 'crossTo' && draft.partner) o.targets = dummyPassTargets(sv, draft.partner).map(p => p.id);
       if (mode === 'podTo' && draft.pod !== undefined && draft.option) o.targets = podTargets(state, draft.pod, draft.option).map(p => p.id);
       if (mode === 'crossOpt' && draft.partner) o.targets = [draft.partner];
       o.groups = activePods(state);
@@ -403,9 +410,14 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
       case 'c_offload': return setMode('offload');
       // Passempfänger fängt im Stand: kein Laufweg
       case 'catch': return setOrders(orders.filter(o => !sel.includes(o.player)));
-      case 'play_loop': return setMode('loop');
-      case 'play_cross': return setMode('cross');
-      case 'play_crosskick': return setMode('crossKick');
+      case 'play_pickgo': setDraft({}); return setMode('pickgo');
+      case 'play_loop': setDraft({}); return setMode('loop');
+      case 'play_cross': setDraft({}); return setMode('cross');
+      case 'play_crosskick': setDraft({}); return setMode('crossKick');
+      // Spielzug nach Pass: erst der Pass auf den ausgewählten Spieler, dann startet er den Spielzug
+      case 'vplay_loop': setDraft({ via: sel[0] }); return setMode('loop');
+      case 'vplay_cross': setDraft({ via: sel[0] }); return setMode('cross');
+      case 'vplay_crosskick': setDraft({ via: sel[0] }); return setMode('crossKick');
       // Passempfänger fängt im Stand und tritt sofort einen Drop Kick aufs Tor
       case 'rdrop': return sel.length === 1 ? setOrder({ player: sel[0], type: 'kick', x: POSTS.x, y: POSTS.y, drop: true }) : undefined;
       case 'pickup': return send({ type: 'turn', orders: orders.filter(o => o.type === 'run' && o.player !== state.flags.ground?.id) });
@@ -453,12 +465,12 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     if (!state) return null;
     const cancel = <button className="ghost" onClick={() => setMode('idle')}>Abbrechen</button>;
     if (mode === 'crossOpt' && draft.partner) {
-      const b = findPlayer(state, draft.partner), a = findPlayer(state, state.carrier);
+      const b = findPlayer(state, draft.partner), a = findPlayer(state, draft.via ?? state.carrier);
       return <>
         <b>Crosslauf Nr. {a.n} ⇄ Nr. {b.n}</b>
         <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'give' })}>Ball an Nr. {b.n} geben</button>
         <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'dummy' })}>Dummy: selbst laufen</button>
-        {dummyPassTargets(state, b.id).length > 0 && <button onClick={() => setMode('crossTo')}>Dummy: Pass nach außen</button>}
+        {dummyPassTargets(playState(state, draft.via), b.id).length > 0 && <button onClick={() => setMode('crossTo')}>Dummy: Pass nach außen</button>}
         {cancel}
       </>;
     }

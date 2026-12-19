@@ -19,20 +19,19 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
   s: MatchState; lines: TickerLine[]; speed: TickSpeed; paused: boolean; view: TickView; onView: (v: TickView) => void;
   onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void;
 }) {
-  const [side, setSide] = useState<'lineup' | 'stats'>('lineup');
-  // Ausgeklappt: Der Kommentar nimmt das ganze Fenster ein, Aufstellung und Statistik sind ausgeblendet
-  const [wide, setWide] = useState(false);
+  // Aufklappbare Abschnitte: Es ist immer genau einer offen, die anderen klappen automatisch ein
+  const [open, setOpen] = useState<'feed' | 'lineup' | 'stats'>('feed');
   const shown = view === 'text' ? lines : lines.filter(l => l.kind !== 'play');
   const c = s.clock, min = c ? Math.min(OFFICIAL_MINUTES, officialMinute(c)) : 0;
   const held = s.players.find(p => p.id === s.ball.held);
   const bx = held ? held.x : s.ball.x;
   // Ballposition auf dem Streifen: links Rot-Mallinie, rechts Weiß-Mallinie (Engine-Koordinaten, ohne Seitenwechsel)
   const pos = Math.max(0, Math.min(100, ((bx - OWN_TRY) / (TRY - OWN_TRY)) * 100));
-  const rows = s.stats ? statRows(s.stats).filter(r => ['Ballbesitz', 'Territorium', 'Linebreaks', 'Tackles'].some(k => r.label.startsWith(k))) : [];
+  const rows = s.stats ? statRows(s.stats) : [];
   const over = !!c?.over;
   return (
     <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Liveticker">
-      <div className={`modal ticker-live${wide ? ' wide' : ''}`}>
+      <div className="modal ticker-live">
         <header className="lt-head">
           <div className="lt-score">
             <span className="tm h">{s.teamNames.h}</span>
@@ -60,36 +59,31 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
           {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
           <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
         </div>
-        <div className="lt-body">
-          <div className="lt-main">
-          <div className="lt-feedhead">
-            <b>Livekommentar</b>
-            <button className="ghost lt-wide" aria-expanded={wide} onClick={() => setWide(w => !w)}>{wide ? '⤡ Einklappen' : '⤢ Ausklappen'}</button>
-          </div>
-          <ol className="lt-feed" aria-live="polite">
-            {shown.length === 0 && <li className="info"><span className="min" /><span className="tx">Gleich geht es los …</span></li>}
-            {[...shown].reverse().map((l, i) => (
-              <li key={shown.length - i} className={`${l.kind}${l.team ? ' ' + l.team : ''}`}>
-                <span className="min">{l.min}'</span>
-                <span className="ic" aria-hidden="true">{ICON[l.kind]}</span>
-                <span className="tx">{l.text}</span>
-              </li>
-            ))}
-          </ol>
-          </div>
-          {!wide && <aside className="lt-side">
-            <div className="seg lt-tabs" role="tablist" aria-label="Seitenleiste">
-              <button role="tab" aria-selected={side === 'lineup'} className={side === 'lineup' ? 'on' : ''} onClick={() => setSide('lineup')}>Aufstellung & Noten</button>
-              <button role="tab" aria-selected={side === 'stats'} className={side === 'stats' ? 'on' : ''} onClick={() => setSide('stats')}>Statistik</button>
-            </div>
-            {side === 'lineup' ? <Lineup s={s} /> : <div className="lt-stats">
+        <div className="lt-acc">
+          <Section id="feed" title="Livekommentar" open={open} onOpen={setOpen}>
+            <ol className="lt-feed" aria-live="polite">
+              {shown.length === 0 && <li className="info"><span className="min" /><span className="tx">Gleich geht es los …</span></li>}
+              {[...shown].reverse().map((l, i) => (
+                <li key={shown.length - i} className={`${l.kind}${l.team ? ' ' + l.team : ''}`}>
+                  <span className="min">{l.min}'</span>
+                  <span className="ic" aria-hidden="true">{ICON[l.kind]}</span>
+                  <span className="tx">{l.text}</span>
+                </li>
+              ))}
+            </ol>
+          </Section>
+          <Section id="lineup" title="Aufstellung & Noten" open={open} onOpen={setOpen}>
+            <Lineup s={s} />
+          </Section>
+          <Section id="stats" title="Statistik" open={open} onOpen={setOpen}>
+            <div className="lt-stats">
               {rows.map(r => (
                 <div key={r.label} className="lt-st">
-                  <span>{r.h}{r.unit === '%' ? '%' : ''}</span><small>{r.label}</small><span>{r.g}{r.unit === '%' ? '%' : ''}</span>
+                  <span>{r.h}{r.unit === '%' ? '%' : r.unit === 'm' ? ' m' : ''}</span><small>{r.label}</small><span>{r.g}{r.unit === '%' ? '%' : r.unit === 'm' ? ' m' : ''}</span>
                 </div>
               ))}
-            </div>}
-          </aside>}
+            </div>
+          </Section>
         </div>
       </div>
     </div>
@@ -134,4 +128,18 @@ function Lineup({ s }: { s: MatchState }) {
     );
   };
   return <div className="lt-lineup">{team('h')}{team('g')}</div>;
+}
+
+type SectionId = 'feed' | 'lineup' | 'stats';
+/** Aufklappbarer Abschnitt; Antippen der Kopfzeile öffnet ihn und klappt die anderen ein */
+function Section({ id, title, open, onOpen, children }: { id: SectionId; title: string; open: SectionId; onOpen: (v: SectionId) => void; children: React.ReactNode }) {
+  const on = open === id;
+  return (
+    <section className={`lt-sec${on ? ' open' : ''}`}>
+      <button className="lt-sechead" aria-expanded={on} onClick={() => onOpen(id)}>
+        <span className="chev" aria-hidden="true">{on ? '▾' : '▸'}</span>{title}
+      </button>
+      {on && <div className="lt-secbody">{children}</div>}
+    </section>
+  );
 }
