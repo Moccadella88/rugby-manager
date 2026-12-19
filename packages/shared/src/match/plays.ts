@@ -66,9 +66,6 @@ export function canStartPlay(s: MatchState): boolean {
   return !!c && c.team === 'h' && !c.off && s.ball.held === c.id && !f.ground;
 }
 
-/** Pick & Go: Stürmer höchstens so weit vom Ball am Ruck */
-export const PICKGO_RANGE = 7;
-
 /** Spielstand aus Sicht des Spielers via, der den Ball per Pass bekommt und dann den Spielzug startet */
 export function playState(s: MatchState, via?: string): MatchState {
   if (!via) return s;
@@ -84,11 +81,16 @@ export function atRuck(s: MatchState): boolean {
   return !!s.flags.bound?.length && s.flags.bound.some(id => id !== c.id && dist(findPlayer(s, id), c) <= 4);
 }
 
-/** Pick & Go: freie oder am Ruck stehende Stürmer nahe am Ball */
+/**
+ * Pick & Go: Nur der letzte Spieler, der hinten am Ruck gebunden ist, nimmt den Ball auf (der Ball liegt zu seinen Füßen).
+ * Der getackelte Spieler am Boden (zuerst gebunden) und der Gedrängehalb kommen nicht in Frage.
+ */
 export const pickGoPartners = (s: MatchState): PlayerState[] => {
   if (!atRuck(s)) return [];
-  const c = findPlayer(s, s.carrier);
-  return s.players.filter(p => p.team === 'h' && !p.off && p.n <= 8 && p.id !== c.id && dist(p, c) <= PICKGO_RANGE);
+  const home = (s.flags.bound ?? []).filter(id => id[0] === 'h');
+  const last = home.slice(1).filter(id => id !== s.carrier).at(-1);
+  const p = last ? s.players.find(x => x.id === last) : undefined;
+  return p && !p.off ? [p] : [];
 };
 
 /** Empfänger eines Passes, die danach einen Spielzug starten können */
@@ -162,7 +164,7 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
       }
       return { play: 'cross', partner: sp.partner, option: sp.option };
     case 'pickgo':
-      if (!has(pickGoPartners(s), sp.partner)) throw new RuleError(`Pick & Go: Ein Stürmer höchstens ${PICKGO_RANGE} m vom Ball am Ruck nimmt auf.`);
+      if (!has(pickGoPartners(s), sp.partner)) throw new RuleError('Pick & Go: Nur der letzte Spieler, der hinten am Ruck gebunden ist, kann den Ball aufnehmen.');
       return { play: 'pickgo', partner: sp.partner };
     case 'crosskick':
       if (!has(crossKickTargets(s), sp.partner)) throw new RuleError(`Cross-Kick: Der Jäger muss ein Back sein, mindestens ${CROSSKICK_MIN_WIDE} m seitlich vom Kicker, neben oder hinter dem Ball und in Kickweite.`);
@@ -196,7 +198,7 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   }
   if (ids.length !== 1 || ids[0] !== s.carrier || !canStartPlay(s)) return [];
   const out: MenuAction[] = [];
-  if (pickGoPartners(s).length) out.push({ id: 'play_pickgo', label: 'Pick & Go' });
+  { const pg = pickGoPartners(s)[0]; if (pg) out.push({ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n}, hinten am Ruck)` }); }
   const pods = activePods(s);
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   if (loopPartners(s).length) out.push({ id: 'play_loop', label: 'Spielzug: Loop' });

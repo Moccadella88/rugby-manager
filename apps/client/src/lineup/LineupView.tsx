@@ -89,7 +89,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
       <header className="top">
         <div className="ttl"><h1>Aufstellung</h1><p>Freundschaftsspiel · {squad.name} gegen {opponent.name}</p></div>
         <div className="btns lu-top">
-          <label className="lu-min">Spieldauer
+          <label className="lu-min" title="Jedes Spiel hat realistisch viele Phasen (offizielle 80 Minuten). Die Spieldauer bestimmt, wie lange es ungefähr dauert: kurze Spiele laufen mit schnelleren Animationen.">Spieldauer
             <select value={minutes} onChange={e => onMinutes(Number(e.target.value))}>
               {MATCH_MINUTES.map(m => <option key={m} value={m}>{m} Minuten</option>)}
             </select>

@@ -23,9 +23,9 @@ export const ARM = 1.2;
 /** Gelbe Karte: Anzahl Phasen vom Feld (Annahme für 10 Spielminuten). */
 export const YELLOW_PHASES = 6;
 /** Ruck-Foul-Chance je Team und Ruck. */
-export const RUCK_FOUL_CHANCE = 1 / 16;
+export const RUCK_FOUL_CHANCE = 1 / 26;
 /** Anteil der natürlichen 1 des Verteidigers, die als hohes Tackling gewertet wird. */
-export const HIGH_TACKLE_CHANCE = 0.4;
+export const HIGH_TACKLE_CHANCE = 0.25;
 /** Anteil hoher Tacklings mit Gelber Karte. */
 export const YELLOW_CHANCE = 0.35;
 /** Anteil der Karten-Fouls, die so gefährlich sind, dass es Rot gibt (Law 9): Platzverweis bis zum Spielende */

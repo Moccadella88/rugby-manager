@@ -57,10 +57,15 @@ export const shortPassBonus = (d: number): number => (d < SHORT_PASS ? SHORT_PAS
 /** Chance, dass ein Pass ankommt (W6 + Passen + Ballsicherheit gegen W6 + Schwierigkeit, Gleichstand für den Passgeber). */
 /** Im Stand gefangen: Der Ball ist leichter zu kontrollieren, der folgende Pass oder Kick wird genauer */
 export const STAND_BONUS = 0.5;
+/**
+ * Grundsicherheit eines Passes: Profis lassen nur wenige Pässe fallen (World Rugby: rund 275 Pässe und etwa 20 Handling-Fehler je Spiel).
+ * Zählt immer für den Passgeber.
+ */
+export const PASS_BASE = 1.5;
 
 export const passChance = (s: MatchState, c: PlayerState, r: PlayerState, at: Vec, inRun: boolean, chained = false): number => {
   const d = dist(c, at), near = s.players.some(g => g.team !== c.team && !g.off && dist(g, at) < 6);
-  const a = c.pas + r.bsi + (chained ? STAND_BONUS : 0) + shortPassBonus(d) + moraleBonus(s.crowd, c.team), b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0);
+  const a = PASS_BASE + c.pas + r.bsi + (chained ? STAND_BONUS : 0) + shortPassBonus(d) + moraleBonus(s.crowd, c.team), b = passDifficulty(d) + (near ? 1 : 0) + (inRun ? 1 : 0);
   let ok = 0;
   for (let x = 1; x <= 6; x++) for (let y = 1; y <= 6; y++) if (Math.round((x + a) * 10) >= Math.round((y + b) * 10)) ok++;
   return ok / 36;

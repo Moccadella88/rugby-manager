@@ -46,8 +46,9 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   const u = r.next();
   // Tief in der eigenen Hälfte: weit kicken
   if (c.x < 35 && u < 0.6) return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + kickRange(c) * 0.85, y: c.y + (r.next() - 0.5) * 20 }] };
-  const recs = s.players.filter(p => canPass(c, p) && p.n > 8).sort((a, b) => b.n - a.n);
-  if (recs.length && u < 0.55) return { type: 'turn', orders: [{ player: c.id, type: 'pass', to: recs[Math.floor(r.next() * Math.min(2, recs.length))].id }] };
+  // Kurze, sichere Pässe wie im echten Spiel (die meisten Pässe gehen über 3 bis 10 m)
+  const recs = s.players.filter(p => canPass(c, p) && dist(c, p) >= 2).sort((a, b) => dist(c, a) - dist(c, b));
+  if (recs.length && u < 0.72) return { type: 'turn', orders: [{ player: c.id, type: 'pass', to: recs[Math.floor(r.next() * Math.min(2, recs.length))].id }] };
   return { type: 'turn', orders: [{ player: c.id, type: 'run', x: c.x + c.spd, y: c.y + (r.next() - 0.5) * 8 }] };
 }
 

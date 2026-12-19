@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
+import { engineMs, BIP_FACTOR,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -793,7 +793,7 @@ test('Spieluhr: Halbzeit mit Seitenwechsel beim nächsten toten Ball, danach Abp
     // Die Zeit für die Entscheidung zählt nicht: Die Uhr läuft nur während der Animationen
     const windBefore = s.wind.a;
     const res = applyCommand(s, randomCommand(s, r), 20_000);
-    const animMs = res.events.reduce((a, e) => a + (e.type === 'anim' ? e.ms : 0), 0);
+    const animMs = engineMs(BIP_FACTOR * res.events.reduce((a, e) => a + (e.type === 'anim' ? e.ms : 0), 0), 10);
     if (!res.events.some(e => e.type === 'banner' && e.text === 'HALBZEIT') && !res.state.clock?.over) { const d = res.state.clock!.ms - ms - animMs; assert.ok(d > -1e-6 && d <= 200_000, `Uhr = Animationszeit + Zeit für Ruck, Standards und Kicks (${d})`); }
     ms = res.state.clock!.ms;
     s = res.state;
@@ -1644,7 +1644,7 @@ test('Kurzer Pass unter 5 m bekommt immer einen Bonus aufs Ankommen', () => {
   const s = started(6);
   const c = structuredClone(s.players.find(p => p.id === 'h10')!), r = structuredClone(s.players.find(p => p.id === 'h12')!);
   for (const g of s.players) if (g.team === 'g') g.x = 115;
-  r.x = c.x; r.y = c.y + 4.9;
+  c.pas = 0; r.bsi = -0.25; r.x = c.x; r.y = c.y + 4.9;
   const near = passChance(s, c, r, r, false);
   r.y = c.y + 5.1;
   assert.ok(near - passChance(s, c, r, r, false) > 0.05, 'Sprung an der 5-m-Grenze durch den Bonus');
@@ -1954,31 +1954,34 @@ test('Crash-Ball und Durchbrechen: Bonus nach Crash, kleines Risiko Ballverlust;
     const g = findPlayer(s, 'g10'); g.x = 51; g.y = 35;
     const r = applyCommand(structuredClone(s), { type: 'turn', orders: [{ player: 'h10', type: 'contact', how: 'power' }] });
     n++;
-    if (r.events.some(e => e.type === 'log' && /Ball im Tackling|springt nach vorn aus den Händen/.test(e.text))) lost++;
+    if (r.events.some(e => e.type === 'log' && /Ball im Tackling|springt nach vorn aus den Händen/.test(e.text) && !/^(Heim|Rot) Nr/.test(e.text))) lost++;
     if (r.events.some(e => e.type === 'duel' && e.title === 'Crash-Ball' && e.a.stat?.includes('+Crash'))) crashDuel++;
     const q = applyCommand(structuredClone(s), { type: 'turn', orders: [{ player: 'h10', type: 'contact', how: 'ground' }] });
-    if (q.events.some(e => e.type === 'log' && /Ball im Tackling|springt nach vorn aus den Händen/.test(e.text))) groundLost++;
+    if (q.events.some(e => e.type === 'log' && /Ball im Tackling|springt nach vorn aus den Händen/.test(e.text) && !/^(Heim|Rot) Nr/.test(e.text))) groundLost++;
   }
   assert.ok(lost > 0 && lost < n * 0.2, `${lost}/${n}`);
   assert.equal(groundLost, 0);
   assert.ok(crashDuel >= 60, `${crashDuel}`);
 });
 
-test('Pick & Go: Stürmer am Ruck nimmt auf und geht direkt in den Kontakt', () => {
-  const s = afterRuck(3);
-  const ps = pickGoPartners(s);
-  assert.ok(ps.length > 0 && ps.every(p => p.n <= 8));
-  assert.ok(setPlayActions(s, [s.carrier]).some(a => a.id === 'play_pickgo'));
+test('Pick & Go: nur der letzte hinten am Ruck gebundene Spieler nimmt auf und geht in den Kontakt', () => {
+  const ruck = (seed: number) => { const t = afterRuck(seed); t.flags.bound = ['h6', 'h4', 'h7', 'g7']; return t; };
+  const s = ruck(3);
+  assert.deepEqual(pickGoPartners(s).map(p => p.id), ['h7']);
+  assert.ok(setPlayActions(s, [s.carrier]).some(a => a.id === 'play_pickgo' && /Nr\. 7/.test(a.label)));
+  // Ohne gebundene Unterstützer (nur der Getackelte am Boden) gibt es kein Pick & Go
+  const lone = afterRuck(3); lone.flags.bound = ['h6', 'g7'];
+  assert.equal(pickGoPartners(lone).length, 0);
   // Fern vom Ruck (die 10 hat den Ball): kein Pick & Go
   assert.ok(!setPlayActions(tenHasBall(3), ['h10']).some(a => a.id === 'play_pickgo'));
-  assert.throws(() => validateSetPlay(s, { play: 'pickgo', partner: 'h15' }), RuleError);
+  assert.throws(() => validateSetPlay(s, { play: 'pickgo', partner: 'h4' }), RuleError);
   let contact = 0;
   for (let seed = 1; seed <= 10; seed++) {
-    const t = afterRuck(seed), f = pickGoPartners(t)[0];
-    const res = applyCommand(t, { type: 'play', setPlay: { play: 'pickgo', partner: f.id } });
+    const t = ruck(seed);
+    const res = applyCommand(t, { type: 'play', setPlay: { play: 'pickgo', partner: 'h7' } });
     assert.ok(res.events.some(e => e.type === 'banner' && e.text === 'PICK & GO'));
-    assert.ok(res.events.some(e => e.type === 'hold' && e.id === f.id));
-    if (res.state.flags.contact?.carrier === f.id || res.events.some(e => e.type === 'duel' && /Tackling|Side-Step/.test(e.title))) contact++;
+    assert.ok(res.events.some(e => e.type === 'hold' && e.id === 'h7'));
+    if (res.state.flags.contact?.carrier === 'h7' || res.events.some(e => e.type === 'duel' && /Tackling|Side-Step/.test(e.title))) contact++;
   }
   assert.ok(contact > 5, `${contact}`);
 });

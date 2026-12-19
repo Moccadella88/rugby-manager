@@ -222,6 +222,18 @@ export const MATCH_MINUTES = [10, 20, 30, 40, 50, 60, 70, 80] as const;
 export const OFFICIAL_MINUTES = 80;
 /** Angezeigte Spielzeit (ms) zur Engine-Zeit: Faktor 80 / gewählte Minuten (bei 10 Minuten zählt jede echte Minute als 8 Spielminuten) */
 export const officialMs = (ms: number, minutes: number): number => (ms * OFFICIAL_MINUTES) / (minutes || OFFICIAL_MINUTES);
+/**
+ * Realistisches Spieltempo (World Rugby, RWC 2019: rund 36 Minuten Ball im Spiel, 176 Rucks, 40 Punkte, 6 Tries je Spiel):
+ * Jede Szene zählt mit ihrer offiziellen Dauer, egal wie lang das Spiel eingestellt ist. Eine Phase dauert so etwa 10 bis 12 Sekunden.
+ * Laufzeit im Spiel (Animation) zählt mit dem Faktor BIP_FACTOR als offizielle Spielzeit.
+ */
+export const BIP_FACTOR = 1.2;
+/** Engine-Zeit (ms, auf die gewählte Spieldauer bezogen) für eine offizielle Dauer */
+export const engineMs = (official: number, minutes: number): number => (official * (minutes || OFFICIAL_MINUTES)) / OFFICIAL_MINUTES;
+/** Echte Animationsdauer eines ganzen Spiels bei normalem Tempo (Minuten, gemessen) */
+export const REAL_PLAY_MINUTES = 20;
+/** Abspieltempo der Animationen: Kurze Spiele laufen schneller ab, damit trotzdem ein ganzes Spiel hineinpasst */
+export const playRate = (minutes: number): number => Math.min(2.5, Math.max(1, REAL_PLAY_MINUTES / (minutes || OFFICIAL_MINUTES)));
 /** Angezeigte Spielminute (0 bis 80) */
 export const officialMinute = (c: Pick<MatchClock, 'ms' | 'minutes'>): number => Math.floor(officialMs(c.ms, c.minutes) / 60_000);
 

@@ -21,11 +21,11 @@ import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
   blitzBallOption, breakPower,
 } from './plays.ts';
-import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
+import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, PASS_BASE, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
-import { MAX_SUBS, officialMinute, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
+import { BIP_FACTOR, MAX_SUBS, engineMs, officialMinute, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
 
 /**
  * Zeit, die zusätzlich zu den Animationen vergeht (Spielminuten in ms): Ruck und Maul bilden sich, Standards werden aufgestellt,
@@ -515,9 +515,9 @@ export class MatchEngine {
     });
     if (ball) { this.s.ball.x = ball.to.x; this.s.ball.y = ball.to.y; }
     this.ev.push({ type: 'anim', ms, moves: mv, ball: ball ? { x: ball.to.x, y: ball.to.y, h: ball.h } : undefined, ease });
-    // Spieluhr: Zeit vergeht nur, während gespielt wird
+    // Spieluhr: Zeit vergeht nur, während gespielt wird (offizielle Dauer der Szene, unabhängig von der eingestellten Spieldauer)
     const c = this.s.clock;
-    if (c && this.s.phase > 0 && !c.over) c.ms += ms;
+    if (c && this.s.phase > 0 && !c.over) c.ms += engineMs(ms * BIP_FACTOR, c.minutes);
   }
 
   formationMoves(f: Formation, except?: PlayerState): [PlayerState, Vec][] {
@@ -747,7 +747,7 @@ export class MatchEngine {
   /** Spielzeit ohne Animation (Ruck, Gedränge, Lineout, Erhöhung …): Die Uhr läuft weiter, solange der Ball nicht tot ist bzw. bei Standards wie im echten Spiel */
   addTime(ms: number): void {
     const c = this.s.clock;
-    if (c && this.s.phase > 0 && !c.over) c.ms += ms;
+    if (c && this.s.phase > 0 && !c.over) c.ms += engineMs(ms, c.minutes);
   }
 
   /* ---------- Coin Toss und Seitenwahl (Law 12) ---------- */
@@ -1908,7 +1908,7 @@ export class MatchEngine {
       if (this.forwardPass(c, r, cp, inRun)) return;
       const res = this.duel({
         title: chain > 1 ? `${chain}. Pass der Kette` : inRun ? 'Pass in den Lauf' : 'Pass', pa: c, pb: r,
-        a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Passen+Ballsich.' + (stand ? '+im Stand' : '') + (shortPassBonus(dd) ? '+kurz' : '') + (this.deepEdge(r) ? '+tief' : ''), bonus: c.pas + r.bsi + stand + shortPassBonus(dd) + this.deepEdge(r) },
+        a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Grundsicherheit+Passen+Ballsich.' + (stand ? '+im Stand' : '') + (shortPassBonus(dd) ? '+kurz' : '') + (this.deepEdge(r) ? '+tief' : ''), bonus: PASS_BASE + c.pas + r.bsi + stand + shortPassBonus(dd) + this.deepEdge(r) },
         b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) },
         tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
       });
@@ -2107,7 +2107,7 @@ export class MatchEngine {
     if (this.forwardPass(from, to, at, inRun)) return false;
     const res = this.duel({
       title, pa: from, pb: to,
-      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Passen+Ballsich.+Pod' : 'Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: from.pas + to.bsi + drill + td + shortPassBonus(dd) },
+      a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Grundsicherheit+Passen+Ballsich.+Pod' : 'Grundsicherheit+Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: PASS_BASE + from.pas + to.bsi + drill + td + shortPassBonus(dd) },
       // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
       b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) + (inRun ? 1 : 0) },
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
@@ -2433,10 +2433,11 @@ export class MatchEngine {
       if (!carry) this.aiReform(at.x, at.y);
       return fn();
     };
-    if (phase >= 8) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
+    if (phase >= 10) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
     // Eigene 22: meist befreien; Mittelfeld: gemischt; in der Heim-Hälfte: angreifen
-    let kickP = at.x >= OPP_22 ? 0.65 : at.x >= HALFWAY ? 0.3 : at.x >= 35 ? 0.12 : 0.05;
-    kickP += phase * 0.08;
+    // (kalibriert auf World-Rugby-Werte: rund 23 Kicks aus der Hand je Team und Spiel)
+    let kickP = at.x >= OPP_22 ? 0.5 : at.x >= HALFWAY ? 0.16 : at.x >= 35 ? 0.06 : 0.03;
+    kickP += phase * 0.045;
     const dgK = this.P('g10');
     if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return kickNow(() => this.aiDropGoal(at, phase));
     if (this.rnd() < kickP) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
@@ -2625,7 +2626,8 @@ export class MatchEngine {
   aiRun(run: PlayerState, phase: number, kind: string): void {
     this.log(`Gast: ${kind}, Nr. ${run.n} ${run.name} läuft an.`);
     const beaten = new Set<string>(this.blitzBeaten);
-    for (let leg = 0; leg < 4; leg++) {
+    // Ein Durchbruch wird bis zum nächsten Kontakt weitergelaufen (bis zu 6 Abschnitte, etwa 55 m)
+    for (let leg = 0; leg < 6; leg++) {
       const s0 = { x: run.x, y: run.y };
       const e = inField({ x: run.x - run.spd, y: clamp(run.y + (this.rnd() - 0.5) * 6, 3, 67) });
       const { plans, tk, E, stop } = this.defend(s0, e, run.spd, g => beaten.has(g.id), 'h');
@@ -2653,6 +2655,21 @@ export class MatchEngine {
       this.log(`Tackling: Heim Nr. ${d.n} ${d.name} (W6 ${rb} + ${Math.round((tb - rb) * 10) / 10}) gegen Gast Nr. ${run.n} (W6 ${ra} + ${Math.round((ta - ra) * 10) / 10}, ${step ? 'Side-Step' : 'Durchbrechen'}).`, tackled ? 'ok' : 'bad');
       if (offs && tackled) {
         return this.penaltyAway(run.x, run.y, FOUL.offsideTackle('Heim', d));
+      }
+      // Wie beim Heimteam: Im harten Tackling kann der Ball verloren gehen (Knock-on oder vom Tackler erobert)
+      if (tackled && this.rnd() < (tb - ta >= 3 ? TACKLE_LOSS_BIG : TACKLE_LOSS)) {
+        if (this.rnd() < 0.5) {
+          this.stat('g', 'handlingErrors'); this.ps(run, 'errors');
+          this.log(`Heim Nr. ${d.n} ${d.name} trifft Gast Nr. ${run.n} hart, der Ball springt nach vorn aus den Händen!`, 'ok');
+          return this.scrum(run.x, run.y, 'h', 'Knock-on des Gasts im Tackling.');
+        }
+        this.log(`Heim Nr. ${d.n} ${d.name} reißt Gast Nr. ${run.n} den Ball im Tackling aus den Händen!`, 'ok');
+        this.stat('h', 'turnovers'); this.ps(d, 'turnovers');
+        this.hold(d.id); this.s.carrier = d.id;
+        this.banner('TURNOVER');
+        this.homeGains();
+        this.setLanes();
+        return;
       }
       if (!tackled) {
         beaten.add(d.id);

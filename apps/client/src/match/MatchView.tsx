@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
+  LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, engineMs, BIP_FACTOR, playRate, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, type TickerLine,
   colorText, dropKickRange, pickGoPartners, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
@@ -28,7 +28,7 @@ const HINT: Record<Mode, string> = {
   mark: 'Free Kick: Klicke aufs Feld, Kick ohne Gegnerdruck. Achte auf den Wind! Esc bricht ab.',
   touch: 'Penalty: Klicke auf oder hinter die Seitenlinie. Geht der Ball ins Aus, wirft Rot ein. Esc bricht ab.',
   offload: 'Klicke einen grün markierten Mitspieler (bis 6 m) für den Offload an. Esc bricht ab.',
-  pickgo: 'Pick & Go: Klicke den grün markierten Stürmer am Ruck an. Er nimmt den Ball hinten am Ruck auf und geht direkt in den Kontakt.',
+  pickgo: 'Pick & Go: Der letzte Spieler hinten am Ruck nimmt den Ball auf und geht direkt in den Kontakt.',
   loop: 'Loop: Klicke den grün markierten Partner an. Der Ballträger passt, läuft um ihn herum und bekommt den Ball zurück.',
   cross: 'Crosslauf: Klicke den grün markierten Mitspieler an, der hinter dem Ballträger kreuzt.',
   crossOpt: 'Crosslauf: Wähle, ob der Ball wirklich gegeben oder nur angetäuscht wird.',
@@ -127,16 +127,18 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     tickQuiet.current = lines.some(l => l.kind !== 'play' && l.kind !== 'form') ? 0 : tickQuiet.current + 1;
     tickPrev.current = u.state;
     if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
+    const mins = u.state.clock?.minutes ?? OFFICIAL_MINUTES, rate = playRate(mins);
     for (const ev of u.events) {
       if (fast && (ev.type === 'anim' || ev.type === 'wait' || ev.type === 'duel' || ev.type === 'banner')) continue;
       switch (ev.type) {
-        case 'anim': { const t0 = performance.now(); animAt.current = t0; animLen.current = ev.ms; await r.anim(ev); played.current += ev.ms; animAt.current = 0; break; }
+        // Abspieltempo nach eingestellter Spieldauer (kurze Spiele laufen schneller ab); die Uhr zählt die offizielle Dauer der Szene
+        case 'anim': { const t0 = performance.now(); animAt.current = t0; animLen.current = ev.ms / rate; await r.anim({ ...ev, ms: ev.ms / rate }); played.current += engineMs(ev.ms * BIP_FACTOR, mins); animAt.current = 0; break; }
         case 'hold': r.hold(ev); break;
         case 'off': r.off(ev); break;
         case 'log': setLog(l => [{ key: ++logKey.current, phase: ev.phase, text: ev.text, tone: ev.tone }, ...l].slice(0, 80)); break;
         case 'banner': setBanner({ text: ev.text, key: Math.random() }); break;
         case 'side': r.setFlip(ev.flip); setFlipped(ev.flip); break;
-        case 'wait': await sleep(ev.ms); break;
+        case 'wait': await sleep(ev.ms / rate); break;
         case 'score': setScore({ h: ev.h, g: ev.g }); break;
         case 'duel': await new Promise<void>(res => { duelDone.current = () => { setDuel(null); res(); }; setDuel(ev); }); break;
       }
@@ -232,7 +234,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     if (aiming(m)) return target({ x: p.x, y: p.y });
     if (m === 'loop' || m === 'cross' || m === 'crossTo' || m === 'podTo' || m === 'crossKick' || m === 'pickgo') {
       const ok = (list: PlayerState[]) => list.some(q => q.id === id);
-      if (m === 'pickgo') return ok(pickGoPartners(s)) ? sendPlay({ play: 'pickgo', partner: id }) : say('Wähle einen grün markierten Stürmer direkt am Ruck.');
+      if (m === 'pickgo') return ok(pickGoPartners(s)) ? sendPlay({ play: 'pickgo', partner: id }) : say('Nur der letzte Spieler hinten am Ruck kann den Ball aufnehmen.');
       const sv = playState(s, dr.via);
       if (m === 'crossKick') return ok(crossKickTargets(sv)) ? (setDraft(d => ({ ...d, partner: id })), setMode('crossKickAim')) : say('Wähle einen grün markierten Jäger: einen Back mindestens 15 m seitlich, neben oder hinter dem Ball.');
       if (m === 'loop') return ok(loopPartners(sv)) ? sendPlay({ play: 'loop', partner: id }) : say('Wähle einen grün markierten Partner neben oder hinter dem Ballträger.');
@@ -329,7 +331,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
   const clockView = (() => {
     const c = state?.clock;
     if (!c || !state || state.phase === 0) return null;
-    const ms = c.over ? c.ms : c.ms + played.current + (animAt.current ? Math.min(animLen.current, Math.max(0, now - animAt.current)) : 0);
+    const ms = c.over ? c.ms : c.ms + played.current + (animAt.current ? engineMs(Math.min(animLen.current, Math.max(0, now - animAt.current)) * playRate(c.minutes) * BIP_FACTOR, c.minutes) : 0);
     const end = (c.minutes * 60_000) / (c.half === 1 ? 2 : 1);
     const up = !c.over && ms >= end;
     // Angezeigt wird die offizielle Spielzeit (80 Minuten), die gewählte Spieldauer ist die echte Zeit
@@ -337,7 +339,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     const mm = Math.floor(shown / 60_000), ss = Math.floor((shown % 60_000) / 1000);
     const txt = `${mm}:${String(ss).padStart(2, '0')}`;
     const label = c.over ? 'Abpfiff' : `${c.half}. Halbzeit`;
-    return <span className={`clock${up ? ' up' : ''}${c.over ? ' over' : ''}`} title={up ? 'Zeit abgelaufen: Beim nächsten toten Ball ist ' + (c.half === 1 ? 'Halbzeit' : 'Schluss') : `Spieldauer ${c.minutes} Minuten echte Zeit, angezeigt als ${OFFICIAL_MINUTES} Minuten Spielzeit`}>
+    return <span className={`clock${up ? ' up' : ''}${c.over ? ' over' : ''}`} title={up ? 'Zeit abgelaufen: Beim nächsten toten Ball ist ' + (c.half === 1 ? 'Halbzeit' : 'Schluss') : `Offizielle Spielzeit (${OFFICIAL_MINUTES} Minuten). Eingestellte Spieldauer ${c.minutes} Minuten: ${playRate(c.minutes) > 1 ? `Animationen laufen ${String(Math.round(playRate(c.minutes) * 10) / 10).replace('.', ',')}-mal so schnell` : 'Animationen in normalem Tempo'}`}>
       {label} · {txt}{up ? ' · Zeit um' : ''}
     </span>;
   })();
@@ -410,7 +412,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
       case 'c_offload': return setMode('offload');
       // Passempfänger fängt im Stand: kein Laufweg
       case 'catch': return setOrders(orders.filter(o => !sel.includes(o.player)));
-      case 'play_pickgo': setDraft({}); return setMode('pickgo');
+      case 'play_pickgo': { setDraft({}); const pg = state ? pickGoPartners(state)[0] : undefined; return pg ? sendPlay({ play: 'pickgo', partner: pg.id }) : undefined; }
       case 'play_loop': setDraft({}); return setMode('loop');
       case 'play_cross': setDraft({}); return setMode('cross');
       case 'play_crosskick': setDraft({}); return setMode('crossKick');
