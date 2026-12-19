@@ -1,5 +1,5 @@
 import { HALFWAY, OWN_TRY, TRY } from '../constants.ts';
-import type { MatchEvent, MatchState } from './types.ts';
+import { OFFICIAL_MINUTES, officialMinute, type MatchEvent, type MatchState } from './types.ts';
 import type { PlayerState } from '../players.ts';
 import { emptyPStats, fmtRating, matchRating, type PlayerMatchStats, type PStatKey } from './ratings.ts';
 
@@ -39,7 +39,7 @@ const who = (t: string): string | null => {
  */
 export function commentate(events: readonly MatchEvent[], before: MatchState | null, after: MatchState, quiet = 0, mode: TickerMode = 'highlights'): TickerLine[] {
   const out: TickerLine[] = [];
-  const min = Math.min(after.clock?.minutes ?? 80, Math.floor((after.clock?.ms ?? 0) / 60_000) + 1);
+  const min = Math.min(OFFICIAL_MINUTES, (after.clock ? officialMinute(after.clock) : 0) + 1);
   const N = after.teamNames, key0 = after.seed * 31 + after.phase * 7;
   const add = (kind: TickerKind, text: string, team?: 'h' | 'g') => out.push({ min, kind, text, team });
   // Die Engine schreibt Farben statt Heim/Gast ("Weiß"); für die Erkennung zurück in die internen Begriffe
@@ -124,6 +124,10 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
         const t = find(/Scrum bei/);
         add('set', t ? `Scrum. ${t.replace(/^.*?Scrum bei/, 'Gedränge bei')}` : 'Gedränge.');
       } else if (b === 'LINEOUT') add('set', pick(['Lineout. Die Springer gehen in die Luft …', 'Einwurf an der Seitenlinie, die Gasse formiert sich.'], k));
+      else if (b === 'SCHNELLER EINWURF') {
+        const t = find(/Schneller Einwurf: /);
+        add('set', pick([`Schneller Einwurf! ${t ? name(t, 'Der Einwerfer') : 'Der Einwerfer'} wartet nicht auf die Gasse, die Abwehr ist noch nicht sortiert.`, `Da geht es schnell: Einwurf ohne Lineout${t ? ` durch ${name(t, 'den Einwerfer')}` : ''}!`], k));
+      }
       else if (b === 'MAUL') add('set', pick(['Die Stürmer binden sich zum Maul und schieben!', 'Maul! Die Packung drückt Meter um Meter.'], k));
       else if (b.startsWith('VORPASS')) add('info', `Vorpass! Der Ball ging nach vorn, Scrum für den Gegner.`);
       else if (b === 'WECHSEL') { const t = find(/Wechsel bei/); if (t) add('sub', t); }
@@ -176,8 +180,8 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
     if (play) out.splice(out[0]?.kind === 'whistle' && /Anpfiff|Kick-off|Wiederanstoß|stößt an/.test(out[0].text) ? 1 : 0, 0, { min, kind: 'play', text: play.text, team: play.team });
     for (const r of remarks(events, before, after, key0)) add('form', r.text, r.team);
     // Formcheck alle 20 Minuten (zur Pause gibt es ihn ohnehin)
-    const m0 = before?.clock ? Math.floor(before.clock.ms / 60_000) : 0, m1 = after.clock ? Math.floor(after.clock.ms / 60_000) : 0;
-    const full = after.clock?.minutes ?? 80;
+    const m0 = before?.clock ? officialMinute(before.clock) : 0, m1 = after.clock ? officialMinute(after.clock) : 0;
+    const full = OFFICIAL_MINUTES;
     for (const at of [full / 4, (full * 3) / 4]) if (m0 < at && m1 >= at && !after.clock?.over) { const f = formCheck(after, `Formcheck nach ${Math.round(at)} Minuten`); if (f) add('form', f); }
   }
   // Ruhige Phasen: der Reporter beschreibt die Lage

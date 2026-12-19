@@ -26,6 +26,7 @@ export function autoCommand(s: MatchState, r: Rng): Command {
     return { type: 'lineout', target: tg[Math.floor(r.next() * tg.length)] ?? 'none' };
   }
   if (f.notice) return { type: 'ack' };
+  if (f.quickThrow) return { type: 'quickthrow', go: r.next() < 0.5 };
   if (f.letGo) return { type: 'letgo', go: f.letGo.chance >= 0.5 };
   if (f.deadChoice) return { type: 'deadball', pick: 'scrum' };
   if (f.shortKo) return { type: 'shortko', pick: f.shortKo.catcher ? 'play' : 'scrum' };

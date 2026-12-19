@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
+  LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, type TickerLine,
   colorText, dropKickRange, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
@@ -327,11 +327,12 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     const ms = c.over ? c.ms : c.ms + played.current + (animAt.current ? Math.min(animLen.current, Math.max(0, now - animAt.current)) : 0);
     const end = (c.minutes * 60_000) / (c.half === 1 ? 2 : 1);
     const up = !c.over && ms >= end;
-    const shown = Math.min(ms, end + 59 * 60_000);
+    // Angezeigt wird die offizielle Spielzeit (80 Minuten), die gewählte Spieldauer ist die echte Zeit
+    const shown = officialMs(Math.min(ms, end + 59 * 60_000 * (c.minutes / OFFICIAL_MINUTES)), c.minutes);
     const mm = Math.floor(shown / 60_000), ss = Math.floor((shown % 60_000) / 1000);
     const txt = `${mm}:${String(ss).padStart(2, '0')}`;
     const label = c.over ? 'Abpfiff' : `${c.half}. Halbzeit`;
-    return <span className={`clock${up ? ' up' : ''}${c.over ? ' over' : ''}`} title={up ? 'Zeit abgelaufen: Beim nächsten toten Ball ist ' + (c.half === 1 ? 'Halbzeit' : 'Schluss') : `Spieldauer ${c.minutes} Minuten`}>
+    return <span className={`clock${up ? ' up' : ''}${c.over ? ' over' : ''}`} title={up ? 'Zeit abgelaufen: Beim nächsten toten Ball ist ' + (c.half === 1 ? 'Halbzeit' : 'Schluss') : `Spieldauer ${c.minutes} Minuten echte Zeit, angezeigt als ${OFFICIAL_MINUTES} Minuten Spielzeit`}>
       {label} · {txt}{up ? ' · Zeit um' : ''}
     </span>;
   })();
@@ -476,6 +477,20 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     return null;
   };
 
+  /** Law 18: schneller Einwurf nach einem Kick ins Aus */
+  const quickBar = () => {
+    const q = state?.flags.quickThrow;
+    if (!state || !q) return null;
+    const t = findPlayer(state, q.thrower);
+    return <>
+      {q.why && <span className="why">Warum? {colorText(q.why)}</span>}
+      <b>Ball im Aus: schneller Einwurf durch Nr. {t.n} {t.name}?</b>
+      <button className="play" onClick={() => send({ type: 'quickthrow', go: true })}>Schneller Einwurf</button>
+      <button className="play" onClick={() => send({ type: 'quickthrow', go: false })}>Lineout bilden</button>
+      <span className="mt">Law 18: Erlaubt, solange keine Lineout gebildet ist und nur der Einwerfer den Ball berührt hat. Geworfen wird an der Stelle, wo der Ball ins Aus ging, oder weiter hinten, parallel zur Seitenlinie oder nach hinten, mindestens bis zur 5-m-Linie. Die Abwehr ist noch nicht sortiert. Misslingt der Wurf, wirft der Gegner ein.</span>
+    </>;
+  };
+
   /** Law 21.11: langer Kick von Weiß Richtung Malfeld, fangen oder ins Aus gehen lassen */
   const letGoBar = () => {
     const lg = state?.flags.letGo;
@@ -549,30 +564,30 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
     const why = ls.why ? <span className="why">Warum? {colorText(ls.why)}</span> : null;
     if (ls.thr === 'h' && !ls.count) return <>
       {why}
-      <b>Lineout, eigener Einwurf: Wie viele Spieler in die Gasse?</b>
-      <button className="play" onClick={() => send({ type: 'lineout', count: 4 })}>4 Spieler (1 Gruppe + Schlussmann)</button>
-      <button className="play" onClick={() => send({ type: 'lineout', count: 7 })}>7 Spieler (2 Gruppen + Schlussmann)</button>
-      <span className="mt">Gruppe = Fänger mit zwei Liftern. Wer nicht in der Gasse steht, läuft in der nächsten Phase mit.</span>
+      <b>Lineout, eigener Einwurf: Wie viele Spieler?</b>
+      <button className="play" onClick={() => send({ type: 'lineout', count: 4 })}>5er-Lineout (Hooker, 1 Gruppe + Schlussmann)</button>
+      <button className="play" onClick={() => send({ type: 'lineout', count: 7 })}>8er-Lineout (Hooker, 2 Gruppen + Schlussmann)</button>
+      <span className="mt">Der Hooker als Einwerfer zählt mit. Gruppe = Fänger mit zwei Liftern. Bei der 5er-Lineout bilden Nr. 6, 7 und 8 einen Pod um die 10. Wer nicht in der Gasse steht, läuft in der nächsten Phase mit.</span>
     </>;
     const count = ls.count!;
     if (ls.thr === 'h') return <>
       {why}
-      <b>Einwurf ({count} Spieler): Wohin?</b>
+      <b>Einwurf ({lineoutLabel(count)}): Wohin?</b>
       {lineoutTargets(state.players, 'h', count).map((t: LineoutTarget) => (
         <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>
-          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, teamBonus(state.team?.h.sync) + moraleBonus(state.crowd, 'h')))} · Klau-Risiko {pct(stealChance(state, 'h', count, t))}
+          {TARGET_LABEL[t]} · Wurf kommt an {pct(throwOdds(state.players, 'h', t).good)} · verfehlt {pct(throwOdds(state.players, 'h', t).miss)} · schief {pct(throwOdds(state.players, 'h', t).crooked)} · Abstimmung Gruppe {pct(syncChance(state.players, 'h', count, t, teamBonus(state.team?.h.sync) + moraleBonus(state.crowd, 'h')))} · Klau-Risiko, falls der Gegner dort hebt {pct(stealChance(state, 'h', count, t))}
         </button>
       ))}
-      <span className="mt">Der Einwurf hängt vom Passen des Hookers (Nr. 2) ab: Er kann schief kommen (Scrum für den Gegner) oder gerade, aber zu kurz oder zu lang, dann wird um den freien Ball gerangelt. Danach muss die Gruppe zusammenpassen: Fänger (Fangen) und Lifter (Kraft) gehen gemeinsam hoch, sonst fällt der Ball ebenfalls frei. Klau-Risiko gilt nur, wenn der Gegner an derselben Stelle hebt. Hinten: langer Wurf ohne Lifter.</span>
+      <span className="mt">Der Einwurf hängt vom Passen des Hookers (Nr. 2) ab: Er kann schief kommen (Scrum für den Gegner) oder gerade, aber zu kurz oder zu lang, dann wird um den freien Ball gerangelt. Danach muss die Gruppe zusammenpassen: Fänger (Fangen) und Lifter (Kraft) gehen gemeinsam hoch, sonst fällt der Ball ebenfalls frei. Wo der Gegner hebt, ist ein Ratespiel. Hinten: langer Wurf ohne Lifter.</span>
     </>;
     return <>
       {why}
-      <b>Einwurf {state.teamNames.g} ({count} Spieler): Wo hebst du?</b>
+      <b>Einwurf {state.teamNames.g} ({lineoutLabel(count)}): Wo hebst du?</b>
       {lineoutTargets(state.players, 'g', count).map((t: LineoutTarget) => (
-        <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>{TARGET_LABEL[t]} · Ballgewinn {pct(stealChance(state, 'g', count, t))}</button>
+        <button key={t} className="play" onClick={() => send({ type: 'lineout', target: t })}>{TARGET_LABEL[t]}</button>
       ))}
       <button className="play" onClick={() => send({ type: 'lineout', target: 'none' })}>Nicht heben</button>
-      <span className="mt">Ballgewinn nur, wenn der Gegner dorthin wirft. Ihr kennt sein Timing nicht (−2).</span>
+      <span className="mt">Ein Ratespiel: Hebst du genau dort, wo der Gegner einwirft, bekommst du im Luftkampf einen Bonus (+{LINEOUT_DEF_BONUS}). Liegst du falsch, fängt er ungestört.</span>
     </>;
   };
 
@@ -599,7 +614,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.phase}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => p.off! >= RED_OFF ? `Rot Nr. ${p.n} (Platzverweis)` : `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.flags.phaseNo ?? 1}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => p.off! >= RED_OFF ? `Rot Nr. ${p.n} (Platzverweis)` : `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   return (
@@ -654,6 +669,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
               : `Vorteil für Weiß läuft (sonst ${state.flags.gadv!.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.gadv!.why}.`)}</span>}
             {busy ? <span className="mt">Aktion läuft …</span>
               : state && state.phase === 0 ? tossBar()
+              : state?.flags.quickThrow ? quickBar()
               : state?.flags.letGo ? letGoBar()
               : state?.flags.deadChoice ? deadBar()
               : state?.flags.shortKo ? shortKoBar()

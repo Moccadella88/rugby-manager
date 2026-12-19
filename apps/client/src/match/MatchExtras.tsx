@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ampelStyle } from '../ui/ampel';
 import {
-  bestPlayers, fmtRating, ratingBand,
+  OFFICIAL_MINUTES, bestPlayers, fmtRating, ratingBand,
   RATING_KEYS, STAT_LABELS, freshMalus, kickRange, passRange, ratingOf, type PlayerDef,
   MAX_SUBS, statRows, type BlitzTactic, type Command, type DepthTactic, type MatchState, type RuckSpeedTactic, type TickerItem,
 } from '@rugby/shared';
@@ -206,7 +206,7 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
             <SubCompare a={field.find(p => p.id === slot) ?? null} b={bench.find(x => x.id === peek) ?? null} />
             {done.length > 0 && <>
               <h3>Bisherige Wechsel</h3>
-              <ul className="ticker">{done.map((x, i) => <li key={i} className="h"><span className="min">{x.min}'</span><span className="tx">{x.inName} für {x.outName}</span></li>)}</ul>
+              <ul className="ticker">{done.map((x, i) => <li key={i} className="h"><span className="min">{x.omin ?? Math.floor(x.min * OFFICIAL_MINUTES / (s.clock?.minutes || OFFICIAL_MINUTES))}'</span><span className="tx">{x.inName} für {x.outName}</span></li>)}</ul>
             </>}
             <p className="muted">{teamName(s, 'h')}: Ausgewechselte Spieler dürfen nicht zurück. Spieler mit Karte können nicht ersetzt werden.</p>
           </div>

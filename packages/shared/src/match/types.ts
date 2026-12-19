@@ -42,6 +42,10 @@ export interface MatchFlags {
   ruckDef?: RuckDefense | null;
   /** Offene Lineout: Heim wählt Spielerzahl und Einwurfziel (eigener Einwurf) oder wo es hebt (Einwurf Gast) */
   lineoutSet?: LineoutSetup | null;
+  /** Schneller Einwurf möglich (Law 18): Heim entscheidet, ob es ihn nimmt oder eine Lineout bildet */
+  quickThrow?: { x: number; edgeY: number; why?: string; thrower: string } | null;
+  /** Phase der laufenden Sequenz: beginnt nach jeder Standardsituation bei 1, jeder Ruck zählt eine Phase weiter */
+  phaseNo?: number;
   /** Heim hat die Gasse gewonnen und den Ball im Maul: weiter schieben oder Ball zur 9 */
   maulOpt?: MaulState | null;
   /** Heim tritt Kick-off oder 22-m-Drop-out: wartet auf das Ziel */
@@ -180,7 +184,7 @@ export interface MatchState {
   /** Wechsel, die beim nächsten toten Ball ausgeführt werden (Law 3) */
   pendingSubs?: { slot: string; bench: string }[];
   /** Ausgeführte Wechsel mit Spielminute */
-  subs?: { team: TeamId; slot: string; outName: string; inName: string; outSid?: string; inSid?: string; min: number }[];
+  subs?: { team: TeamId; slot: string; outName: string; inName: string; outSid?: string; inSid?: string; min: number; /** Angezeigte (offizielle) Spielminute */ omin?: number }[];
   /** Spieluhr-Stand der letzten Müdigkeits-Abrechnung */
   fatMs?: number;
   /** Spielstatistik und Ticker (fehlt bei älteren Spielständen) */
@@ -212,6 +216,12 @@ export interface MatchClock {
 
 /** Wählbare Spieldauern in Minuten */
 export const MATCH_MINUTES = [10, 20, 30, 40, 50, 60, 70, 80] as const;
+/** Offizielle Spieldauer (Law 5). Die gewählte Spieldauer ist die echte Zeit; angezeigt wird immer auf 80 Minuten hochgerechnet */
+export const OFFICIAL_MINUTES = 80;
+/** Angezeigte Spielzeit (ms) zur Engine-Zeit: Faktor 80 / gewählte Minuten (bei 10 Minuten zählt jede echte Minute als 8 Spielminuten) */
+export const officialMs = (ms: number, minutes: number): number => (ms * OFFICIAL_MINUTES) / (minutes || OFFICIAL_MINUTES);
+/** Angezeigte Spielminute (0 bis 80) */
+export const officialMinute = (c: Pick<MatchClock, 'ms' | 'minutes'>): number => Math.floor(officialMs(c.ms, c.minutes) / 60_000);
 
 /* ---------- Befehle des Managers (Heim) ---------- */
 
@@ -269,6 +279,8 @@ export type Command =
   | { type: 'sub'; slot: string; bench: string; cancel?: boolean }
   /** Langer Kick von Weiß Richtung Malfeld: fangen (go = false) oder ins Aus gehen lassen (go = true) */
   | { type: 'letgo'; go: boolean }
+  /** Schnellen Einwurf nehmen (go) oder Lineout bilden */
+  | { type: 'quickthrow'; go: boolean }
   /** Nach Law 21.11: Scrum am Abstoßpunkt oder 22-m-Drop-out */
   | { type: 'deadball'; pick: 'scrum' | 'dropout' }
   /** Kick-off zu kurz (Law 12): Ball spielen, Scrum in der Mitte oder Kick-off wiederholen */

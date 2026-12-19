@@ -49,6 +49,13 @@ export function syncChance(players: PlayerState[], team: TeamId, count: number, 
 
 /** Malus des Gegners im Luftkampf: er kennt das Timing der Sequenz nicht */
 export const LINEOUT_DEF_MALUS = 2;
+/**
+ * Hebt die Verteidigung zufällig genau dort, wo eingeworfen wird, bekommt sie im Luftkampf diesen Bonus statt des Malus:
+ * Sie ist schon in der Luft, wenn der Ball kommt. Wo der Gegner hebt, ist ein Ratespiel, deshalb zeigt das Spiel keine Klau-Chance an.
+ */
+export const LINEOUT_DEF_BONUS = 1;
+/** Anzeige der Gassengröße: Der Hooker (Einwerfer) zählt mit, 4 Spieler in der Gasse sind eine 5er-Lineout */
+export const lineoutLabel = (count: number): string => `${count + 1}er-Lineout`;
 
 export interface LineoutGroup { target: LineoutTarget; catcher: string; lifters: string[] }
 
@@ -139,7 +146,7 @@ export function lineoutContest(players: PlayerState[], atk: TeamId, count: numbe
   const a = P(ga.catcher), d = P(gd.catcher);
   return {
     atk: a.fng + jumpBonus(a) + (ga.lifters.length ? 1 : 0) + 1,
-    def: d.fng + jumpBonus(d) + (gd.lifters.length ? 1 : 0) - LINEOUT_DEF_MALUS,
+    def: d.fng + jumpBonus(d) + (gd.lifters.length ? 1 : 0) + LINEOUT_DEF_BONUS,
   };
 }
 

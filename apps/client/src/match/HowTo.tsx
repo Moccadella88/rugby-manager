@@ -8,7 +8,7 @@ const RULES = [
   'Pässe nur seitlich oder nach hinten. Passweite = 12 m + 5 × Passen + 2 × Kraft. Pass in den Lauf: Empfänger einen Laufweg geben.',
   'Wind versetzt jeden Kick (bei 30 km/h auf 40 m etwa 10 m). Ziele entsprechend vor.',
   'Knock-on: Scrum für den Gegner, der Ball kommt hinten bei der Nr. 8 heraus. Mark in der eigenen 22: Free Kick.',
-  'Lineout: 4 oder 7 Spieler (Gruppen aus Fänger und zwei Liftern plus Schlussmann), Einwurf vorne, Mitte oder hinten. Der Gegner rät, wo er hebt. Danach Maul bilden oder schnell zur Nr. 9.',
+  'Lineout: 5er oder 8er (der Hooker als Einwerfer zählt mit; Gruppen aus Fänger und zwei Liftern plus Schlussmann), Einwurf vorne, Mitte oder hinten. Der Gegner rät, wo er hebt. Danach Maul bilden oder schnell zur Nr. 9. Nach einem Kick ins Aus geht auch ein schneller Einwurf, solange keine Lineout gebildet ist.',
   'Spieluhr (10 bis 80 Minuten, im Spielmenü wählbar): Sie läuft nur, während Ball und Spieler in Bewegung sind, und steht, solange du deinen Zug planst. Ist die Zeit um, endet die Halbzeit beim nächsten toten Ball, danach Seitenwechsel.',
   'Abwehr: Tackelt dein Spieler, entscheidest du, wie viele Spieler in den Ruck gehen (beim Maul: wie viele Stürmer binden). Mehr Spieler erhöhen die Chance auf Ballgewinn, fehlen aber in der nächsten Abwehrlinie.',
   'Abseits nach dem Kick (Law 10): Wer beim Kick vor dem eigenen Kicker steht, ist im Abseits (orange Ring). Er darf nicht zum Ball laufen, muss aus 10 m um den Fänger heraus und darf erst wieder tackeln, wenn der Kicker oder ein Mitspieler von hinten an ihm vorbeigelaufen ist. Laufen oder Passen des Fängers hebt das nicht auf, ein Kick des Gegners schon.',

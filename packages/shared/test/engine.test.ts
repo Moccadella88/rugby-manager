@@ -29,6 +29,7 @@ function randomCommand(s: MatchState, r: Rng): Command {
     return { type: 'lineout', target: tg[Math.floor(r.next() * tg.length)] };
   }
   if (s.flags.notice) return { type: 'ack' };
+  if (s.flags.quickThrow) return { type: 'quickthrow', go: r.next() < 0.5 };
   if (s.flags.letGo) return { type: 'letgo', go: r.next() < 0.5 };
   if (s.flags.deadChoice) return { type: 'deadball', pick: r.next() < 0.5 ? 'scrum' : 'dropout' };
   if (s.flags.shortKo) return { type: 'shortko', pick: s.flags.shortKo.catcher && r.next() < 0.5 ? 'play' : r.next() < 0.5 ? 'scrum' : 'rekick' };
@@ -636,13 +637,16 @@ test('Lineout: Heim wählt 4 oder 7 Spieler, Gruppen aus Fänger und zwei Lifter
   assert.ok(crooked > 0, 'langer Einwurf geht manchmal schief');
 });
 
-test('Lineout des Gasts: Heim wählt, wo es hebt; richtige Stelle gibt eine Chance auf Ballgewinn (mit Timing-Malus)', () => {
+test('Lineout des Gasts: Heim wählt, wo es hebt; richtig geraten gibt einen Bonus im Luftkampf', () => {
   const s = lineoutState(5, 'g');
   const ls = s.flags.lineoutSet!;
   assert.ok(ls.count === 4 || ls.count === 7);
   const c = lineoutContest(s.players, 'g', ls.count!, 'front')!;
-  assert.ok(stealChance(s, 'g', ls.count!, 'front') < 0.5);
-  assert.ok(c.def < c.atk);
+  const a = s.players.find(p => p.id === lineoutGroups(s.players, 'g', ls.count!)[0].catcher)!, d = s.players.find(p => p.id === lineoutGroups(s.players, 'h', ls.count!)[0].catcher)!;
+  // Angreifer: Timing +1, Verteidiger an der richtigen Stelle: +1 Bonus
+  assert.equal(Math.round((c.atk - (a.fng + jumpBonus(a) + 1)) * 10) / 10, 1);
+  assert.equal(Math.round((c.def - (d.fng + jumpBonus(d) + 1)) * 10) / 10, 1);
+  assert.ok(stealChance(s, 'g', ls.count!, 'front') > 0.2);
   let stolen = 0, contested = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const t = lineoutState(seed, 'g');
@@ -650,7 +654,7 @@ test('Lineout des Gasts: Heim wählt, wo es hebt; richtige Stelle gibt eine Chan
     if (res.events.some(e => e.type === 'duel' && e.title === 'Lineout')) contested++;
     if (res.state.flags.maulOpt || findPlayer(res.state, res.state.carrier).team === 'h') stolen++;
   }
-  assert.ok(contested > 5 && stolen > 0 && stolen < contested, `${stolen}/${contested}`);
+  assert.ok(contested > 5 && stolen > 3, `${stolen}/${contested}`);
 });
 
 test('Eigener Maul: schieben bringt Meter oder wird gestoppt, Ball raus bindet die Maul-Spieler', () => {
@@ -667,6 +671,13 @@ test('Eigener Maul: schieben bringt Meter oder wird gestoppt, Ball raus bindet d
       const out = applyCommand(r.state, { type: 'maul', push: false }).state;
       assert.equal(out.carrier, 'h9');
       assert.ok(out.flags.bound?.includes(j.id));
+      // Weiter schieben: Jeder Schub wird schwerer, irgendwann steht der Maul
+      let m = r.state;
+      for (let k = 0; k < 6 && m.flags.maulOpt; k++) {
+        const q = applyCommand(m, { type: 'maul', push: true });
+        if (logs(q.events).some(t => /Maul gestoppt/.test(t))) { stopped++; break; }
+        m = q.state;
+      }
     } else if (logs(r.events).some(t => /Maul gestoppt/.test(t))) stopped++;
   }
   assert.ok(pushed > 0 && stopped > 0, `${pushed}/${stopped}`);
@@ -1879,7 +1890,9 @@ test('Liveticker: Autopilot mit Szenenkommentar bis zum Abpfiff, Tries und Abpfi
   assert.ok(lines.some(l => l.kind === 'whistle' && /ABPFIFF/.test(l.text) && l.text.includes(`${s.score.h} : ${s.score.g}`)));
   const tries = (s.stats?.h.tries ?? 0) + (s.stats?.g.tries ?? 0);
   assert.equal(lines.filter(l => l.kind === 'try').length, tries);
-  assert.ok(lines.every(l => l.min >= 1 && l.min <= 20 && l.text.length > 5));
+  // Angezeigt wird die offizielle Spielzeit: 20 echte Minuten zählen als 80
+  assert.ok(lines.every(l => l.min >= 1 && l.min <= 80 && l.text.length > 5));
+  assert.ok(lines.some(l => l.min > 60));
 });
 
 test('Offenes Spiel: Pod-Ballempfänger ist der durchbruchstärkste Spieler, Plätze füllt, wer nah ist', () => {

@@ -22,10 +22,10 @@ import {
   blitzBallOption, breakPower,
 } from './plays.ts';
 import { CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
-import { LINEOUT_COUNTS, LINEOUT_DEF_MALUS, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
+import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
-import { MAX_SUBS, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
+import { MAX_SUBS, officialMinute, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
 
 /**
  * Zeit, die zusätzlich zu den Animationen vergeht (Spielminuten in ms): Ruck und Maul bilden sich, Standards werden aufgestellt,
@@ -130,7 +130,11 @@ const SCRUM_REST_SPEED = 0.5;
 /** Hinterlaufen: Ballannahme so viele Meter hinter dem Pod; Verteidiger in diesem Abstand zum Pod bleiben am Schild hängen */
 const POD_BEHIND_DEPTH = 2.5, POD_SHIELD = 3;
 /** Chance je Scrum, dass sich ein Flanker zu früh löst (Freitritt, Law 19) */
-const SCRUM_EARLY_BREAK = 0.06;
+const SCRUM_EARLY_BREAK = 0.02;
+/** Ab diesem Vorsprung im Scrum-Duell bricht die unterlegene Packung ein (Penalty-Vorteil, Law 19) */
+const SCRUM_DOMINANCE = 5;
+/** Schneller Einwurf (Law 18): ein Spieler muss so nah an der Stelle sein, wo der Ball ins Aus ging; Ziel so weit im Feld (mindestens 5 m); Mindestwert der Wurfprobe; Chance, dass Weiß ihn nimmt */
+const QT_REACH = 15, QT_DEPTH = 7, QT_NEED = 3, QT_GUEST = 0.3;
 const TIRED_FROM = 4, TIRED_STEP = 0.05, TIRED_MAX = 0.3;
 
 /** Kommazahlen in Texten: eine Nachkommastelle, deutsches Komma (z. B. 2,4) */
@@ -200,6 +204,7 @@ export class MatchEngine {
       throw new RuleError(f.ruckDef.kind === 'ruck' ? 'Entscheide zuerst, wie viele Spieler in den Ruck gehen.' : 'Entscheide zuerst, wie viele Stürmer gegen den Maul binden.');
     if (f.lineoutSet && cmd.type !== 'lineout' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst über die Lineout.');
     if (f.maulOpt && cmd.type !== 'maul' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst: Maul schieben oder Ball zur Nr. 9.');
+    if (f.quickThrow && cmd.type !== 'quickthrow' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst: schneller Einwurf oder Lineout.');
     if (f.letGo && cmd.type !== 'letgo' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst: Ball fangen oder ins Aus gehen lassen.');
     if (f.deadChoice && cmd.type !== 'deadball' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Wähle zuerst: Scrum am Abstoßpunkt oder 22-m-Drop-out.');
     if (f.shortKo && cmd.type !== 'shortko' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Wähle zuerst: Ball spielen, Scrum oder Kick-off wiederholen.');
@@ -210,12 +215,19 @@ export class MatchEngine {
         const ls = f.lineoutSet;
         if (!ls) throw new RuleError('Gerade gibt es keine Lineout.');
         if (ls.thr === 'h' && !ls.count) {
-          if (!LINEOUT_COUNTS.includes(cmd.count as 4 | 7)) throw new RuleError('Wähle 4 oder 7 Spieler für die Gasse.');
+          if (!LINEOUT_COUNTS.includes(cmd.count as 4 | 7)) throw new RuleError('Wähle eine 5er- oder 8er-Lineout.');
         } else {
           const ok = ls.thr === 'h' ? lineoutTargets(this.s.players, 'h', ls.count!) : [...lineoutTargets(this.s.players, 'g', ls.count!), 'none'];
           if (!cmd.target || !ok.includes(cmd.target as LineoutTarget)) throw new RuleError('Dieses Ziel gibt es in dieser Gasse nicht.');
         }
         this.act(() => this.lineoutCommand(ls, cmd));
+        return;
+      }
+      case 'quickthrow': {
+        const q = f.quickThrow;
+        if (!q) throw new RuleError('Gerade gibt es keinen schnellen Einwurf.');
+        f.quickThrow = null;
+        this.act(() => (cmd.go ? this.quickThrow(q.x, q.edgeY, 'h') : this.lineoutStart(q.x, q.edgeY, 'h', q.why)));
         return;
       }
       case 'letgo': {
@@ -375,7 +387,7 @@ export class MatchEngine {
     if (f.scrumOpen) { f.scrumOpen = null; this.openScrum(); }
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null;
+    f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null; f.quickThrow = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -405,7 +417,7 @@ export class MatchEngine {
   // Texte nennen die Teams nach ihren Farben (Rot, Weiß) statt Heim und Gast
   log(text: string, tone?: 'ok' | 'bad'): void {
     const t = colorText(fmtNums(text));
-    this.ev.push({ type: 'log', text: t, tone, phase: this.s.phase });
+    this.ev.push({ type: 'log', text: t, tone, phase: this.s.flags.phaseNo ?? 1 });
     // Ticker: Die erste Erklärung nach einem Banner beschreibt das Ereignis
     if (this.tick && !t.startsWith('Warum?')) { this.tick.text = t; this.tick = null; }
     if (!t.startsWith('Warum?')) this.lastLog = t;
@@ -420,7 +432,7 @@ export class MatchEngine {
     this.ev.push({ type: 'banner', text: colorText(text) });
     const kind = TICKER_KINDS.find(k => text.startsWith(k));
     if (!kind) return;
-    const st = this.stats(), min = this.s.clock ? Math.floor(this.s.clock.ms / 60_000) : 0;
+    const st = this.stats(), min = this.s.clock ? officialMinute(this.s.clock) : 0;
     const team: TeamId | undefined = /GAST|KARTE/.test(text) ? 'g' : /HALBZEIT|ABPFIFF|KICK-OFF|TURNOVER|INTERCEPT|SCRUM|LINEOUT/.test(text) ? undefined : 'h';
     const item = { min, team, kind: colorText(text), text: '' };
     st.ticker.push(item);
@@ -834,7 +846,7 @@ export class MatchEngine {
       // Die Bewertung bleibt beim Spieler: Der Ausgewechselte nimmt seine Zahlen unter der Bank-ID mit, der Neue startet bei null
       const ps = this.s.stats?.players;
       if (ps?.[p.id]) { ps[b.id] = ps[p.id]; delete ps[p.id]; }
-      (this.s.subs ??= []).push({ team: p.team, slot, outName: outDef.name, inName: p.name, outSid: outDef.sid, inSid: p.sid, min });
+      (this.s.subs ??= []).push({ team: p.team, slot, outName: outDef.name, inName: p.name, outSid: outDef.sid, inSid: p.sid, min, omin: this.s.clock ? officialMinute(this.s.clock) : 0 });
       this.ev.push({ type: 'sub', id: p.id, name: p.name });
       this.banner('WECHSEL');
       this.log(`Wechsel bei ${this.s.teamNames[p.team]}: ${p.name} kommt für ${outDef.name} (Nr. ${p.n}, ${p.pos}).`, p.team === 'h' ? 'ok' : undefined);
@@ -843,6 +855,8 @@ export class MatchEngine {
 
   deadBall(): void {
     this.applySubs();
+    // Neue Sequenz nach einer Standardsituation: Phasenzähler zurück auf 1
+    this.s.flags.phaseNo = 1;
     this.s.flags.seq = 0;
     this.s.flags.offside = null;
     this.s.flags.kickOff = null;
@@ -1177,7 +1191,7 @@ export class MatchEngine {
       return this.dropOut('h');
     }
     this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick to Touch.`, 'bad');
-    return this.lineout(Math.max(x - 25, 15), y < 35 ? 0 : H, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein.');
+    return this.lineout(Math.max(x - 25, 15), y < 35 ? 0 : H, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein.', true);
   }
 
   /** Straftritt aufs Tor oder Drop-Goal: Mindestwert nach Entfernung, Winkel und Wind. */
@@ -1246,8 +1260,8 @@ export class MatchEngine {
     this.anim(450, this.s.players.filter(p => p.n <= 8 && !p.off).map(p => [p, { x: p.x + dir * 1.2, y: p.y }] as [PlayerState, Vec]));
     const m = r.ta - r.tb;
     // Dominante Packung: Der Gegner bricht ein (Law 19). Der Ball ist trotzdem spielbar: Vorteil
-    if (m >= 4) this.advHome({ x, y }, FOUL.scrum('Gast'));
-    if (m <= -4) this.advGuest({ x, y }, FOUL.scrum('Heim'));
+    if (m >= SCRUM_DOMINANCE) this.advHome({ x, y }, FOUL.scrum('Gast'));
+    if (m <= -SCRUM_DOMINANCE) this.advGuest({ x, y }, FOUL.scrum('Heim'));
     // Der Ball wird durch die Packung nach hinten gehakt und kommt bei der Nr. 8 heraus; dort nimmt die 9 auf
     const wt: TeamId = r.win ? 'h' : 'g', back = wt === 'h' ? -1 : 1, w9 = this.P(wt + '9');
     const pack8 = this.team(wt).filter(p => p.n <= 8 && !p.off);
@@ -1316,6 +1330,7 @@ export class MatchEngine {
   /** Ruck (Law 15): Unterstützer im Umkreis von 5 m zählen, dazu Disziplin-Proben beider Teams. */
   ruck(c: PlayerState, extra = 0, hb = 0): void {
     this.addTime(STOP.ruck);
+    this.s.flags.phaseNo = (this.s.flags.phaseNo ?? 1) + 1;
     // Law 18: Nach einem Tackling oder Ruck in der eigenen 22 (Hälfte) zählt der Raumgewinn wieder
     if (c.x <= MARK_LINE) this.s.flags.taken22 = false;
     if (c.x <= HALFWAY) this.s.flags.takenHalf = false;
@@ -1445,8 +1460,7 @@ export class MatchEngine {
    * Eigener Einwurf: Heim wählt die Zahl der Spieler (4 oder 7) und danach das Ziel (vorne, Mitte, hinten).
    * Einwurf des Gasts: der Gast wählt Zahl und Ziel, Heim wählt, wo es hebt.
    */
-  lineout(x: number, edgeY: number, thr: TeamId, why?: string): void {
-    this.addTime(STOP.lineout);
+  lineout(x: number, edgeY: number, thr: TeamId, why?: string, quick = false): void {
     this.s.flags.kickOff = null;
     // Ballverlust durch Kick ins Aus während des Vorteils: zurück zum Straftritt
     if (thr === 'g' && this.advBackHome('Der Ball ist im Aus, Einwurf Gast.')) return;
@@ -1454,6 +1468,71 @@ export class MatchEngine {
     this.deadBall();
     if (this.deadBallClock()) return;
     x = clamp(x, 15, 105);
+    // Schneller Einwurf (Law 18): nach einem Kick ins Aus, solange keine Lineout gebildet ist und ein Spieler am Ball ist
+    const qt = quick ? this.quickThrower(x, edgeY, thr) : null;
+    if (qt) {
+      if (thr === 'h') {
+        this.s.flags.quickThrow = { x, edgeY, why, thrower: qt.id };
+        this.log(`Der Ball ist im Aus. Nr. ${qt.n} ${qt.name} ist am Ball: schneller Einwurf, bevor sich die Abwehr sortiert, oder Lineout bilden?`, 'ok');
+        if (why) this.explain(why);
+        return;
+      }
+      if (this.rnd() < QT_GUEST) return this.quickThrow(x, edgeY, 'g');
+    }
+    return this.lineoutStart(x, edgeY, thr, why);
+  }
+
+  /** Spieler, der den schnellen Einwurf ausführen kann: der nächste Mitspieler in Reichweite der Stelle, wo der Ball ins Aus ging */
+  quickThrower(x: number, edgeY: number, thr: TeamId): PlayerState | null {
+    const mates = this.team(thr).filter(p => !p.off);
+    if (mates.length < 2) return null;
+    const mark = { x, y: edgeY <= 0 ? 0 : H }, p = nearest(mates, mark);
+    return dist(p, mark) <= QT_REACH ? p : null;
+  }
+
+  /**
+   * Schneller Einwurf (Law 18): von der Stelle, wo der Ball ins Aus ging, oder dahinter (Richtung eigene Mallinie),
+   * parallel zur Seitenlinie oder nach hinten, mindestens bis zur 5-m-Linie. Die Abwehr ist noch nicht formiert.
+   * Misslingt der Wurf (zu kurz oder nach vorn), wirft der Gegner an der Stelle ein (Lineout statt Scrum).
+   */
+  quickThrow(x: number, edgeY: number, thr: TeamId): void {
+    const opp: TeamId = thr === 'h' ? 'g' : 'h', e = edgeY <= 0 ? 0 : H, sd = edgeY <= 0 ? 1 : -1, back = thr === 'h' ? -1 : 1;
+    const t = this.quickThrower(x, edgeY, thr) ?? nearest(this.team(thr).filter(p => !p.off), { x, y: e });
+    const tx = clamp(x + back, 2, W - 2);
+    const spot = { x: tx + back * 2, y: e + sd * QT_DEPTH };
+    const r = nearest(this.team(thr).filter(p => !p.off && p !== t), spot);
+    // Der Empfänger läuft zur Anspielstelle: mindestens 5 m im Feld und nicht vor der Einwurfstelle
+    const go = Math.min(dist(r, spot), r.spd * 1.5), to = stepToward(r, spot, go);
+    const at = { x: back < 0 ? Math.min(to.x, tx) : Math.max(to.x, tx), y: e + sd * Math.max(5.5, Math.abs(to.y - e)) };
+    const ms = Math.max(600, (Math.max(dist(t, { x: tx, y: e }), dist(r, at)) / Math.max(t.spd, r.spd)) * 900);
+    this.banner('SCHNELLER EINWURF');
+    this.anim(Math.min(1600, ms), [[t, { x: tx, y: e - sd * 0.6 }], [r, at]], { to: { x: tx, y: e - sd * 0.3 }, h: 0 });
+    this.hold(t.id);
+    this.s.carrier = t.id;
+    const roll = this.d6(), tot = roll + t.pas + this.morale(thr), ok = roll === 6 || (roll !== 1 && tot >= QT_NEED);
+    this.log(`Schneller Einwurf: ${thr === 'g' ? 'Gast ' : ''}Nr. ${t.n} ${t.name} wirft auf Nr. ${r.n} ${r.name} (W6 ${roll} + Passen ${t.pas} gegen ${QT_NEED}).`, thr === 'h' ? 'ok' : 'bad');
+    this.explain('Schneller Einwurf (Law 18): Nach dem Aus darf das einwerfende Team sofort einwerfen, solange sich noch keine Lineout gebildet hat und nur der Einwerfer den Ball berührt hat. Geworfen wird an der Stelle, wo der Ball ins Aus ging, oder weiter hinten, parallel zur Seitenlinie oder nach hinten, und der Ball muss die 5-m-Linie erreichen. Die Abwehr steht dann noch nicht sortiert.');
+    if (!ok) {
+      this.anim(400, [], { to: inField({ x: tx + back * 1.5, y: e + sd * 3 }), h: 0.4 });
+      this.log(`Der schnelle Einwurf ${roll <= 2 ? 'erreicht die 5-m-Linie nicht' : 'geht nach vorn'}: Einwurf für ${this.s.teamNames[opp]} (Law 18).`, thr === 'h' ? 'bad' : 'ok');
+      return this.lineoutStart(x, edgeY, opp, 'Misslungener schneller Einwurf (Law 18): Erreicht der Ball die 5-m-Linie nicht oder geht er nach vorn, darf der Gegner wählen zwischen Lineout und Scrum an der Stelle. Hier nimmt er die Lineout.');
+    }
+    this.anim(Math.max(300, dist({ x: tx, y: e }, at) * 40), [], { to: { x: at.x + 0.9, y: at.y - 0.9 }, h: 0.3 }, 'lin');
+    this.hold(r.id);
+    this.s.carrier = r.id;
+    this.setLanes();
+    if (thr === 'h') {
+      this.homeGains();
+      this.log(`Nr. ${r.n} ${r.name} hat den Ball, die Abwehr von ${this.s.teamNames.g} ist noch nicht formiert. Deine Entscheidung!`, 'ok');
+      return;
+    }
+    this.newPossession = true;
+    return this.aiAttack(at, 0, true);
+  }
+
+  /** Lineout bilden (ohne schnellen Einwurf) und auf die Entscheidung warten */
+  lineoutStart(x: number, edgeY: number, thr: TeamId, why?: string): void {
+    this.addTime(STOP.lineout);
     this.banner('LINEOUT');
     this.log(`Lineout bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[thr]}.`);
     if (why) this.explain(why);
@@ -1464,7 +1543,7 @@ export class MatchEngine {
       this.log('Wie viele Spieler stellst du in die Gasse? Danach wählst du das Ziel des Einwurfs.');
     } else {
       this.s.flags.lineoutSet = { x, edgeY, thr, count, why };
-      this.log(`${this.s.teamNames.g} stellt ${count} Spieler in die Gasse. Wo hebst du, um den Einwurf zu kontern?`);
+      this.log(`${this.s.teamNames.g} bildet eine ${lineoutLabel(count)} (${count} in der Gasse und der Hooker als Einwerfer). Wo hebst du, um den Einwurf zu kontern? Das ist ein Ratespiel: Hebst du genau dort, wo eingeworfen wird, bekommst du im Luftkampf +${LINEOUT_DEF_BONUS}.`);
     }
   }
 
@@ -1482,7 +1561,7 @@ export class MatchEngine {
       // Schritt 1: Zahl der Spieler (Gruppen aus Fänger und zwei Liftern, dazu ein Schlussmann)
       this.lineoutForm(ls.x, ls.edgeY, 'h', cmd.count!);
       this.s.flags.lineoutSet = { ...ls, count: cmd.count };
-      this.log(`Heim stellt ${cmd.count} Spieler in die Gasse, der Gegner zieht gleich. Wohin wirfst du ein?`);
+      this.log(`Heim bildet eine ${lineoutLabel(cmd.count!)} (${cmd.count} in der Gasse und der Hooker als Einwerfer), der Gegner zieht gleich. Wohin wirfst du ein?`);
       return;
     }
     const count = ls.count!;
@@ -1544,7 +1623,7 @@ export class MatchEngine {
       const r = this.duel({
         title: 'Lineout', pa: catcher, pb: d,
         a: { team: thr, who: `${this.s.teamNames[thr]}: Fänger Nr. ${catcher.n} (${catcher.ht} cm)${ga.lifters.length ? ', gehoben' : ''}`, stat: 'Fangen+Größe+Heben+Timing', bonus: c.atk },
-        b: { team: opp, who: `${this.s.teamNames[opp]}: Nr. ${d.n} (${d.ht} cm) kontert`, stat: `Fangen+Größe+Heben −${LINEOUT_DEF_MALUS} Timing`, bonus: c.def },
+        b: { team: opp, who: `${this.s.teamNames[opp]}: Nr. ${d.n} (${d.ht} cm) kontert`, stat: `Fangen+Größe+Heben +${LINEOUT_DEF_BONUS} richtig geraten`, bonus: c.def },
         tie: 'a', win: 'Ball gefangen!', lose: 'Der Gegner klaut den Einwurf!',
       });
       win = r.win;
@@ -2638,6 +2717,7 @@ export class MatchEngine {
   /** Ruck nach einem Gast-Angriff: Heim kann den Ball erobern (Jackal), Fouls beider Teams möglich. */
   aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }): Vec | null {
     this.addTime(STOP.ruck);
+    this.s.flags.phaseNo = (this.s.flags.phaseNo ?? 1) + 1;
     const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
     if (fg && !fh) return this.penaltyHome(c.x, c.y, FOUL.ruckOffside('Gast', this.culprit('g', c, true))), null;
     // Foul von Heim am Gast-Ruck: der Gast hat den Ball, Vorteil Gast
@@ -3012,7 +3092,7 @@ export class MatchEngine {
   directTouch(k: PlayerState, from: Vec, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean }): void {
     const kt = k.team, opp: TeamId = kt === 'h' ? 'g' : 'h', side = L.y < 0 ? 0 : H;
     if (o.restart) return this.scrum(kt === 'h' ? HALFWAY + 10 : HALFWAY - 10, 35, opp, 'Der Restart-Kick geht direkt ins Aus.');
-    if (o.pen) { this.log('Penalty ins Aus: Lineout mit eigenem Einwurf.', kt === 'h' ? 'ok' : 'bad'); return this.lineout(L.x, side, kt, `Kick to Touch nach einem Penalty (Law 20): Wer einen Penalty ins Aus kickt, behält den Ball und wirft selbst ein. So kann ${kt === 'h' ? 'Rot' : 'Weiß'} Raum gewinnen, ohne den Ballbesitz abzugeben.`); }
+    if (o.pen) { this.log('Penalty ins Aus: Lineout mit eigenem Einwurf.', kt === 'h' ? 'ok' : 'bad'); return this.lineout(L.x, side, kt, `Kick to Touch nach einem Penalty (Law 20): Wer einen Penalty ins Aus kickt, behält den Ball und wirft selbst ein. So kann ${kt === 'h' ? 'Rot' : 'Weiß'} Raum gewinnen, ohne den Ballbesitz abzugeben.`, true); }
     // Crossing-Punkt auf der Seitenlinie
     const cy = side, t = (cy - from.y) / ((L.y - from.y) || 1e-9), cx = clamp(from.x + (L.x - from.x) * clamp(t, 0, 1), 1, 119);
     const in22 = kt === 'h' ? from.x <= MARK_LINE : from.x >= OPP_22;
@@ -3023,12 +3103,12 @@ export class MatchEngine {
     if (gain) this.log('Direkt ins Aus aus der eigenen 22: Raumgewinn zählt, Lineout, wo der Ball ins Aus ging.');
     else if (in22 && back) {
       this.log(`Direkt ins Aus, aber ${this.s.teamNames[kt]} hat den Ball selbst in die eigene 22 gebracht: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).`, kt === 'h' ? 'bad' : 'ok');
-      return this.lineout(lx, side, opp, `Kick direkt ins Aus, aber der Ball wurde vom kickenden Team selbst in die eigene 22 gebracht, etwa durch einen Pass oder Lauf zurück (Law 18): Dann zählt der Raumgewinn nicht, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`);
+      return this.lineout(lx, side, opp, `Kick direkt ins Aus, aber der Ball wurde vom kickenden Team selbst in die eigene 22 gebracht, etwa durch einen Pass oder Lauf zurück (Law 18): Dann zählt der Raumgewinn nicht, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`, true);
     }
     else this.log('Direkt ins Aus von außerhalb der eigenen 22: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).', kt === 'h' ? 'bad' : 'ok');
     return this.lineout(lx, side, opp, gain
       ? `Kick direkt ins Aus aus der eigenen 22 (Law 18): Der Raumgewinn zählt, die Lineout ist dort, wo der Ball ins Aus ging. Der Gegner wirft ein, weil ${kt === 'h' ? 'Rot' : 'Weiß'} zuletzt am Ball war.`
-      : `Kick direkt ins Aus von außerhalb der eigenen 22 (Law 18): Ohne Aufsprung im Feld gibt es keinen Raumgewinn, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`);
+      : `Kick direkt ins Aus von außerhalb der eigenen 22 (Law 18): Ohne Aufsprung im Feld gibt es keinen Raumgewinn, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`, true);
   }
 
   /**
@@ -3212,10 +3292,10 @@ export class MatchEngine {
       if (!o.restart && ownHalf && opp22 && notBack) {
         this.banner('50:22');
         this.log(`50:22! Der Ball springt in der gegnerischen 22 ins Aus: Einwurf ${this.s.teamNames[kt]}.`, kt === 'h' ? 'ok' : 'bad');
-        return this.lineout(edge.pt.x, side, kt, `50:22 (Law 18): ${kt === 'h' ? 'Rot' : 'Weiß'} hat aus der eigenen Hälfte gekickt, der Ball ist im Feld aufgesprungen und in der gegnerischen 22 ins Aus gegangen. Als Belohnung für diesen Kick wirft ausnahmsweise das kickende Team ein, nicht der Gegner.`);
+        return this.lineout(edge.pt.x, side, kt, `50:22 (Law 18): ${kt === 'h' ? 'Rot' : 'Weiß'} hat aus der eigenen Hälfte gekickt, der Ball ist im Feld aufgesprungen und in der gegnerischen 22 ins Aus gegangen. Als Belohnung für diesen Kick wirft ausnahmsweise das kickende Team ein, nicht der Gegner.`, true);
       }
       this.log('Der Ball springt ins Seitenaus: Lineout, wo er ins Aus ging, Einwurf für das nicht kickende Team.');
-      return this.lineout(edge.pt.x, side, opp, `Seitenaus nach einem Kick (Law 18): ${kt === 'h' ? 'Rot' : 'Weiß'} hat den Ball zuletzt gespielt, deshalb wirft der Gegner ein. Die Lineout ist dort, wo der Ball ins Aus ging, weil er vorher im Feld aufgesprungen ist.`);
+      return this.lineout(edge.pt.x, side, opp, `Seitenaus nach einem Kick (Law 18): ${kt === 'h' ? 'Rot' : 'Weiß'} hat den Ball zuletzt gespielt, deshalb wirft der Gegner ein. Die Lineout ist dort, wo der Ball ins Aus ging, weil er vorher im Feld aufgesprungen ist.`, true);
     }
     const h = hit!;
     return this.pickUp(h.p, k, h.pt);

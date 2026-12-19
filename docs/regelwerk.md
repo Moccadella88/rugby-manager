@@ -157,10 +157,10 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 
 **Lineout (Law 18)**
 
-- Das einwerfende Team stellt 4 Spieler (eine Gruppe aus Fänger und zwei Liftern, dazu ein Schlussmann) oder 7 (zwei Gruppen und Schlussmann). Der Gegner stellt gleich viele. Stürmer außerhalb der Gasse stehen in der Hintermannschaft.
+- Das einwerfende Team bildet eine 5er-Lineout (Hooker als Einwerfer, eine Gruppe aus Fänger und zwei Liftern, dazu ein Schlussmann) oder eine 8er-Lineout (Hooker, zwei Gruppen und Schlussmann). Der Hooker zählt in der Bezeichnung immer mit. Der Gegner stellt gleich viele. Stürmer außerhalb der Gasse stehen in der Hintermannschaft.
 - Kurze Gasse (4 + Einwerfer) des einwerfenden Teams: Die freien Stürmer Nr. 6, 7 und 8 bilden einen Pod um die 10. Die 10 steht an der Abseitslinie 10 m hinter der Gasse (Law 18), Nr. 6 und 7 links und rechts von ihr, Nr. 8 versetzt dahinter. Die Backs stehen 19 bis 21 m tief (Schlussmann 27 m). So können sie anlaufen und den Pass in den Lauf nach 5 m Anlauf noch mindestens 4 m hinter der 10 fangen, ohne Vorpass-Risiko. Der Gegner stellt sich wie gewohnt auf.
-- Ziel: vorne, Mitte (nur bei 7) oder hinten (langer Wurf ohne Lifter). Der Einwurf hängt vom Passen des Hookers ab: W6 + Passen + 1 gegen 3 (vorne), 4 (Mitte), 5 (hinten). Erreicht er den Wert, kommt der Wurf an. Bis 1,5 darunter ist er gerade, aber zu kurz oder zu lang: Der Fänger kommt nicht ran, um den freien Ball wird gerangelt (W6 4 bis 6: das einwerfende Team sichert ihn, sonst der Gegner, kein Maul möglich). Noch weiter darunter ist er schief: Scrum für den Gegner (Law 18). Danach zählt die Abstimmung der Gruppe: W6 + Abstimmung ≥ 4, Abstimmung = halbes Fangen des Fängers + halbe mittlere Kraft der Lifter + 1 (zwei Lifter) bzw. + 0,5 (ein Lifter); springt der Fänger hinten allein, zählen halbes Fangen + Sprungbonus der Größe + 1. Passt das Timing nicht, fällt der Ball frei in die Gasse (Gerangel, der Gegner ist näher dran, wenn er an derselben Stelle hebt). Ein guter Haker allein reicht also nicht. Die Leiste zeigt alle Chancen je Zielstelle.
-- Der Gegner wählt, wo er hebt (die KI rät, Heim wählt beim Einwurf des Gegners). Hebt er an der Zielstelle: W6 + Fangen + Größenbonus + 1 (gehoben) + 1 (Timing) gegen W6 + dasselbe beim Gegner − 2, weil er das Timing nicht kennt; Gleichstand für den Werfer. Sonst fängt der Fänger ungestört.
+- Ziel: vorne, Mitte (nur bei der 8er-Lineout) oder hinten (langer Wurf ohne Lifter). Der Einwurf hängt vom Passen des Hookers ab: W6 + Passen + 1 gegen 3 (vorne), 4 (Mitte), 5 (hinten). Erreicht er den Wert, kommt der Wurf an. Bis 1,5 darunter ist er gerade, aber zu kurz oder zu lang: Der Fänger kommt nicht ran, um den freien Ball wird gerangelt (W6 4 bis 6: das einwerfende Team sichert ihn, sonst der Gegner, kein Maul möglich). Noch weiter darunter ist er schief: Scrum für den Gegner (Law 18). Danach zählt die Abstimmung der Gruppe: W6 + Abstimmung ≥ 4, Abstimmung = halbes Fangen des Fängers + halbe mittlere Kraft der Lifter + 1 (zwei Lifter) bzw. + 0,5 (ein Lifter); springt der Fänger hinten allein, zählen halbes Fangen + Sprungbonus der Größe + 1. Passt das Timing nicht, fällt der Ball frei in die Gasse (Gerangel, der Gegner ist näher dran, wenn er an derselben Stelle hebt). Ein guter Haker allein reicht also nicht. Die Leiste zeigt alle Chancen je Zielstelle.
+- Der Gegner wählt, wo er hebt (die KI rät, Heim wählt beim Einwurf des Gegners). Das ist ein Ratespiel, deshalb zeigt die Leiste der Verteidigung keine Chance auf Ballgewinn an. Hebt er zufällig genau an der Zielstelle, ist er schon in der Luft, wenn der Ball kommt, und bekommt einen Bonus: W6 + Fangen + Größenbonus + 1 (gehoben) + 1 (Timing) gegen W6 + dasselbe beim Gegner + 1 (richtig geraten); Gleichstand für den Werfer. Sonst fängt der Fänger ungestört.
 
 **Maul (Law 16)**
 
@@ -195,7 +195,7 @@ Wer den Ball ins Aus spielt, gibt den Einwurf ab. Ausnahmen sind der Straftritt 
 - **Kick springt ins Aus:** Lineout, wo der Ball ins Aus ging, Einwurf für das nicht kickende Team.
 - **Aufstellung:** Gasse zwischen 5- und 15-m-Linie, nie näher als 5 m an der Mallinie, mindestens zwei Spieler je Team.
 - **Lineout-Probe:** W6 + Wurf des Hookers (Passen) + Fangen und Größenbonus des Springers gegen W6 + Fangen und Größenbonus des Gegenspringers. Größenbonus: ab 194 cm +1, ab 200 cm +2. Springer ist der Spieler aus Nr. 4, 5, 6 und 8 mit dem besten Wert aus Fangen und Größenbonus. Bei Gleichstand gewinnt das einwerfende Team.
-- **Quick Throw (geplant):** Einwurf vor dem Bilden der Gasse durch das einwerfende Team.
+- **Schneller Einwurf (Law 18):** Nach einem Kick ins Aus (auch Penalty ins Aus und 50:22) darf das einwerfende Team sofort einwerfen, solange keine Lineout gebildet ist und nur der Einwerfer den Ball berührt hat. Voraussetzung im Spiel: Ein Spieler des Teams ist höchstens 15 m von der Stelle entfernt, wo der Ball ins Aus ging. Rot wählt dann zwischen „Schneller Einwurf“ und „Lineout bilden“, Weiß nimmt ihn in 30 % der Fälle. Geworfen wird an der Stelle oder weiter hinten (Richtung eigene Mallinie), parallel zur Seitenlinie oder nach hinten, auf einen Mitspieler mindestens 5 m im Feld (Ziel etwa 7 m). Probe: W6 + Passen des Einwerfers ≥ 3 (6 gelingt immer, 1 nie). Misslingt er (erreicht die 5-m-Linie nicht oder geht nach vorn), darf der Gegner zwischen Lineout und Scrum wählen; im Spiel nimmt er die Lineout. Gelingt er, geht es im offenen Spiel weiter, die Abwehr steht dort, wo sie nach dem Kick war.
 
 ## Law 19: Gedränge
 
@@ -204,9 +204,9 @@ Nach einem Knock-on oder Vorpass wirft das nicht schuldige Team ins Gedränge ei
 - **Ort:** An der Stelle des Vergehens, im Spiel mindestens 5 m von Seiten- und Mallinie entfernt (Annahme, gegen Law 19 prüfen).
 - **Abseits:** Alle Nicht-Beteiligten stehen mindestens 5 m hinter dem hintersten Fuß ihres Gedränges.
 - **Gebunden bis zum Ende (Law 19):** Das Scrum bleibt zusammen, bis die Nr. 9 den Ball gespielt hat. Dann öffnet sich das Scrum: Die Flanker (6 und 7) beider Teams lösen sich sofort und sprinten zum Ball, die angreifenden, um am nächsten Ruck zu unterstützen, die verteidigenden, um den Ballträger zu stellen. Die übrigen Stürmer stehen erst auf und folgen in dieser Phase mit halbem Tempo; sie können noch nicht angespielt werden und nicht tackeln.
-- **Zu frühes Lösen:** In 6 % der Scrums löst sich ein Flanker (Nr. 6 oder 7) zu früh. Das ist ein Free Kick für den Gegner, mit Grund im Protokoll und in der Aktionsleiste.
+- **Zu frühes Lösen:** In 2 % der Scrums löst sich ein Flanker (Nr. 6 oder 7) zu früh. Das ist ein Free Kick für den Gegner, mit Grund im Protokoll und in der Aktionsleiste.
 - **Scrum-Probe:** W6 + Packungskraft (Summe Kraft der Spieler 1–8 geteilt durch 4) + Gewichtsvorteil gegen dasselbe beim Gegner, +1 für das einwerfende Team. Gewichtsvorteil: Die schwerere Packung bekommt +1 je 30 kg Unterschied (gerundet), höchstens +2. Bei Gleichstand gewinnt das einwerfende Team.
-- **Dominanz:** Gewinnt ein Team mit 4 oder mehr Unterschied, gibt es einen Straftritt für dieses Team.
+- **Dominanz:** Gewinnt ein Team mit 5 oder mehr Unterschied, bricht die andere Packung ein und es gibt einen Straftritt für dieses Team (mit Vorteil).
 - **Zusammenbruch:** Würfeln beide eine natürliche 1, wird das Gedränge neu aufgebaut. Wie im Law wirft dasselbe Team erneut ein.
 - **Bremsfuß:** Seit Juli 2026 volle Regel für alle Hooker. Im Spiel ohne eigene Mechanik.
 
@@ -335,7 +335,8 @@ Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltex
 
 ## Spieluhr (Law 5)
 
-- Die Uhr läuft nur, während Ball und Spieler in Bewegung sind (Animationen). Während der Zugauswahl ist sie angehalten. Spieldauer 10 bis 80 Minuten in 10er-Schritten (Spielmenü), je Halbzeit die Hälfte.
+- Die Uhr läuft nur, während Ball und Spieler in Bewegung sind (Animationen). Während der Zugauswahl ist sie angehalten. Spieldauer 10 bis 80 Minuten in 10er-Schritten (Spielmenü), je Halbzeit die Hälfte. Die gewählte Spieldauer ist die echte Spielzeit; angezeigt wird immer die offizielle Spielzeit von 2 × 40 Minuten, hochgerechnet mit dem Faktor 80 / Spieldauer (bei 10 Minuten zählt eine echte Minute als 8 Spielminuten). Das gilt für die Uhr, den Liveticker, Wechsel und den Spielverlauf.
+- **Phasenzähler:** Die angezeigte Phase beginnt nach jeder Standardsituation (Scrum, Lineout, schneller Einwurf, Kick-off, Drop-out, Penalty, Free Kick) wieder bei 1 und zählt mit jedem Ruck eine Phase weiter. Auch das Protokoll zeigt diese Phase (P1, P2, …).
 - Ist die Zeit einer Halbzeit um, läuft das Spiel bis zum nächsten toten Ball (Scrum, Lineout, Kick-off, Drop-out). Dann ist Halbzeit: Seitenwechsel (Darstellung gespiegelt, der Wind kommt für die Teams aus der Gegenrichtung), Heim stößt an. Nach der zweiten Halbzeit Abpfiff.
 - Server und Browser messen die Zeit zwischen zwei Befehlen und geben sie an die Engine; der Server protokolliert sie zum Nachspielen.
 

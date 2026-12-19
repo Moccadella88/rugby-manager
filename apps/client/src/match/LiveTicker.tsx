@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FACTOR_LABEL, HALFWAY, OWN_TRY, TRY, fmtRating, hasActions, matchRating, ratingBand, ratingFactors, statRows, type MatchState, type PlayerMatchStats, type TeamId, type TickerLine } from '@rugby/shared';
+import { FACTOR_LABEL, OFFICIAL_MINUTES, officialMinute, HALFWAY, OWN_TRY, TRY, fmtRating, hasActions, matchRating, ratingBand, ratingFactors, statRows, type MatchState, type PlayerMatchStats, type TeamId, type TickerLine } from '@rugby/shared';
 
 export type TickSpeed = 'slow' | 'normal' | 'fast';
 /** Pause zwischen zwei Zügen im Liveticker (ms) */
@@ -23,7 +23,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
   // Ausgeklappt: Der Kommentar nimmt das ganze Fenster ein, Aufstellung und Statistik sind ausgeblendet
   const [wide, setWide] = useState(false);
   const shown = view === 'text' ? lines : lines.filter(l => l.kind !== 'play');
-  const c = s.clock, min = c ? Math.min(c.minutes, Math.floor(c.ms / 60_000)) : 0;
+  const c = s.clock, min = c ? Math.min(OFFICIAL_MINUTES, officialMinute(c)) : 0;
   const held = s.players.find(p => p.id === s.ball.held);
   const bx = held ? held.x : s.ball.x;
   // Ballposition auf dem Streifen: links Rot-Mallinie, rechts Weiß-Mallinie (Engine-Koordinaten, ohne Seitenwechsel)

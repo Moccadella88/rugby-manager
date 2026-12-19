@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { forwardPassRisk, lineoutFormation, lineoutPlayers, SAMPLE_SQUADS, lineupToTeam, Rng, applyCommand, autoStep, commentate, createMatch, emptyPStats, matchRating, posGroup, ratingFactors, type MatchState, type TickerLine } from '../src/index.ts';
+import { MatchEngine, RuleError, findPlayer, forwardPassRisk, lineoutFormation, lineoutPlayers, SAMPLE_SQUADS, lineupToTeam, Rng, applyCommand, autoStep, commentate, createMatch, emptyPStats, matchRating, posGroup, ratingFactors, type MatchState, type TickerLine } from '../src/index.ts';
 
 test('Bewertung: ohne Aktion 6,0, Grenzen 1 bis 10, positionsabhängige Gewichte', () => {
   assert.equal(matchRating(undefined, 7), 6);
@@ -90,4 +90,50 @@ test('Kurze Gasse (4 + Einwerfer): Pod um die 10, Backs tief für den Pass in de
   }
   // Der Gegner stellt sich wie gewohnt auf, ebenso die 7er-Gasse
   assert.notDeepEqual(lineoutFormation(x, -1, 'g', s.players, 4).h10, ten);
+});
+
+const qtState = (seed: number, near = true): MatchState => {
+  const m = createMatch({ id: 't', seed }); delete m.crowd;
+  const s0 = applyCommand(m, { type: 'kickoff' }).state; s0.flags.restart = null; s0.flags.shortKo = null;
+  const e = new MatchEngine(structuredClone(s0));
+  e.s.flags.adv = null; e.s.flags.gadv = null;
+  for (const p of e.s.players) if (p.team === 'h') { p.x = near && p.n === 14 ? 61 : 20; p.y = near && p.n === 14 ? 3 : 35; }
+  e.act(() => e.lineout(60, 0, 'h', 'Test', true));
+  e.finish();
+  return e.s;
+};
+
+test('Schneller Einwurf (Law 18): Wahl für Rot, Wurf mindestens 5 m ins Feld und nicht nach vorn, misslungen wirft der Gegner ein', () => {
+  const s = qtState(1);
+  assert.ok(s.flags.quickThrow && !s.flags.lineoutSet);
+  assert.equal(s.flags.quickThrow.thrower, 'h14');
+  assert.throws(() => applyCommand(s, { type: 'turn', orders: [] }), RuleError);
+  // Niemand in der Nähe: kein schneller Einwurf, gleich die Lineout
+  assert.ok(!qtState(1, false).flags.quickThrow && qtState(1, false).flags.lineoutSet);
+  // Lineout bilden
+  assert.ok(applyCommand(s, { type: 'quickthrow', go: false }).state.flags.lineoutSet?.thr === 'h');
+  let ok = 0, fail = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = applyCommand(qtState(seed), { type: 'quickthrow', go: true }).state;
+    const c = findPlayer(r, r.carrier);
+    if (r.flags.lineoutSet?.thr === 'g') { fail++; continue; }
+    assert.equal(c.team, 'h'); assert.equal(r.ball.held, c.id);
+    assert.ok(c.y >= 5 && c.x <= 60, `Fang bei ${c.x}/${c.y}`);
+    assert.equal(r.flags.phaseNo, 1);
+    ok++;
+  }
+  assert.ok(ok > 25 && fail > 0, `${ok}/${fail}`);
+});
+
+test('Phasenzähler: beginnt nach jeder Standardsituation bei 1, jeder Ruck zählt weiter', () => {
+  let s = createMatch({ id: 't', seed: 4, minutes: 20 });
+  const r = new Rng(2);
+  let resets = 0, max = 0;
+  for (let n = 0; n < 400 && !s.clock?.over; n++) {
+    const res = applyCommand(s, autoStep(s, r));
+    if (res.events.some(e => e.type === 'banner' && /^(SCRUM|LINEOUT)$/.test(e.text))) { resets++; assert.ok((res.state.flags.phaseNo ?? 1) <= 1 + res.events.filter(e => e.type === 'log' && /Ruck/.test(e.text)).length); }
+    max = Math.max(max, res.state.flags.phaseNo ?? 1);
+    s = res.state;
+  }
+  assert.ok(resets > 3 && max > 2 && max < s.phase, `${resets} ${max} ${s.phase}`);
 });
