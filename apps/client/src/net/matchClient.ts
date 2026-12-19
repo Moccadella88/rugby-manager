@@ -1,7 +1,10 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, lineupToTeam, type ClubMatchData, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
+  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, leagueCrowd, opponentTeam, type ClubMatchData, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
 } from '@rugby/shared';
+
+/** Ligaspiel: Gegner (Team-ID), Auswärtsspiel, Finale */
+export interface LeagueMatch { opp: string; away: boolean; final: boolean }
 
 export interface MatchUpdate {
   state: MatchState;
@@ -25,7 +28,9 @@ export class SocketMatchClient implements MatchClient {
   private minutes: number | undefined;
   private club: ClubMatchData | undefined;
 
-  constructor(lineup?: Lineup, minutes?: number, club?: ClubMatchData) { this.lineup = lineup; this.minutes = minutes; this.club = club; }
+  private league: LeagueMatch | undefined;
+
+  constructor(lineup?: Lineup, minutes?: number, club?: ClubMatchData, league?: LeagueMatch) { this.lineup = lineup; this.minutes = minutes; this.club = club; this.league = league; }
 
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket'] });
@@ -34,7 +39,7 @@ export class SocketMatchClient implements MatchClient {
     socket.on('match:error', e => onError(e.message));
     socket.on('connect_error', () => onError('Keine Verbindung zum Server. Läuft „pnpm dev“? Alternativ ?lokal an die Adresse hängen.'));
     await new Promise<void>((resolve, reject) => {
-      socket.emit('match:create', { lineup: this.lineup, minutes: this.minutes, club: this.club }, res => {
+      socket.emit('match:create', { lineup: this.lineup, minutes: this.minutes, club: this.club, ...this.league }, res => {
         if (res.ok) { this.matchId = res.matchId; resolve(); }
         else { onError(res.message); reject(new Error(res.message)); }
       });
@@ -61,15 +66,16 @@ export class LocalMatchClient implements MatchClient {
   /** Zeitpunkt des letzten Befehls (Spieluhr in Echtzeit) */
   private lastAt = 0;
   private club: ClubMatchData | undefined;
+  private league: LeagueMatch | undefined;
 
-  constructor(lineup?: Lineup, minutes?: number, club?: ClubMatchData) { this.lineup = lineup; this.minutes = minutes; this.club = club; }
+  constructor(lineup?: Lineup, minutes?: number, club?: ClubMatchData, league?: LeagueMatch) { this.lineup = lineup; this.minutes = minutes; this.club = club; this.league = league; }
 
   async start(onUpdate: (u: MatchUpdate) => void, onError: (msg: string) => void): Promise<void> {
     this.onUpdate = onUpdate;
     this.onError = onError;
     const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
     try {
-      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, scrumNotice: true, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, scrumNotice: true, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: opponentTeam(this.league?.opp) }, crowd: leagueCrowd(this.league?.opp, this.league?.away, this.league?.final) });
     } catch (err) { onError(err instanceof Error ? err.message : 'Fehler'); return; }
     this.lastAt = performance.now();
     // Vor dem Anstoß: Coin Toss, der Spieler entscheidet im Match-Bildschirm

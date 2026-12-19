@@ -347,3 +347,85 @@ aside{display:grid;gap:14px;align-content:start}
 .tr-list li.strong b{color:#8fe3a1}.tr-list li.weak b{color:#ff9b9b}
 .lu-sum .warn{color:#ffb4a2}
 .lu-name .tr-chips{display:flex;width:100%}
+
+/* Liga: Navigation, Kalender, Tabelle, Spielplan, Spielvorschau */
+.mnav{display:flex;gap:6px;flex-wrap:wrap;padding:8px clamp(12px,3vw,28px);background:#070b09;border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:20}
+.mnav button{min-height:38px;padding:0 14px;background:transparent}
+.mnav button.on{background:var(--pn);border-color:var(--acc);color:var(--acc)}
+.mnav button.go{margin-left:auto;background:var(--acc);color:#1a1400}
+.game.single{grid-template-columns:minmax(0,1fr);max-width:1100px}
+.crest{display:inline-grid;place-items:center;min-width:34px;height:22px;padding:0 4px;border-radius:5px;color:#fff;font:700 11px Inter,sans-serif;letter-spacing:.03em;vertical-align:middle;text-shadow:0 1px 2px #0008}
+.crest.big{min-width:64px;height:64px;border-radius:14px;font-size:18px}
+.week{list-style:none;margin:0 0 10px;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+@media(max-width:640px){.week{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.day{border:1px solid var(--ln);border-radius:10px;padding:8px;min-height:92px;display:flex;flex-direction:column;gap:4px;background:#121a15}
+.day.past{opacity:.6}
+.day.today{border-color:var(--acc);box-shadow:0 0 0 2px #ffd23f40 inset}
+.day-h{font:700 18px 'Barlow Condensed',sans-serif}
+.day-h small{color:var(--mu);font:500 12px Inter,sans-serif}
+.tag{font-size:12px;padding:2px 6px;border-radius:5px;background:#24312a;color:var(--mu);overflow-wrap:anywhere}
+.tag.match{background:var(--home);color:#fff;font-weight:700}
+.tag.ev-tag{background:#3a2f12;color:var(--acc)}
+.news{display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto}
+.ev{display:flex;gap:10px;padding:8px 10px;border:1px solid var(--ln);border-radius:10px;background:#121a15}
+.ev-ic{font-size:20px;line-height:1.2}
+.ev b{font-weight:700}.ev small{color:var(--mu)}
+.ev p{margin:2px 0 0;font-size:14px}
+.ev .ev-eff{color:var(--acc);font-weight:600}
+.ev-player{border-left:4px solid var(--acc)}.ev-match{border-left:4px solid var(--home)}.ev-stage{border-left:4px solid #9be564}
+.panel.due{border-color:var(--acc);display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.panel.due p{margin:0}
+aside .panel+.panel,section .panel+.panel{margin-top:14px}
+.nx{margin:0 0 4px;line-height:2}
+.mods{margin:0;padding-left:18px;font-size:14px}
+.mods small{color:var(--mu)}
+.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#000a;padding:16px}
+.modal-box{width:min(520px,100%);max-height:90dvh;overflow:auto;background:var(--pn);border:1px solid var(--acc);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px #000c}
+.modal-box h2{margin:0;font-size:26px}
+.tbl-wrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:6px 6px;text-align:right;border-bottom:1px solid var(--ln);white-space:nowrap}
+.tbl th{color:var(--mu);font-weight:600}
+.tbl td:nth-child(2),.tbl th:nth-child(2){text-align:left}
+.tbl td.tn{white-space:normal;min-width:160px}
+.tbl tr.me td{background:#ffd23f1a;font-weight:700}
+.tbl tr.semi td:first-child{box-shadow:inset 4px 0 #9be564}
+.tbl tr.barrage td:first-child{box-shadow:inset 4px 0 #2f9be5}
+.tbl tr.releg td:first-child{box-shadow:inset 4px 0 #f0a030}
+.tbl tr.down td:first-child{box-shadow:inset 4px 0 #ff5050}
+.tbl.mini td{padding:4px}
+.tbl tr.gap td{border-top:2px dashed var(--ln)}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;color:var(--mu);font-size:13px;margin:10px 0 0}
+.lg{display:inline-block;width:12px;height:12px;border-radius:3px}
+.lg.semi{background:#9be564}.lg.barrage{background:#2f9be5}.lg.releg{background:#f0a030}.lg.down{background:#ff5050}
+.formrow{display:inline-flex;gap:3px}
+.fr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;font:700 11px Inter,sans-serif;font-style:normal;color:#fff}
+.fr-S{background:#2e9e4f}.fr-U{background:#8a8f8c}.fr-N{background:#c0392b}
+.fx{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fx li{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);align-items:center;gap:8px;padding:8px;border:1px solid var(--ln);border-radius:10px}
+.fx li.me{border-color:var(--acc)}
+.fx li small{grid-column:1/-1;text-align:center;color:var(--mu);font-size:12px}
+.fx-t{display:flex;align-items:center;gap:6px}.fx-t.r{justify-content:flex-end;text-align:right}
+.fx-s{text-align:center;font:700 22px 'Barlow Condensed',sans-serif}
+.pv-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,220px) minmax(0,1fr);gap:12px;align-items:center;text-align:center}
+@media(max-width:640px){.pv-head{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pv-mid{grid-column:1/-1;order:3}}
+.pv-team{display:flex;flex-direction:column;align-items:center;gap:4px}
+.pv-team h2{margin:4px 0 0}
+.pv-team small{color:var(--mu)}
+.pv-mid{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pv-vs{font:700 40px 'Barlow Condensed',sans-serif;color:var(--acc)}
+.odds{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#24312a}
+.odds i{display:block;height:100%}.odds i.dr{background:#8a8f8c}
+.pv-mid small{color:var(--mu)}
+.pv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+.pv-grid .panel{margin:0}
+.watch{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.watch h3{margin:0 0 6px;font-size:18px}
+.watch ul{margin:0;padding-left:16px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.watch small{color:var(--mu)}
+.watch em{color:var(--acc);font-style:normal}
+.facts{margin:0 0 10px;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.pv h3{font-size:18px;margin:10px 0 6px}
+.num.res{opacity:.6}
+.cmp-row.duo{grid-template-columns:40px minmax(0,1fr) minmax(120px,150px) minmax(0,1fr) 40px;padding:2px 0}
+.cmp-row.duo span{line-height:1.2}

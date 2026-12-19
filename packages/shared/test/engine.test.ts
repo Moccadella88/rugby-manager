@@ -186,8 +186,11 @@ test('Aktionsmenü im Kontakt bietet die Kontakt-Optionen an', () => {
 /* ---------- Kader und Aufstellung ---------- */
 
 test('Kader: 15 Starter und 8 Ersatzspieler, Standardaufstellung entspricht den Beispielteams', () => {
+  // Der eigene Verein hat einen 40er-Kader (Ergänzungsspieler), das Beispiel-Gastteam nur den Spieltagskader
+  assert.equal(SAMPLE_SQUADS.h.players.length, 40);
+  assert.equal(SAMPLE_SQUADS.g.players.length, STARTERS + BENCH);
   for (const t of ['h', 'g'] as const) {
-    assert.equal(SAMPLE_SQUADS[t].players.length, STARTERS + BENCH);
+    assert.equal(defaultLineup(SAMPLE_SQUADS[t]).length, STARTERS + BENCH);
     assert.equal(BENCH, 8);
     const lt = lineupToTeam(SAMPLE_SQUADS[t]);
     assert.deepEqual({ name: lt.name, players: lt.players.map(({ sid: _sid, ...p }) => p) }, SAMPLE_TEAMS[t]);

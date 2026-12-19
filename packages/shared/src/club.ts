@@ -7,6 +7,7 @@ import { RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Rati
 import { Rng } from './rng.ts';
 import { STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
+import { applyMods } from './league/events.ts';
 
 /* ---------- Werte ---------- */
 
@@ -43,6 +44,8 @@ export const UNITS_PER_WEEK = 5;
 export const INDIVIDUAL_UNITS = 2;
 /** Wochen pro Saison (danach werden alle ein Jahr älter) */
 export const SEASON_WEEKS = 40;
+/** Grundrisiko einer Verletzung je harter Trainingseinheit (40er-Kader: etwa eine Verletzung alle ein bis zwei Wochen) */
+export const TRAIN_INJURY = 0.003;
 /** Teamwerte 1–100 (50 neutral): ohne Training fallen sie bis auf diese Untergrenze */
 export const TEAM_FLOOR = 20;
 export type TeamKey = 'sync' | 'setplay' | 'pod';
@@ -255,7 +258,7 @@ export function trainWeek(club: Club): Club {
       d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) + 6, 0, 100);
       if (area) trained.add(area);
       units++; rest--;
-      if (h && rng.next() < injuryRisk(d, 0.005)) {
+      if (h && rng.next() < injuryRisk(d, TRAIN_INJURY)) {
         d.injury = rollInjury(rng);
         line.note = `im Training verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
       }
@@ -396,7 +399,7 @@ export function matchSquad(c: Club): Squad {
 /** Verletzte dürfen nicht in der Startformation stehen. Wirft RuleError. */
 export function checkFit(c: Club, lineup: Lineup): void {
   const hurt = lineup.slice(0, STARTERS).map(id => c.squad.players.find(p => p.id === id)!).filter(p => c.dev[p.id]?.injury);
-  if (hurt.length) throw new RuleError(`Verletzt und nicht einsatzfähig: ${hurt.map(p => `${p.name} (${c.dev[p.id].injury!.what})`).join(', ')}. Tausche sie auf die Bank.`);
+  if (hurt.length) throw new RuleError(`Verletzt und nicht einsatzfähig: ${hurt.map(p => `${p.name} (${c.dev[p.id].injury!.what})`).join(', ')}. Tausche sie gegen fitte Spieler aus dem Kader.`);
 }
 
 /** Spielminuten nach einem Spiel ohne Wechsel: Starter 80, Bank 0 */
@@ -414,6 +417,8 @@ export interface ClubMatchData {
   sync: number;
   setplay: number;
   pod: number;
+  /** Wirkung von Ereignissen je Kader-ID: Moral und Konzentration */
+  mods?: Record<string, { morale: number; focus: number }>;
 }
 
 export function clubMatchData(c: Club): ClubMatchData {
@@ -437,7 +442,7 @@ export function clubTeam(base: Squad, lineup: Lineup, data?: ClubMatchData | nul
   const players = base.players.map(p => {
     const src = data.rt?.[p.id];
     const rt = Object.fromEntries(RATING_KEYS.map(k => [k, clamp(Math.round(Number(src?.[k] ?? p.rt?.[k] ?? 50)) || 1, 1, 100)])) as Ratings;
-    const sp: SquadPlayer = { ...p, ...fromRatings(rt) };
+    const sp: SquadPlayer = { ...p, ...fromRatings(applyMods(rt, data.mods?.[p.id])) };
     return withFresh(sp, clamp(Number(data.fresh?.[p.id] ?? 100) || 0, 0, 100));
   });
   const n = (v: unknown) => clamp(Number(v) || TEAM_NEUTRAL, 1, 100);

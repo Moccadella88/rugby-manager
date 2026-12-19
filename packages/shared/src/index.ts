@@ -21,3 +21,6 @@ export * from './match/ratings.ts';
 export * from './match/autopilot.ts';
 export * from './match/commentary.ts';
 export * from './traits.ts';
+export * from './league/teams.ts';
+export * from './league/events.ts';
+export * from './league/season.ts';

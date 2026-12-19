@@ -160,7 +160,7 @@ export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits'>, st
 };
 
 /** Typische Werte je Rückennummer: [Tempo, Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen] */
-const BASE: Record<number, number[]> = {
+export const POSITION_BASE: Record<number, number[]> = {
   1: [6, 3, 2, 0, 0, 0, 1, 0], 2: [6, 2, 2, 1, 0, 0, 2, 1], 3: [6, 3, 2, 0, 0, 0, 1, 0],
   4: [6, 2, 2, 0, 0, 0, 2, 2], 5: [6, 2, 2, 0, 0, 0, 2, 2], 6: [7, 2, 3, 1, 0, 1, 2, 1],
   7: [7, 2, 3, 1, 0, 1, 2, 1], 8: [7, 3, 2, 1, 0, 1, 2, 2], 9: [8, 1, 1, 3, 1, 2, 3, 1],
@@ -171,7 +171,7 @@ const BASE: Record<number, number[]> = {
 export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
   return names.slice(0, 15).map((name, i) => {
     const n = i + 1;
-    const [spd, str, tck, pas, kck, sst, bsi, fng] = BASE[n];
+    const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[n];
     const ph = physique(n, name);
     return { id: team + n, team, n, name, pos: POSITIONS[i], ht: ph.ht, wt: ph.wt, ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec })), traits: [...(SAMPLE_TRAITS[name] ?? [])] };
   });

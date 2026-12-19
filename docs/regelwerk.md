@@ -604,3 +604,51 @@ Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führun
 
 - **Durchbrechen** (auch nach einem Crash-Ball, dann +0,5): Chance auf einen Durchbruch, aber ein kleines Risiko. Wird der Ballträger gestoppt, verliert er den Ball in 6 % der Fälle im Tackling, bei einem klar verlorenen Duell (3 oder mehr Punkte Unterschied) in 14 %. Dann gibt es je zur Hälfte einen Knock-on (Scrum für den Gegner) oder der Tackler reißt ihm den Ball aus den Händen (Turnover).
 - **Kontrolliert zu Boden:** keine Chance auf einen Durchbruch, dafür kein Risiko, den Ball im Tackling zu verlieren. Der Ball wird sauber präsentiert (+1 im Ruck).
+
+## Liga, Kalender und Spielplan
+
+Vorbild ist die französische Top 14.
+
+- **Teams:** 14 erfundene Vereine, jeder mit Stadion, Kapazität, Vereinsfarbe und einer Stärke von −6 bis +8. Im Spiel wirkt die Stärke mit dem Faktor 0,35 auf die Bewertungen, weil schon wenige Punkte viel ausmachen.
+- **Kader:** Jeder Verein hat bis zu 40 Spieler. Das sind 15 Starter, 8 Bankspieler (5 Stürmer, 3 Backs) und 17 Ergänzungsspieler, oft junge Talente.
+- **Gehalt:** Jeder Spieler hat ein Jahresgehalt in Tausend Euro. Es steigt quadratisch mit der Qualität, Stammspieler und erfahrene Spieler bekommen mehr. Die Gehaltssumme eines Kaders liegt bei etwa 8 bis 12 Mio. € und ist die Grundlage für die spätere Finanzplanung.
+- **Aufstellung:** 23 der 40 Spieler bilden den Spieltagskader. „Beste Aufstellung“ wählt je Position den stärksten fitten Spieler mit passender Stammposition.
+- **Spielplan:** Hin- und Rückrunde nach dem Kreisverfahren, 26 Spieltage, meist samstags. Sechs Wochenenden sind spielfrei (Europapokal, Länderspiele). Heim- und Auswärtsspiele wechseln sich ab, höchstens drei in Folge.
+- **Punkte:** Sieg 4, Remis 2, Niederlage 0. Offensivbonus (+1) für einen Sieg mit mindestens 3 Versuchen mehr als der Gegner, Defensivbonus (+1) für eine Niederlage mit höchstens 5 Punkten. Rangfolge nach Punkten, dann Punktdifferenz, dann Versuchen.
+- **Play-offs:** Barrage (3. gegen 6., 4. gegen 5., jeweils beim besser Platzierten), Halbfinale (1. und 2. gegen die Barrage-Sieger, Heimrecht für die Ersten) und Finale auf neutralem Platz. Bei Gleichstand gewinnt im K.-o.-Spiel das Team mit mehr Versuchen, sonst das Heimteam. Das ist eine vereinfachte Regel statt einer Verlängerung. Platz 13 geht in die Relegation, Platz 14 steigt ab.
+- **Kalender:** „Woche starten“ geht Tag für Tag bis Sonntag, mit etwa 0,65 s pro Tag. Montags wird nach dem eingestellten Plan trainiert. Bei besonderen Ereignissen und am Spieltag hält der Kalender an. „Stopp“ hält ihn jederzeit an, „Nächster Tag“ geht einen einzelnen Tag weiter.
+- **Spieltag:** Das eigene Spiel wird gespielt, im Liveticker verfolgt oder komplett simuliert. Erst danach geht der Kalender weiter. Die übrigen Spiele des Tages werden dann kurz berechnet:
+  - Die Versuche sind Poisson-verteilt nach dem Stärkeunterschied (+0,2 Versuche je Bewertungspunkt) und dem Heimvorteil (1,5 Punkte).
+  - 72 % der Versuche werden erhöht, dazu kommen Straftritte.
+  - Im Schnitt fallen etwa 5,2 Versuche und 47 Punkte pro Spiel, die Heimteams gewinnen rund zwei Drittel.
+- **Ligaspiel in der Engine:** Der Gegner spielt mit seiner besten Aufstellung. Die Zuschauer kommen aus dem Stadion des Heimteams: 85 % Heimfans und 7 % Gästefans, im Finale 80.000 Plätze mit je 45 % Fans.
+
+## Spielvorschau
+
+Vor dem Spiel zeigt die Vorschau:
+- Stadion und Kapazität.
+- Tabellenplatz, Punkte und Form (die letzten 5 Spiele) beider Teams.
+- Mannschaftsstärke gesamt, für Sturm, Backs und Bank.
+- Saisonwerte: Punkte, Gegenpunkte und Versuche pro Spiel.
+- Players to watch: den besten Versuchesammler, den besten Kicker und die besten Spieler (je Position einer). Beim eigenen Team kommen Spieler mit besonderen Umständen dazu.
+- Duelle in dieser Saison.
+- Kurze Fakten, etwa Serien oder Heimstärke.
+- Eine Prognose aus Stärke und Heimvorteil.
+
+Stehen Verletzte in der Startformation, bietet die Vorschau an, die beste Aufstellung zu übernehmen.
+
+## Besondere Ereignisse
+
+Angelehnt an „Anstoß 3“: An jedem Tag passiert mit 9 % Wahrscheinlichkeit einem eigenen Spieler etwas Besonderes, und der Kalender hält an.
+
+- **Wirkung:**
+  - Moral wirkt im Spiel mit ±0,3 Bewertungspunkten je Punkt auf alle Werte.
+  - Konzentration senkt Passen, Fangen, Ballsicherheit und Kicktechnik um 0,6 je Punkt.
+  - Frische ändert sich sofort.
+  - Moral und Konzentration wirken für einige Tage.
+- **Beispiele:**
+  - Nachwuchs: Moral +6 bis +9, Konzentration −3 bis −6, Frische −10 bis −18 % wegen kurzer Nächte. In zwei Varianten schläft das Baby gut, oder der Vater ist mit den Gedanken woanders.
+  - Hochzeit, Geburtstagsfeier, Umzug, Erkältung, Lob oder Kritik in der Presse, Nominierung für die Nationalmannschaft.
+  - Streit im Training (zwei Spieler), Trauerfall, Werbevertrag, Schulbesuch, Prüfungsstress.
+  - Kleine Missgeschicke zu Hause und Grippe: Der Spieler fällt 1 bis 3 Wochen aus.
+- **Verletzungen im Training:** Das Grundrisiko je harter Einheit ist 0,3 %. Mit 40 Spielern gibt es etwa eine Verletzung alle ein bis zwei Wochen. Auch sie halten den Kalender an.

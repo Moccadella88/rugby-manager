@@ -6,6 +6,8 @@ import { SAMPLE_TRAITS } from './traits.ts';
 export const STARTERS = 15;
 export const BENCH = 8;
 export const SQUAD_SIZE = STARTERS + BENCH;
+/** Größter Vereinskader (wie in den großen Ligen, z. B. Top 14): Spieltagskader plus Ergänzungsspieler */
+export const MAX_SQUAD = 40;
 
 /** Ein Spieler im Spieltagskader, unabhängig davon, wo er gerade aufgestellt ist. */
 export interface SquadPlayer extends PlayerStats {
@@ -17,6 +19,10 @@ export interface SquadPlayer extends PlayerStats {
   natural: number;
   /** Aktuelle Form 1–100 (50 = normal) */
   form: number;
+  /** Alter in Jahren (Ligateams; im eigenen Verein steht es im Trainingsstand) */
+  age?: number;
+  /** Gehalt in Tausend Euro pro Jahr (für die spätere Finanzplanung) */
+  salary?: number;
 }
 
 export interface Squad {
@@ -55,12 +61,32 @@ type Row = [string, number, number, number, number, number, number, number, numb
 function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
   return rows.map(([name, natural, spd, str, tck, pas, kck, sst, bsi, fng, form], i) => {
     const ph = physique(natural, name);
-    return {
+    const p: SquadPlayer = {
       id: `${team}-${i + 1}`, team, name, natural, form: Math.max(1, Math.min(100, form * 10 + jitter(name, 'form', 4))), ht: ph.ht, wt: ph.wt,
       ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec })),
       traits: [...(SAMPLE_TRAITS[name] ?? [])],
     };
+    return { ...p, salary: salaryOf(p, 24 + (jitter(name, 'age', 6) + 6) % 10, i < STARTERS) };
   });
+}
+
+/** Durchschnitt der Bewertungen eines Spielers (1–100) */
+export const overall = (p: PlayerStats): number => {
+  const r = p.rt;
+  if (!r) return 50;
+  const v = Object.values(r);
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+};
+
+/**
+ * Gehalt in Tausend Euro pro Jahr: steigt stark mit der Qualität (Stars verdienen ein Vielfaches),
+ * Stammspieler und erfahrene Spieler bekommen etwas mehr, junge Ergänzungsspieler wenig.
+ */
+export function salaryOf(p: PlayerStats, age: number, regular: boolean): number {
+  const q = Math.max(0, overall(p) - 30);
+  const base = 35 + q * q * 0.22;
+  const exp = age < 22 ? 0.6 : age < 25 ? 0.85 : age > 32 ? 0.9 : 1;
+  return Math.round((base * exp * (regular ? 1.15 : 0.9)) / 5) * 5;
 }
 
 /** Erfundene Beispielkader (15 Starter mit den Standardwerten je Position + 8 Ersatzspieler). */
@@ -92,6 +118,24 @@ export const SAMPLE_SQUADS: Record<TeamId, Squad> = {
       ['Jung', 9, 8, 1, 1, 2, 1, 2, 3, 1, 5],
       ['Weber', 10, 8, 1, 1, 2, 3, 2, 2, 1, 6],
       ['Schmitt', 13, 9, 2, 2, 1, 1, 2, 2, 2, 8],
+      // Ergänzungsspieler (nicht im Spieltagskader): füllen die Bank bei Verletzungen und Müdigkeit auf
+      ['Hoffmann', 1, 6, 2, 2, 0, 0, 0, 1, 0, 5],
+      ['Schäfer', 2, 6, 2, 1, 1, 0, 0, 1, 1, 6],
+      ['Koch', 3, 6, 2, 2, 0, 0, 0, 1, 0, 5],
+      ['Bauer', 4, 6, 2, 2, 0, 0, 0, 1, 2, 6],
+      ['Richter', 5, 6, 2, 1, 0, 0, 0, 2, 1, 5],
+      ['Klein', 6, 7, 2, 2, 1, 0, 1, 1, 1, 6],
+      ['Schwarz', 6, 7, 2, 2, 0, 0, 1, 2, 1, 4],
+      ['Meyer', 8, 7, 2, 2, 1, 0, 1, 1, 1, 5],
+      ['Wagner', 9, 8, 1, 1, 2, 1, 1, 2, 1, 6],
+      ['Hartmann', 10, 8, 1, 1, 2, 2, 1, 2, 1, 5],
+      ['Krause', 11, 9, 1, 1, 1, 0, 2, 2, 1, 6],
+      ['Lehmann', 12, 8, 2, 2, 1, 1, 1, 2, 1, 5],
+      ['Köhler', 13, 8, 2, 1, 2, 1, 1, 2, 1, 7],
+      ['Herrmann', 14, 9, 1, 1, 1, 0, 2, 1, 2, 5],
+      ['König', 15, 8, 1, 1, 2, 2, 2, 2, 2, 6],
+      ['Walter', 3, 6, 3, 1, 0, 0, 0, 1, 0, 4],
+      ['Mayer', 7, 7, 1, 2, 1, 0, 1, 2, 1, 6],
     ]),
   },
   g: {
@@ -125,12 +169,12 @@ export const SAMPLE_SQUADS: Record<TeamId, Squad> = {
   },
 };
 
-/** Standardaufstellung: Kader in seiner gespeicherten Reihenfolge. */
-export const defaultLineup = (squad: Squad): Lineup => squad.players.map(p => p.id);
+/** Standardaufstellung: die ersten 23 Spieler des Kaders in ihrer gespeicherten Reihenfolge. */
+export const defaultLineup = (squad: Squad): Lineup => squad.players.slice(0, SQUAD_SIZE).map(p => p.id);
 
-/** Prüft, dass die Aufstellung genau alle 23 Spieler des Kaders je einmal enthält. Wirft RuleError. */
+/** Prüft, dass die Aufstellung 23 verschiedene Spieler des Kaders enthält (15 Starter, 8 Bank). Wirft RuleError. */
 export function validateLineup(squad: Squad, lineup: unknown): Lineup {
-  if (!Array.isArray(lineup) || lineup.length !== SQUAD_SIZE) throw new RuleError(`Die Aufstellung braucht ${STARTERS} Starter und ${BENCH} Ersatzspieler.`);
+  if (!Array.isArray(lineup) || lineup.length !== SQUAD_SIZE || squad.players.length < SQUAD_SIZE) throw new RuleError(`Die Aufstellung braucht ${STARTERS} Starter und ${BENCH} Ersatzspieler.`);
   const ids = new Set(squad.players.map(p => p.id));
   const seen = new Set<string>();
   for (const id of lineup) {
@@ -141,10 +185,14 @@ export function validateLineup(squad: Squad, lineup: unknown): Lineup {
   return lineup as Lineup;
 }
 
-/** Tauscht zwei Plätze der Aufstellung (beliebige Positionen, auch Bank). */
+/**
+ * Tauscht zwei Plätze der Aufstellung (beliebige Positionen, auch Bank).
+ * Steht einer der beiden nicht im Spieltagskader, nimmt er den Platz des anderen ein.
+ */
 export function swapInLineup(lineup: Lineup, a: string, b: string): Lineup {
   const i = lineup.indexOf(a), j = lineup.indexOf(b);
-  if (i < 0 || j < 0) return lineup;
+  if (i < 0 && j < 0) return lineup;
+  if (i < 0 || j < 0) { const next = [...lineup]; next[i < 0 ? j : i] = i < 0 ? a : b; return next; }
   const next = [...lineup];
   [next[i], next[j]] = [next[j], next[i]];
   return next;

@@ -30,6 +30,10 @@ function FormChip({ form }: { form: number }) {
 interface Props {
   squad: Squad;
   opponent: Squad;
+  /** Art des Spiels für die Überschrift */
+  context?: string;
+  /** Wirkung besonderer Ereignisse je Spieler (Moral, Konzentration) */
+  mods?: Record<string, { morale: number; focus: number }>;
   lineup: Lineup;
   onChange: (l: Lineup) => void;
   onReset: () => void;
@@ -54,8 +58,15 @@ function FitChip({ club, id }: { club?: Club; id: string }) {
   return <span className={`fit${f < 70 ? ' low' : ''}`} title={f < 70 ? 'Unter 70 % Frische: schwächer und höheres Verletzungsrisiko' : 'Frische'}>{f} %</span>;
 }
 
+/** Wirkung eines besonderen Ereignisses (Moral, Konzentration) */
+function ModChip({ m }: { m?: { morale: number; focus: number } }) {
+  if (!m || (!m.morale && !m.focus)) return null;
+  const txt = [m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konz. −${Math.abs(m.focus)}` : ''].filter(Boolean).join(' · ');
+  return <span className={`fit${m.morale < 0 || m.focus < 0 ? ' low' : ''}`} title="Besonderes Ereignis: wirkt im Spiel auf die Werte">{txt}</span>;
+}
+
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart, onTicker, minutes, onMinutes, club, error, onTraining }: Props) {
+export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mods, lineup, onChange, onReset, onStart, onTicker, minutes, onMinutes, club, error, onTraining }: Props) {
   const [sel, setSel] = useState<string[]>([]);
   /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
@@ -78,6 +89,9 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
     setSel([]);
   };
 
+  const inSquad = new Set(lineup);
+  const reserves = squad.players.filter(p => !inSquad.has(p.id));
+  const payroll = squad.players.reduce((a, p) => a + (p.salary ?? 0), 0);
   const offCount = lineup.slice(0, STARTERS).filter((id, i) => outOfPosition(byId.get(id)!, i)).length;
   const avgForm = lineup.slice(0, STARTERS).reduce((a, id) => a + byId.get(id)!.form, 0) / STARTERS;
   const chosen = sel.map(id => byId.get(id)!);
@@ -89,7 +103,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>Aufstellung</h1><p>Freundschaftsspiel · {squad.name} gegen {opponent.name}</p></div>
+        <div className="ttl"><h1>Aufstellung</h1><p>{context} · {squad.name} gegen {opponent.name} · Kader {squad.players.length} Spieler</p></div>
         <div className="btns lu-top">
           <label className="lu-min" title="Jedes Spiel hat realistisch viele Phasen (offizielle 80 Minuten). Die Spieldauer bestimmt, wie lange es ungefähr dauert: kurze Spiele laufen mit schnelleren Animationen.">Spieldauer
             <select value={minutes} onChange={e => onMinutes(Number(e.target.value))}>
@@ -97,7 +111,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
             </select>
           </label>
           {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
-          <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }}>Standard-Aufstellung</button>
+          <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }} title="Je Position der stärkste fitte Spieler, dazu eine ausgewogene Bank">Beste Aufstellung</button>
           {onTicker && <button className="ghost" onClick={onTicker} title="Das Spiel läuft mit dem Autopiloten, jede Szene wird kommentiert. Taktik und Wechsel gehen jederzeit.">Liveticker</button>}
           <button className="go" onClick={onStart}>Zum Kick-off ▸</button>
         </div>
@@ -114,6 +128,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
             <span>Form der Startformation: <b>{Math.round(avgForm)}</b></span>
             <span>Scrum-Packung: <b>{kg} kg</b></span>
             <span>Lineout-Springer: <b>{jumper.name} ({jumper.ht} cm)</b></span>
+            <span title="Summe aller Jahresgehälter des Kaders">Gehälter: <b>{(payroll / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. € pro Jahr</b></span>
             <span>{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
             <span className={leaders >= LEADER_CROWD ? 'warn' : ''} title="1 bis 2 Führungsspieler in der Startformation: +0,25 Moral. Ab 3 gibt es Reibereien: −0,25.">Führungsspieler: <b>{leaders}</b>{leaders === 0 ? ' (kein Bonus)' : leaders >= LEADER_CROWD ? ' · zu viele, Reibereien (−0,25 Moral)' : ' · +0,25 Moral'}</span>
           </div>
@@ -137,6 +152,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                           <TraitChips traits={p.traits} small />
                         </span>
                         <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
+                        <ModChip m={mods?.[id]} />
                         <FitChip club={club} id={id} />
                         <FormChip form={p.form} />
                       </button>
@@ -149,6 +165,31 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
               </ul>
             </div>
           ))}
+          {reserves.length > 0 && (
+            <div className="panel lu-group">
+              <h2>Nicht im Spieltagskader ({reserves.length})</h2>
+              <ul className="lu-list">
+                {reserves.map(p => {
+                  const id = p.id, on = sel.includes(id);
+                  return (
+                    <li key={id} className="lu-li">
+                      <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
+                        <span className="num h bench res">–</span>
+                        <span className="lu-name"><strong>{p.name}</strong><small>{naturalPos(p)}</small><TraitChips traits={p.traits} small /></span>
+                        <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
+                        <ModChip m={mods?.[id]} />
+                        <FitChip club={club} id={id} />
+                        <FormChip form={p.form} />
+                      </button>
+                      {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Einwechseln</button>}
+                      {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
+                      {on && sel.length === 1 && <PlayerDetails p={p} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </section>
         <aside>
           {chosen.length === 2
@@ -171,7 +212,7 @@ function PlayerDetails({ p }: { p: SquadPlayer }) {
   );
   return (
     <div className="lu-detail">
-      <p className="lu-form">Stammposition {naturalPos(p)} · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg</p>
+      <p className="lu-form">Stammposition {naturalPos(p)} · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg{p.salary ? ` · Gehalt ${p.salary.toLocaleString('de-DE')} T€ pro Jahr` : ''}</p>
       <TraitList traits={p.traits} />
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
@@ -191,15 +232,15 @@ function Compare({ a, b, slotA, slotB, onSwap, onClear }: { a: SquadPlayer; b: S
   ];
   const head = (p: SquadPlayer, slot: number) => (
     <div className="cmp-head">
-      <span className={`num h${slot >= STARTERS ? ' bench' : ''}`}>{slot + 1}</span>
+      <span className={`num h${slot >= STARTERS || slot < 0 ? ' bench' : ''}`}>{slot < 0 ? '–' : slot + 1}</span>
       <strong>{p.name}</strong>
-      <small>{slotLabel(slot)}</small>
+      <small>{slot < 0 ? 'Nicht im Kader' : slotLabel(slot)}</small>
       <small>Stamm: {naturalPos(p)}</small>
     </div>
   );
   // Wie sähe es nach dem Tausch aus?
   const after = (p: SquadPlayer, slot: number) =>
-    `${p.name} → Nr. ${slot + 1} ${slotLabel(slot)}${outOfPosition(p, slot) ? ' (nicht Stammposition)' : ''}`;
+    slot < 0 ? `${p.name} → nicht im Spieltagskader` : `${p.name} → Nr. ${slot + 1} ${slotLabel(slot)}${outOfPosition(p, slot) ? ' (nicht Stammposition)' : ''}`;
   return (
     <div className="panel">
       <h2>Vergleich</h2>

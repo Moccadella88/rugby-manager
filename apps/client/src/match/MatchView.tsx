@@ -60,7 +60,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefer
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
 
 /** Ende eines Matches: gespielte Spielminuten (für Frische und Verletzungen) */
-export interface MatchEnd { minutes: number; over: boolean; /** Einsatzminuten je Kaderspieler (mit Wechseln) */ played?: Record<string, number> }
+export interface MatchEnd { minutes: number; over: boolean; /** Einsatzminuten je Kaderspieler (mit Wechseln) */ played?: Record<string, number>; /** Endstand (für die Liga) */ state?: MatchState }
 
 export function MatchView({ client, onExit, ticker: tickerStart = false }: { client: MatchClient; onExit?: (end: MatchEnd) => void; ticker?: boolean }) {
   /** Liveticker (Textmodus): Autopilot spielt, jede Szene wird kommentiert */
@@ -762,7 +762,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false }: { cli
       }} />}
       {final && <StatsBoard s={final.s} simulated={final.simulated} onContinue={() => {
         const m = final.s.clock?.minutes ?? 0;
-        onExit?.({ minutes: m, over: true, played: playedMinutes(final.s, m) });
+        onExit?.({ minutes: m, over: true, played: playedMinutes(final.s, m), state: final.s });
       }} />}
     </>
   );

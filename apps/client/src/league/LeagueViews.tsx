@@ -1,0 +1,367 @@
+import { useState } from 'react';
+import {
+  STAGE_LABEL, WEEKDAYS, addDays, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
+  type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
+} from '@rugby/shared';
+
+export type ManagerPage = 'season' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview';
+
+const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training']];
+
+/** Navigation zwischen den Managerseiten */
+export function ManagerNav({ page, onPage, season }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season }) {
+  const due = dueFixture(season);
+  return (
+    <nav className="mnav" aria-label="Managerseiten">
+      {PAGES.map(([id, label]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)}>{label}</button>)}
+      {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')}>Spieltag ▸</button>}
+    </nav>
+  );
+}
+
+/** Wappen: Kürzel auf der Vereinsfarbe */
+export function Crest({ id, big }: { id: string; big?: boolean }) {
+  const t = teamById(id);
+  return <span className={`crest${big ? ' big' : ''}`} style={{ background: t.color }} aria-hidden="true">{t.short}</span>;
+}
+
+const resultText = (f: Fixture) => (f.result ? `${f.result.h}:${f.result.a}` : '–:–');
+
+const ICON: Record<SeasonEvent['kind'], string> = { match: '🏉', results: '📋', training: '🏋', player: '👤', stage: '🏆', info: 'ℹ' };
+
+/** Ein Ereignis als Karte (in der Liste und im Pausenfenster) */
+function EventCard({ e }: { e: SeasonEvent }) {
+  return (
+    <div className={`ev ev-${e.kind}`}>
+      <span className="ev-ic" aria-hidden="true">{ICON[e.kind]}</span>
+      <div>
+        <b>{e.title}</b> <small>{shortDate(e.date)}</small>
+        <p>{e.text}</p>
+        {e.effect && <p className="ev-eff">{e.effect}</p>}
+      </div>
+    </div>
+  );
+}
+
+interface SeasonProps {
+  season: Season;
+  club: Club;
+  running: boolean;
+  /** Ereignisse, die den Ablauf angehalten haben */
+  popup: SeasonEvent[];
+  error: string | null;
+  onRun: () => void;
+  onStop: () => void;
+  onDay: () => void;
+  onClosePopup: () => void;
+  onPreview: () => void;
+  onNewSeason: () => void;
+}
+
+/**
+ * Kalender: aktuelle Woche Tag für Tag mit Training, Spieltag und Ereignissen,
+ * Steuerung (Woche starten, Stopp, nächster Tag), Nachrichten und Tabellenausschnitt.
+ */
+export function SeasonView({ season, club, running, popup, error, onRun, onStop, onDay, onClosePopup, onPreview, onNewSeason }: SeasonProps) {
+  const due = dueFixture(season), next = nextUserFixture(season);
+  const mon = weekStart(weekday(season.date) === 6 && !running ? addDays(season.date, 1) : season.date);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
+  const tbl = table(season), myPos = tbl.findIndex(r => r.team === season.user) + 1;
+  const news = [...season.events].reverse().slice(0, 14);
+  const injured = Object.values(club.dev).filter(d => d.injury).length;
+  return (
+    <>
+      <header className="top">
+        <div className="ttl"><h1>{longDate(season.date)}</h1><p>{teamById(season.user).name} · Saison {season.label} · {tbl[myPos - 1].played ? `Platz ${myPos}` : 'Saisonstart'} · {injured ? `${injured} verletzt` : 'alle fit'}</p></div>
+        <div className="btns lu-top">
+          {running
+            ? <button className="go" onClick={onStop}>Stopp ■</button>
+            : <>
+              <button className="ghost" onClick={onDay} disabled={!!due || !!season.champion}>Nächster Tag</button>
+              <button className="go" onClick={onRun} disabled={!!due || !!season.champion}>Woche starten ▸</button>
+            </>}
+        </div>
+      </header>
+      <main className="game lu">
+        <section>
+          {error && <p className="tr-err" role="alert">{error}</p>}
+          {due && (
+            <div className="panel due">
+              <h2>Heute ist Spieltag</h2>
+              <p>{STAGE_LABEL[due.stage]}{due.stage === 'league' ? ` ${due.round}` : ''}: {teamById(due.home).name} gegen {teamById(due.away).name}.</p>
+              <button className="go" onClick={onPreview}>Zur Spielvorschau ▸</button>
+            </div>
+          )}
+          {season.champion && (
+            <div className="panel due">
+              <h2>Saison beendet</h2>
+              <p>{teamById(season.champion).name} ist Meister.</p>
+              <button className="ghost" onClick={onNewSeason}>Neue Saison starten</button>
+            </div>
+          )}
+          <div className="panel">
+            <h2>Woche vom {shortDate(mon)} bis {shortDate(days[6])}</h2>
+            <ol className="week">
+              {days.map(d => {
+                const ev = season.events.filter(e => e.date === d && e.kind !== 'results');
+                const fx = season.fixtures.find(f => f.date === d && isUserFixture(season, f));
+                const past = d < season.date, today = d === season.date;
+                return (
+                  <li key={d} className={`day${today ? ' today' : ''}${past ? ' past' : ''}`}>
+                    <span className="day-h">{WEEKDAYS[weekday(d)].slice(0, 2)} <small>{shortDate(d).split(' ')[1]}</small></span>
+                    {weekday(d) === 0 && <span className="tag">Training</span>}
+                    {fx && <span className="tag match">{fx.home === season.user ? 'H' : 'A'} · {teamById(fx.home === season.user ? fx.away : fx.home).short}{fx.result ? ` ${resultText(fx)}` : ''}</span>}
+                    {ev.filter(e => e.kind === 'player').map(e => <span key={e.id} className="tag ev-tag" title={e.text}>{e.title}</span>)}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand.</p>
+          </div>
+          <div className="panel">
+            <h2>Nachrichten</h2>
+            <div className="news">{news.map(e => <EventCard key={e.id} e={e} />)}</div>
+          </div>
+        </section>
+        <aside>
+          {next && (
+            <div className="panel">
+              <h2>Nächstes Spiel</h2>
+              <p className="nx"><Crest id={next.home} /> {teamById(next.home).name}<br /><Crest id={next.away} /> {teamById(next.away).name}</p>
+              <p className="muted">{longDate(next.date)} · {STAGE_LABEL[next.stage]}{next.stage === 'league' ? ` ${next.round}` : ''}</p>
+            </div>
+          )}
+          <div className="panel">
+            <h2>Tabelle</h2>
+            <MiniTable season={season} />
+          </div>
+          {season.mods.length > 0 && (
+            <div className="panel">
+              <h2>Besondere Umstände</h2>
+              <ul className="mods">
+                {season.mods.map((m, i) => {
+                  const p = club.squad.players.find(x => x.id === m.player);
+                  return <li key={i}><b>{p?.name}</b> · {m.label}: {[m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konzentration −${Math.abs(m.focus)}` : ''].filter(Boolean).join(', ')} <small>bis {shortDate(m.until)}</small></li>;
+                })}
+              </ul>
+            </div>
+          )}
+        </aside>
+      </main>
+      {popup.length > 0 && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Ereignis">
+          <div className="modal-box">
+            <h2>{popup.some(e => e.kind === 'match') ? 'Spieltag' : 'Der Kalender hält an'}</h2>
+            {popup.map(e => <EventCard key={e.id} e={e} />)}
+            <div className="btns">
+              {popup.some(e => e.kind === 'match') && <button className="go" onClick={() => { onClosePopup(); onPreview(); }}>Zur Spielvorschau ▸</button>}
+              <button className={popup.some(e => e.kind === 'match') ? 'ghost' : 'go'} onClick={onClosePopup}>Weiter</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function MiniTable({ season }: { season: Season }) {
+  const tbl = table(season), me = tbl.findIndex(r => r.team === season.user);
+  const show = tbl.map((r, i) => ({ r, i })).filter(({ i }) => i < 6 || Math.abs(i - me) <= 1 || i >= 12);
+  return (
+    <table className="tbl mini">
+      <tbody>
+        {show.map(({ r, i }, k) => (
+          <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1)?.cls ?? ''}${k > 0 && show[k - 1].i !== i - 1 ? ' gap' : ''}`}>
+            <td>{i + 1}</td><td><Crest id={r.team} /> {teamById(r.team).short}</td><td>{r.played}</td><td><b>{r.points}</b></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Ergebnisse der letzten Spiele als farbige Kästchen */
+export function FormChips({ form }: { form: ('S' | 'U' | 'N')[] }) {
+  if (!form.length) return <span className="muted">noch keine Spiele</span>;
+  return <span className="formrow">{form.map((r, i) => <i key={i} className={`fr fr-${r}`} title={r === 'S' ? 'Sieg' : r === 'U' ? 'Unentschieden' : 'Niederlage'}>{r}</i>)}</span>;
+}
+
+/** Komplette Tabelle mit Bonuspunkten und Zonen (Halbfinale, Barrage, Relegation, Abstieg) */
+export function TableView({ season }: { season: Season }) {
+  const tbl = table(season);
+  return (
+    <>
+      <header className="top"><div className="ttl"><h1>Tabelle</h1><p>Saison {season.label} · Sieg 4 Punkte, Remis 2, Bonuspunkt für 3 Versuche mehr als der Gegner oder eine Niederlage mit höchstens 5 Punkten</p></div></header>
+      <main className="game single">
+        <div className="panel tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th>#</th><th>Verein</th><th title="Spiele">Sp</th><th title="Siege">S</th><th title="Unentschieden">U</th><th title="Niederlagen">N</th><th title="Punkte erzielt">+</th><th title="Punkte kassiert">−</th><th title="Differenz">Diff</th><th title="Versuche">V</th><th title="Bonuspunkte">BP</th><th>Pkt</th><th>Form</th></tr></thead>
+            <tbody>
+              {tbl.map((r, i) => (
+                <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1)?.cls ?? ''}`} title={zone(i + 1)?.label}>
+                  <td>{i + 1}</td><td className="tn"><Crest id={r.team} /> {teamById(r.team).name}</td><td>{r.played}</td><td>{r.won}</td><td>{r.drawn}</td><td>{r.lost}</td>
+                  <td>{r.pf}</td><td>{r.pa}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td><td>{r.tf}</td><td>{r.bonus}</td><td><b>{r.points}</b></td><td><FormChips form={formOf(season, r.team).map(x => x.r)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="legend"><i className="lg semi" /> Halbfinale <i className="lg barrage" /> Barrage <i className="lg releg" /> Relegation <i className="lg down" /> Abstieg</p>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/** Spielplan nach Spieltagen */
+export function FixturesView({ season }: { season: Season }) {
+  const rounds = [...new Set(season.fixtures.map(f => f.round))].sort((a, b) => a - b);
+  const cur = season.fixtures.filter(f => !f.result).sort((a, b) => a.date.localeCompare(b.date))[0]?.round ?? rounds[rounds.length - 1];
+  const [round, setRound] = useState(cur);
+  const fs = season.fixtures.filter(f => f.round === round);
+  const st = fs[0]?.stage ?? 'league';
+  return (
+    <>
+      <header className="top"><div className="ttl"><h1>Spielplan</h1><p>{STAGE_LABEL[st]}{st === 'league' ? ` ${round} von 26` : ''} · {fs[0] ? longDate(fs[0].date) : ''}</p></div>
+        <div className="btns lu-top">
+          <button className="ghost" onClick={() => setRound(r => Math.max(rounds[0], r - 1))} disabled={round <= rounds[0]}>◂ Zurück</button>
+          <select value={round} onChange={e => setRound(Number(e.target.value))} aria-label="Spieltag">
+            {rounds.map(r => { const f = season.fixtures.find(x => x.round === r)!; return <option key={r} value={r}>{f.stage === 'league' ? `Spieltag ${r}` : STAGE_LABEL[f.stage]} · {shortDate(f.date)}</option>; })}
+          </select>
+          <button className="ghost" onClick={() => setRound(r => Math.min(rounds[rounds.length - 1], r + 1))} disabled={round >= rounds[rounds.length - 1]}>Weiter ▸</button>
+        </div>
+      </header>
+      <main className="game single">
+        <div className="panel">
+          <ul className="fx">
+            {fs.map(f => (
+              <li key={f.id} className={isUserFixture(season, f) ? 'me' : ''}>
+                <span className="fx-t r"><span>{teamById(f.home).name}</span> <Crest id={f.home} /></span>
+                <b className="fx-s">{resultText(f)}</b>
+                <span className="fx-t"><Crest id={f.away} /> <span>{teamById(f.away).name}</span></span>
+                <small>{f.result ? `Versuche ${f.result.th}:${f.result.ta}${f.result.decided ? ` · ${f.result.decided}` : ''}` : teamById(f.home).stadium}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </main>
+    </>
+  );
+}
+
+interface PreviewProps {
+  season: Season;
+  club: Club;
+  busy: string | null;
+  error: string | null;
+  onLineup: () => void;
+  onStart: () => void;
+  onTicker: () => void;
+  onSimulate: () => void;
+  /** Problem mit der Aufstellung (z. B. Verletzte in der Startformation) */
+  lineupIssue?: string | null;
+  onFix?: () => void;
+}
+
+/**
+ * Spielvorschau vor dem Anstoß (wie die Match-Center großer Ligen): Tabellenplatz, Form, Mannschaftsstärke,
+ * Saisonwerte, Spieler im Blick, bisherige Duelle, Prognose und kurze Fakten.
+ */
+export function PreviewView({ season, club, busy, error, onLineup, onStart, onTicker, onSimulate, lineupIssue, onFix }: PreviewProps) {
+  const f = dueFixture(season) ?? nextUserFixture(season);
+  if (!f) return <main className="game single"><div className="panel"><p>Kein Spiel angesetzt.</p></div></main>;
+  const pv: MatchPreview = matchPreview(season, club, f.id);
+  const due = f.date === season.date;
+  return (
+    <>
+      <header className="top">
+        <div className="ttl"><h1>Spielvorschau</h1><p>{STAGE_LABEL[f.stage]}{f.stage === 'league' ? ` ${f.round}` : ''} · {longDate(f.date)} · {pv.venue.stadium}, {pv.venue.city} ({pv.venue.capacity.toLocaleString('de-DE')} Plätze)</p></div>
+        <div className="btns lu-top">
+          <button className="ghost" onClick={onLineup}>Aufstellung</button>
+          {due && <>
+            <button className="ghost" onClick={onSimulate} disabled={!!busy} title="Das Spiel wird komplett mit dem Autopiloten berechnet, nur das Ergebnis zählt.">Simulieren</button>
+            <button className="ghost" onClick={onTicker} disabled={!!busy}>Liveticker</button>
+            <button className="go" onClick={onStart} disabled={!!busy}>Zum Kick-off ▸</button>
+          </>}
+        </div>
+      </header>
+      <main className="game single pv">
+        {lineupIssue && <div className="panel due"><p>{lineupIssue}</p><div className="btns"><button className="go" onClick={onFix}>Beste Aufstellung übernehmen</button><button className="ghost" onClick={onLineup}>Selbst ändern</button></div></div>}
+        {error && !lineupIssue && <p className="tr-err" role="alert">{error}</p>}
+        {busy && <p className="muted" role="status">{busy}</p>}
+        <div className="panel pv-head">
+          <TeamHead t={pv.home} side="Heim" />
+          <div className="pv-mid">
+            <b className="pv-vs">{f.result ? `${f.result.h}:${f.result.a}` : 'vs'}</b>
+            <div className="odds" title="Prognose aus Mannschaftsstärke und Heimvorteil">
+              <i style={{ width: `${pv.odds.home}%`, background: pv.home.color }} /><i style={{ width: `${pv.odds.draw}%` }} className="dr" /><i style={{ width: `${pv.odds.away}%`, background: pv.away.color }} />
+            </div>
+            <small>Prognose: {pv.odds.home} % · {pv.odds.draw} % · {pv.odds.away} %</small>
+          </div>
+          <TeamHead t={pv.away} side="Gast" />
+        </div>
+        <div className="pv-grid">
+          <div className="panel">
+            <h2>Vergleich</h2>
+            {pv.home.row.played > 0 && <>
+              <Duo label="Tabellenplatz" a={pv.home.pos} b={pv.away.pos} lowBetter />
+              <Duo label="Punkte" a={pv.home.row.points} b={pv.away.row.points} />
+            </>}
+            <Duo label="Stärke" a={pv.home.strength.overall} b={pv.away.strength.overall} />
+            <Duo label="Sturm" a={pv.home.strength.forwards} b={pv.away.strength.forwards} />
+            <Duo label="Backs" a={pv.home.strength.backs} b={pv.away.strength.backs} />
+            <Duo label="Bank" a={pv.home.strength.bench} b={pv.away.strength.bench} />
+            {pv.home.row.played > 0 && <>
+              <Duo label="Punkte/Spiel" a={pv.home.pf} b={pv.away.pf} />
+              <Duo label="Gegenpunkte" a={pv.home.pa} b={pv.away.pa} lowBetter />
+              <Duo label="Versuche/Spiel" a={pv.home.tf} b={pv.away.tf} />
+            </>}
+          </div>
+          <div className="panel">
+            <h2>Players to watch</h2>
+            <div className="watch">
+              {[pv.home, pv.away].map(t => (
+                <div key={t.id}>
+                  <h3><Crest id={t.id} /> {t.short}</h3>
+                  <ul>{t.watch.map((w, i) => <li key={i}><b>{w.name}</b> <small>{w.pos}</small><br />{w.why}{w.note ? <em> · {w.note}</em> : null}</li>)}</ul>
+                  {t.injured > 0 && <p className="muted">{t.injured} Spieler verletzt</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="panel">
+            <h2>Fakten</h2>
+            <ul className="facts">{pv.facts.length ? pv.facts.map((x, i) => <li key={i}>{x}</li>) : <li>Das erste Saisonspiel beider Teams: Noch ist alles offen.</li>}</ul>
+            <h3>Duelle in dieser Saison</h3>
+            {pv.h2h.length ? <ul className="facts">{pv.h2h.map(x => <li key={x.id}>{shortDate(x.date)}: {teamById(x.home).short} {x.result!.h}:{x.result!.a} {teamById(x.away).short}</li>)}</ul> : <p className="muted">Noch kein Duell in dieser Saison.</p>}
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}
+
+function TeamHead({ t, side }: { t: TeamPreview; side: string }) {
+  return (
+    <div className="pv-team">
+      <Crest id={t.id} big />
+      <h2>{t.name}</h2>
+      <small>{side}{t.row.played ? ` · Platz ${t.pos} · ${t.row.points} Punkte` : ' · Saisonstart'}</small>
+      <FormChips form={t.form} />
+    </div>
+  );
+}
+
+/** Vergleichszeile mit zwei Balken */
+function Duo({ label, a, b, lowBetter }: { label: string; a: number; b: number; lowBetter?: boolean }) {
+  const max = Math.max(a, b, 1), better = a === b ? 0 : (a > b) !== !!lowBetter ? -1 : 1;
+  const fmt = (v: number) => v.toLocaleString('de-DE');
+  return (
+    <div className="cmp-row duo">
+      <b className={better < 0 ? 'best' : ''}>{fmt(a)}</b>
+      <i className="l"><em style={{ width: `${(a / max) * 100}%` }} /></i>
+      <span>{label}</span>
+      <i className="r"><em style={{ width: `${(b / max) * 100}%` }} /></i>
+      <b className={better > 0 ? 'best' : ''}>{fmt(b)}</b>
+    </div>
+  );
+}
