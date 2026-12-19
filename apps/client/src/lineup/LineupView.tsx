@@ -1,7 +1,8 @@
 import { useState, type JSX } from 'react';
 import { ampelStyle } from '../ui/ampel';
+import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
-  BENCH, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, LEADER_CROWD, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
@@ -82,6 +83,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
   const chosen = sel.map(id => byId.get(id)!);
   const pack = lineup.slice(0, 8).map((id, i) => ({ ...byId.get(id)!, n: i + 1 }));
   const kg = packWeight(pack);
+  const leaders = lineup.slice(0, STARTERS).filter(id => byId.get(id)?.traits?.includes('leader')).length;
   const jumper = [3, 4, 5, 7].map(i => byId.get(lineup[i])!).reduce((a, b) => (b.fng + jumpBonus(b) > a.fng + jumpBonus(a) ? b : a));
 
   return (
@@ -113,6 +115,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
             <span>Scrum-Packung: <b>{kg} kg</b></span>
             <span>Lineout-Springer: <b>{jumper.name} ({jumper.ht} cm)</b></span>
             <span>{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
+            <span className={leaders >= LEADER_CROWD ? 'warn' : ''} title="1 bis 2 Führungsspieler in der Startformation: +0,25 Moral. Ab 3 gibt es Reibereien: −0,25.">Führungsspieler: <b>{leaders}</b>{leaders === 0 ? ' (kein Bonus)' : leaders >= LEADER_CROWD ? ' · zu viele, Reibereien (−0,25 Moral)' : ' · +0,25 Moral'}</span>
           </div>
           {GROUPS.map(g => (
             <div className="panel lu-group" key={g.title}>
@@ -131,6 +134,7 @@ export function LineupView({ squad, opponent, lineup, onChange, onReset, onStart
                             {off && <em className="warn"> · Stammposition {naturalPos(p)}</em>}
                             {i >= STARTERS && <> · {naturalPos(p)}</>}
                           </small>
+                          <TraitChips traits={p.traits} small />
                         </span>
                         <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
                         <FitChip club={club} id={id} />
@@ -168,6 +172,7 @@ function PlayerDetails({ p }: { p: SquadPlayer }) {
   return (
     <div className="lu-detail">
       <p className="lu-form">Stammposition {naturalPos(p)} · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg</p>
+      <TraitList traits={p.traits} />
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
       {bar('Kickweite', kickRange(p), 50, `${kickRange(p)} m`)}

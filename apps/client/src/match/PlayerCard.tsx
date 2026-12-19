@@ -1,5 +1,6 @@
 import { RATING_KEYS, STAT_LABELS, passRange, ratingOf, type PlayerState, type PlayerStats, type RatingKey, type TeamId } from '@rugby/shared';
 import type { JSX } from 'react';
+import { TraitList } from '../ui/TraitChips';
 
 
 /** Balken für einen Wert 1–100 */
@@ -22,6 +23,7 @@ export function PlayerCard({ p, carrier, teamNames, receiver }: { p: PlayerState
           <small>{p.pos} · {p.ht} cm · {p.wt} kg · {teamNames?.[p.team]}{p.id === carrier ? ' · Ballträger' : ''}{receiver ? ' · erhält den Pass' : ''}</small>
         </div>
       </div>
+      <TraitList traits={p.traits} />
       {bar('Frische', p.fr ?? 100, 100, `${Math.round(p.fr ?? 100)} %`)}
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}

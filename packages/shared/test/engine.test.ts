@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scrumLaw, engineMs, BIP_FACTOR, restartHang,
+import { hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -338,7 +338,7 @@ test('Spielzüge werden geprüft', () => {
   const r = afterRuck(3);
   assert.throws(() => validateSetPlay(r, { play: 'pod', pod: 0, option: 'pop', to: 'h10' }), RuleError);
   assert.throws(() => validateSetPlay(r, { play: 'pod', pod: 5, option: 'crash' }), RuleError);
-  // Spielzüge gehen immer, auch im Kontakt und nach Antippen eines Penaltys, solange genug Partner bereitstehen
+  // Spielzüge gehen auch im Kontakt und nach Antippen eines Penaltys, solange genug Partner bereitstehen und kein freier Gegner in 5 m steht
   const c = tenHasBall(3);
   c.flags.contact = { carrier: 'h10', def: 'g6' };
   assert.equal(validateSetPlay(c, { play: 'loop', partner: loopPartners(tenHasBall(3))[0].id }).play, 'loop');
@@ -1316,7 +1316,7 @@ test('Eigener Kick-off und Drop-out: Ziel wählen, Drop-Kick mit Malus', () => {
   assert.ok(dropKickRange(k) < kickRange(k));
   let hit = 0;
   for (let seed = 1; seed <= 30; seed++) {
-    const t = structuredClone(e.s); t.seed = seed;
+    const t = structuredClone(e.s); t.seed = seed; t.rngState = 1000 + seed * 7919;
     const r = applyCommand(t, { type: 'restart', x: 80, y: 20 });
     assert.equal(r.state.flags.restart ?? null, null);
     const d = r.events.find(x => x.type === 'duel' && /Drop-Kick/.test(x.title));
@@ -2054,4 +2054,42 @@ test('Scrum nach einem Fehler: Grund mit Regel anzeigen und bestätigen (wie bei
   // Selbst gewähltes Scrum (statt Penalty) ohne Rückfrage; Begründungen für alle Scrum-Gründe
   for (const why of ['Knock-on: Nr. 12 lässt den Pass fallen.', 'Vorpass von Nr. 10 auf Nr. 12.', 'Einwurf nicht gerade: Hooker wirft schief.', 'Der Kick-off geht direkt ins Aus.', 'Der Drop-out überquert die 22-m-Linie nicht (Law 12).'])
     assert.match(scrumLaw(why, 'g'), /Law \d+/, why);
+});
+
+test('Spielzüge brauchen Platz: kein freier Gegner im Umkreis von 5 m', () => {
+  const s = tenHasBall(3);
+  for (const p of s.players) if (p.team === 'g') { p.x = 100; p.y = 35; }
+  assert.ok(hasPlaySpace(s, 'h10'));
+  assert.ok(setPlayActions(s, ['h10']).some(a => a.id === 'play_loop'));
+  const g = findPlayer(s, 'g12'), c = findPlayer(s, 'h10'); g.x = c.x + 3; g.y = c.y;
+  assert.ok(!hasPlaySpace(s, 'h10'));
+  assert.ok(!setPlayActions(s, ['h10']).some(a => /^play_(loop|cross|crosskick)$/.test(a.id)));
+  const partner = loopPartners(s)[0];
+  assert.throws(() => validateSetPlay(s, { play: 'loop', partner: partner.id }), /Kein Platz/);
+  // Im Ruck gebundene Gegner zählen nicht
+  s.flags.bound = ['g12'];
+  assert.ok(hasPlaySpace(s, 'h10'));
+});
+
+test('Besondere Fähigkeiten: Boni je Probe, Führungsspieler, Müdigkeit', () => {
+  const sit = { trailing: false, clutch: false };
+  assert.equal(traitBonus({ traits: ['boxkick'] }, 'box', sit).bonus, 1);
+  assert.equal(traitBonus({ traits: ['fighter'] }, 'carry', sit).bonus, 0);
+  assert.equal(traitBonus({ traits: ['fighter'] }, 'carry', { ...sit, trailing: true }).bonus, 0.5);
+  assert.equal(traitBonus({ traits: ['nervous'] }, 'goal', { ...sit, clutch: true }).bonus, -0.75);
+  assert.equal(traitBonus({ traits: ['butter', 'selfish'] }, 'receive', sit).bonus, -0.5);
+  assert.deepEqual(traitBonus({ traits: ['power'] }, 'carry', sit).tags, ['+Abrissbirne']);
+  assert.ok(fatigueFactor({ traits: ['engine'] }) < 1 && fatigueFactor({ traits: ['unfit'] }) > 1);
+  // Beispielkader: Rot hat 2 Führungsspieler (Bonus), Weiß 3 (Reibereien)
+  const s = started(2);
+  assert.equal(leaderMorale(s.players, 'h'), LEADER_BONUS);
+  assert.equal(leaderMorale(s.players, 'g'), -LEADER_BONUS);
+  assert.ok(findPlayer(s, 'h9').traits?.includes('boxkick'));
+  // Im Würfelfenster stehen Führung und Fähigkeiten
+  let tagged = false;
+  for (let seed = 1; seed <= 20 && !tagged; seed++) {
+    const r = applyCommand(createMatch({ id: 't', seed }), { type: 'kickoff' });
+    tagged = r.events.some(e => e.type === 'duel' && /Führung|Zu viele Führungsspieler/.test((e.a.stat ?? '') + (e.b.stat ?? '')));
+  }
+  assert.ok(tagged);
 });

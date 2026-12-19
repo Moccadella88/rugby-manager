@@ -19,3 +19,4 @@ export * from './match/stats.ts';
 export * from './match/ratings.ts';
 export * from './match/autopilot.ts';
 export * from './match/commentary.ts';
+export * from './traits.ts';

@@ -1,5 +1,6 @@
 import { POSITIONS, fromRatings, jitter, physique, ratingsFrom, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
 import { RuleError } from './match/rules.ts';
+import { SAMPLE_TRAITS } from './traits.ts';
 
 /** Anzahl Spieler in der Startformation und auf der Ersatzbank. */
 export const STARTERS = 15;
@@ -57,6 +58,7 @@ function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
     return {
       id: `${team}-${i + 1}`, team, name, natural, form: Math.max(1, Math.min(100, form * 10 + jitter(name, 'form', 4))), ht: ph.ht, wt: ph.wt,
       ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec })),
+      traits: [...(SAMPLE_TRAITS[name] ?? [])],
     };
   });
 }
@@ -156,13 +158,13 @@ export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)
   validateLineup(squad, lineup);
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
-    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name } = byId.get(sid)!;
-    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt };
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name, traits } = byId.get(sid)!;
+    return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, traits };
   });
   const bench: PlayerDef[] = lineup.slice(STARTERS).filter(sid => byId.has(sid)).map((sid, i) => {
     const p = byId.get(sid)!;
-    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name } = p;
-    return { id: `${squad.team}b${i + 1}`, team: squad.team, n: STARTERS + 1 + i, name, pos: naturalPos(p), sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt };
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name, traits } = p;
+    return { id: `${squad.team}b${i + 1}`, team: squad.team, n: STARTERS + 1 + i, name, pos: naturalPos(p), sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, traits };
   });
   return { name: squad.name, players, bench };
 }

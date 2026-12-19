@@ -10,6 +10,7 @@ import {
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
 import { moraleBonus } from '../fans.ts';
+import { fatigueFactor, leaderMorale, traitBonus, type TraitCtx, type TraitSituation } from '../traits.ts';
 import { FATIGUE_KEYS, freshMalus, dropKickRange, jumpBonus, kickRange, packWeight, passRange, teamBonus, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
@@ -101,6 +102,20 @@ const DEPTH_SHIFT = 2.5, DEPTH_EDGE = 0.5, RUCK_TEMPO = 0.5;
 const TICKER_KINDS = ['TRY', '+2 CONVERSION', '+3', 'DROP-GOAL GAST', 'PENALTY', 'FREE KICK', 'GELBE KARTE', 'ROTE KARTE', 'TURNOVER', 'INTERCEPT', '50:22', 'HALBZEIT', 'ABPFIFF', 'VORPASS', 'VORTEIL VORBEI', 'WECHSEL'];
 /** Anspielstationen beim Fang eines Kicks: seitlicher Abstand zum Fänger und wie weit dahinter (Meter) */
 const SUPPORT_W = 6, SUPPORT_BACK = 1.5;
+/** Welche Fähigkeiten in einer Probe zählen: [Spieler a (pa), Spieler b (pb)]. receive/jumpA: pb zählt für die Seite a */
+function duelCtx(title: string): [TraitCtx | null, TraitCtx | 'jumpA' | null] {
+  if (/^Offload/.test(title)) return ['offload', 'receive'];
+  if (/Pass|Loop|Crosslauf|Dummy|Pod/.test(title)) return ['pass', 'receive'];
+  if (/Tackling|Crash-Ball|Side-Step/.test(title)) return ['carry', 'tackle'];
+  if (title === 'Box-Kick') return ['box', null];
+  if (/Penalty aufs Tor|Drop-Goal|Conversion/.test(title)) return ['goal', null];
+  if (/Kick|Grubber|Drop-out|Penalty zur Seitenlinie|Free Kick/.test(title)) return ['kick', null];
+  if (title === 'Luftkampf') return ['catch', 'catch'];
+  if (title === 'Fangen' || title === 'Ballsicherheit') return ['catch', null];
+  if (title === 'Lineout') return ['jump', 'jump'];
+  return [null, null];
+}
+
 /** Begründung mit Regel für ein Scrum (wie beim Penalty), nach dem Grund */
 export function scrumLaw(why: string, feed: TeamId): string {
   const team = feed === 'h' ? 'Rot' : 'Weiß', other = feed === 'h' ? 'Weiß' : 'Rot';
@@ -452,7 +467,8 @@ export class MatchEngine {
   rnd(): number { return this.rng.next(); }
   d6(): number { return this.rng.d6(); }
   /** Moralbonus eines Teams durch seine Fans (in jeder Probe) */
-  morale(t: TeamId): number { return moraleBonus(this.s.crowd, t); }
+  /** Moral eines Teams: Fans und Führungsspieler (für Proben ohne eigenes Würfelfenster) */
+  morale(t: TeamId): number { return moraleBonus(this.s.crowd, t) + leaderMorale(this.s.players, t); }
   // Texte nennen die Teams nach ihren Farben (Rot, Weiß) statt Heim und Gast
   log(text: string, tone?: 'ok' | 'bad'): void {
     const t = colorText(fmtNums(text));
@@ -564,18 +580,38 @@ export class MatchEngine {
     this.ev.push({ type: 'hold', id: null, x: b.x, y: b.y });
   }
 
+  /** Lage für Fähigkeiten: liegt das Team zurück, ist es eine knappe Schlussphase? */
+  situation(t: TeamId): TraitSituation {
+    const sc = this.s.score, o: TeamId = t === 'h' ? 'g' : 'h';
+    const min = this.s.clock ? officialMinute(this.s.clock) : 0;
+    return { trailing: sc[t] < sc[o], clutch: min >= 65 && Math.abs(sc.h - sc.g) <= 7 };
+  }
+
+  /** Fähigkeit eines Spielers für eine Probe (Bonus und Anzeige) */
+  trait(p: PlayerState | undefined, ctx: TraitCtx | null): { bonus: number; tags: string[] } {
+    return p && ctx ? traitBonus(p, ctx, this.situation(p.team)) : { bonus: 0, tags: [] };
+  }
+
   duel(o: DuelSpec): DuelResult {
     const fx = o.b.fixed ?? 0;
     const ra = this.d6(), rb = fx ? 0 : this.d6();
     // Boni mit einer Nachkommastelle (Werte 1–100 ergeben Kommaboni)
     const r1 = (v: number) => Math.round(v * 10) / 10;
-    // Moralbonus der Fans (Law-unabhängig, Managerteil): je Team aus dem Fan-Faktor
-    const ma = this.morale(o.a.team ?? 'h'), mb = !fx && o.b.team ? this.morale(o.b.team) : 0;
-    const ba = r1(o.a.bonus + ma), bb = r1((o.b.bonus ?? 0) + mb);
+    // Moralbonus der Fans (Law-unabhängig, Managerteil): je Team aus dem Fan-Faktor; dazu die Führungsspieler
+    const ta0 = o.a.team ?? 'h', tb0 = !fx ? o.b.team : undefined;
+    const fa = moraleBonus(this.s.crowd, ta0), fb = tb0 ? moraleBonus(this.s.crowd, tb0) : 0;
+    const la = leaderMorale(this.s.players, ta0), lb = tb0 ? leaderMorale(this.s.players, tb0) : 0;
+    // Besondere Fähigkeiten der beteiligten Spieler (nach Art der Probe)
+    const [ca, cb] = duelCtx(o.title);
+    const xa = this.trait(o.pa, ca), xbA = cb && (cb === 'receive' || cb === 'jumpA') ? this.trait(o.pb, cb === 'jumpA' ? 'jump' : cb) : { bonus: 0, tags: [] };
+    const xb = cb && cb !== 'receive' && cb !== 'jumpA' && !fx ? this.trait(o.pb, cb) : { bonus: 0, tags: [] };
+    const ma = fa + la, mb = fb + lb;
+    const ba = r1(o.a.bonus + ma + xa.bonus + xbA.bonus), bb = r1((o.b.bonus ?? 0) + mb + xb.bonus);
     const ta = r1(ra + ba), tb = fx || r1(rb + bb);
     const win = o.tie === 'a' ? ta >= tb : ta > tb;
-    const a: DuelSide = { who: colorText(fmtNums(o.a.who)), stat: o.a.stat + (ma ? '+Fans' : ''), bonus: ba, roll: ra, total: ta };
-    const b: DuelSide = fx ? { who: colorText(fmtNums(o.b.who)), fixed: fx, total: fx } : { who: colorText(fmtNums(o.b.who)), stat: (o.b.stat ?? '') + (mb ? '+Fans' : ''), bonus: bb, roll: rb, total: tb };
+    const lead = (l: number) => (l > 0 ? '+Führung' : l < 0 ? '−Zu viele Führungsspieler' : '');
+    const a: DuelSide = { who: colorText(fmtNums(o.a.who)), stat: o.a.stat + (fa ? '+Fans' : '') + lead(la) + [...xa.tags, ...xbA.tags].join(''), bonus: ba, roll: ra, total: ta };
+    const b: DuelSide = fx ? { who: colorText(fmtNums(o.b.who)), fixed: fx, total: fx } : { who: colorText(fmtNums(o.b.who)), stat: (o.b.stat ?? '') + (fb ? '+Fans' : '') + lead(lb) + xb.tags.join(''), bonus: bb, roll: rb, total: tb };
     this.ev.push({ type: 'duel', title: o.title, a, b, win, text: colorText(win ? o.win : o.lose) });
     this.duelStats(o, win);
     return { win, ra, rb, ta, tb };
@@ -687,7 +723,7 @@ export class MatchEngine {
     for (const p of this.s.players) {
       if (p.off) continue;
       const loss = (p.n <= 8 ? FAT_FWD : FAT_BACK) * share + (this.runM.get(p.id) ?? 0) * FAT_METRE + (contact.has(p.id) ? FAT_CONTACT : 0);
-      this.tire(p, loss);
+      this.tire(p, loss * fatigueFactor(p));
     }
     this.runM.clear();
   }
@@ -878,7 +914,7 @@ export class MatchEngine {
       // Der ausgewechselte Spieler nimmt seine aktuelle Frische mit, seine Werte ohne Müdigkeits-Malus
       if (p.s0) Object.assign(outDef, p.s0);
       delete (outDef as PlayerState).s0; delete (outDef as PlayerState).fr0;
-      for (const k of ['name', 'sid', 'spd', 'str', 'tck', 'pas', 'kck', 'sst', 'bsi', 'fng', 'ht', 'wt', 'tec', 'rt', 'fr'] as const) (p as unknown as Record<string, unknown>)[k] = b[k];
+      for (const k of ['name', 'sid', 'spd', 'str', 'tck', 'pas', 'kck', 'sst', 'bsi', 'fng', 'ht', 'wt', 'tec', 'rt', 'fr', 'traits'] as const) (p as unknown as Record<string, unknown>)[k] = b[k];
       delete p.s0; delete p.fr0;
       const list = this.s.bench![p.team];
       list.splice(list.indexOf(b), 1, { ...b, used: true }, outDef);
@@ -986,6 +1022,9 @@ export class MatchEngine {
   /** Spieler eines Teams, der am Ruck das Foul begeht: der nächste (am Ruck) oder einer daneben (Abseits). */
   culprit(team: TeamId, at: Vec, aside = false): PlayerState {
     const cand = this.team(team).filter(p => !p.off && p.id !== this.s.carrier).sort((a, b) => dist(a, at) - dist(b, at));
+    // Hitzkopf: Steht er in der Nähe (unter den nächsten vier), ist er meist der Schuldige
+    const hot = cand.slice(0, 4).find(p => p.traits?.includes('hothead'));
+    if (hot && this.rnd() < 0.6) return hot;
     return cand[aside ? Math.min(3, cand.length - 1) : 0] ?? this.team(team)[0];
   }
 
@@ -1162,7 +1201,7 @@ export class MatchEngine {
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
     // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 7: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
     const why = FOUL.high(d, c);
-    if (this.rnd() < YELLOW_CHANCE) {
+    if (this.rnd() < YELLOW_CHANCE * (d.traits?.includes('hothead') ? 1.6 : 1)) {
       // Hoher Grad an Gefahr (direkter, harter Kontakt zum Kopf): Rot statt Gelb
       const red = this.rnd() < RED_SHARE;
       this.s.flags.card = red
@@ -1217,9 +1256,9 @@ export class MatchEngine {
       this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor${ge.note}.`, 'bad');
       this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
       this.hold(k.id);
-      const roll = this.d6(), tot = roll + k.kck, ok = tot >= diff;
+      const gt = this.trait(k, 'goal'), roll = this.d6(), tot = Math.round((roll + k.kck + gt.bonus) * 10) / 10, ok = tot >= diff;
       this.ps(k, ok ? 'goals' : 'goalsMissed'); if (ok) this.ps(k, 'points', 3);
-      this.log(`Gast-Kicker: W6 ${roll} + Kicken ${k.kck} = ${tot} gegen Mindestwert ${diff}.`);
+      this.log(`Gast-Kicker: W6 ${roll} + Kicken ${k.kck}${gt.tags.join('')} = ${tot} gegen Mindestwert ${diff}.`);
       this.anim(700 + d * 15, [], { to: { x: 9, y: ok ? 35 : 41 }, h: 2 });
       if (ok) {
         this.s.score.g += 3; this.scoreEv(); this.stat('g', 'penaltyGoals');
@@ -1412,11 +1451,12 @@ export class MatchEngine {
     const rs = this.s.tactics?.ruckSpeed, rsb = rs === 'fast' ? -RUCK_TEMPO : rs === 'slow' ? RUCK_TEMPO : 0;
     if (rs === 'slow') this.addTime(STOP.ruck / 2);
     const hs = sup.length + hb + rsb;
-    const gs = gBound.length + extra;
+    const jk = this.trait(tk ?? undefined, 'jackal');
+    const gs = gBound.length + extra + jk.bonus;
     const r = this.duel({
       title: 'Ruck',
       a: { who: hb ? 'Heim-Unterstützer (+1 Ballpräsentation)' : 'Heim-Unterstützer', stat: 'Bonus', bonus: hs },
-      b: { team: 'g', who: extra ? 'Gast-Verteidiger (+1 Gleichgewicht)' : 'Gast-Verteidiger', stat: 'Bonus', bonus: gs },
+      b: { team: 'g', who: extra ? 'Gast-Verteidiger (+1 Gleichgewicht)' : 'Gast-Verteidiger', stat: 'Bonus' + jk.tags.map(t => `${t} Nr. ${tk!.n}`).join(''), bonus: gs },
       tie: 'a', win: 'Ball gesichert, neue Phase.', lose: 'Ballgewinn für Gast!',
     });
     if (r.win) { this.log(`Ruck gewonnen (${sup.length} Unterstützer). Heim baut neu auf.`, 'ok'); return this.reform(c.x, c.y, bound); }
@@ -2580,7 +2620,7 @@ export class MatchEngine {
       const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd) - shortPassBonus(pd);
       this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: to.x + 0.9, y: to.y - 0.9 }, h: 0.1 }, 'lin');
       this.stat('g', 'passes'); this.ps(from, 'passes', 1, to);
-      if (pr !== 6 && pr + from.pas + to.bsi + this.morale('g') < need) {
+      if (pr !== 6 && pr + from.pas + to.bsi + this.morale('g') + this.trait(from, 'pass').bonus + this.trait(to, 'receive').bonus < need) {
         this.stat('g', 'handlingErrors'); this.ps(from, 'errors');
         this.log(`Gast: Pass von Nr. ${from.n} auf Nr. ${to.n} fällt herunter (W6 ${pr}, ${Math.round(pd)} m).`, 'ok');
         return this.scrum(to.x, to.y, 'h', `Knock-on des Gasts: Nr. ${to.n} ${to.name} lässt den Pass von Nr. ${from.n} fallen.`);
@@ -2676,7 +2716,7 @@ export class MatchEngine {
       // Durchbrechen wie beim Heimteam: Kraft + Tempo + Gewicht gegen Kraft + Tackletechnik + Technikbonus + Gewicht
       const d = tk.def, pb = powerBonus(run, d), step = run.sst - d.tck > pb.a - pb.b;
       const ra = this.d6(), rb = this.d6();
-      const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g')) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h') + this.blitzPress) * 10) / 10;
+      const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g') + this.trait(run, 'carry').bonus) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h') + this.blitzPress + this.trait(d, 'tackle').bonus) * 10) / 10;
       this.blitzPress = 0;
       const tackled = tb >= ta;
       this.stat('g', 'carries'); this.stat('h', tackled ? 'tackles' : 'missedTackles');
@@ -2804,7 +2844,10 @@ export class MatchEngine {
     // Foul von Heim am Gast-Ruck: der Gast hat den Ball, Vorteil Gast
     if (fh && !fg) this.advGuest(c, FOUL.hands('Heim', this.culprit('h', c)));
     // Der Gast hat den Ball und präsentiert ihn (+2); Heim kämpft mit Tackler (Jackal) und den geschickten Spielern
-    const gs = bonus.guest, hs = bonus.home;
+    // Ballräuber oder Kampfgeist des Heim-Tacklers über dem Ball
+    const jk = this.trait(tk, 'jackal');
+    if (jk.tags.length) this.log(`Nr. ${tk.n} ${tk.name} (${jk.tags.map(t => t.slice(1)).join(', ')}) kämpft über dem Ball.`, 'ok');
+    const gs = bonus.guest, hs = bonus.home + jk.bonus;
     const bound = [c, tk, ...helpers, ...guestRuckers(this.s, c, helpers.length)].map(p => p.id);
     const ra = this.d6(), rb = this.d6(), mh = this.morale('h'), mg = this.morale('g');
     // Gast hat den Ball (+1 Ballpräsentation) und gewinnt bei Gleichstand
@@ -2835,9 +2878,9 @@ export class MatchEngine {
     const k = this.bestKicker('g'), gy = clamp(c.y, 5, 65), spot = { x: OWN_TRY + 15, y: gy };
     this.anim(900, [[k, spot]], { to: { x: spot.x - 0.9, y: spot.y }, h: 0 });
     const ge = this.guestGoalExtra(spot), diff = 4 + Math.floor(Math.abs(gy - 35) / 9) + ge.pen;
-    const roll = this.d6(), ok = roll + k.kck >= diff;
+    const gt = this.trait(k, 'goal'), roll = this.d6(), ok = roll + k.kck + gt.bonus >= diff;
     this.ps(k, ok ? 'goals' : 'goalsMissed'); if (ok) this.ps(k, 'points', 2);
-    this.log(`Conversion Gast: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}${ge.note}.`);
+    this.log(`Conversion Gast: W6 ${roll} + Kicken ${k.kck}${gt.tags.join('')} gegen Mindestwert ${diff}${ge.note}.`);
     this.anim(900, [], { to: { x: OWN_TRY - 2, y: ok ? 35 : 41 }, h: 2.2 });
     if (ok) { this.s.score.g += 2; this.scoreEv(); this.stat('g', 'conversions'); this.log('Conversion des Gasts sitzt. +2', 'bad'); }
     else this.log('Conversion des Gasts verfehlt.', 'ok');
@@ -2851,9 +2894,9 @@ export class MatchEngine {
     // Ohne anspielbaren Kicker versucht der Ballträger es nur selbst, wenn er gut kicken kann
     if (k === c && c.n !== 10 && c.kck < 2.5) return this.aiRun(c, phase, 'Lauf statt Drop-Goal');
     const ge = this.guestGoalExtra(k), d = dist(k, OWN_POSTS), diff = 3 + Math.floor(d / 10) + Math.floor(Math.abs(k.y - 35) / 12) + ge.pen;
-    const roll = this.d6(), ok = roll + k.kck >= diff;
+    const gt = this.trait(k, 'goal'), roll = this.d6(), ok = roll + k.kck + gt.bonus >= diff;
     this.ps(k, ok ? 'goals' : 'goalsMissed'); if (ok) this.ps(k, 'points', 3);
-    this.log(`Drop-Goal-Versuch von Gast Nr. ${k.n} ${k.name}: W6 ${roll} + Kicken ${k.kck} gegen Mindestwert ${diff}${ge.note}.`, 'bad');
+    this.log(`Drop-Goal-Versuch von Gast Nr. ${k.n} ${k.name}: W6 ${roll} + Kicken ${k.kck}${gt.tags.join('')} gegen Mindestwert ${diff}${ge.note}.`, 'bad');
     this.anim(800 + d * 12, [], { to: { x: OWN_TRY - 1.5, y: ok ? 35 : 42 }, h: 2 });
     if (ok) {
       this.s.score.g += 3; this.scoreEv(); this.stat('g', 'dropGoals');
@@ -2905,7 +2948,7 @@ export class MatchEngine {
     const grub = what.includes('Grubber');
     this.stat('g', 'kicks');
     const box = what.includes('Box-Kick');
-    const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team) + (box ? BOX_SKILL : 0), diff = box ? Math.floor(dd / 20) : 1 + Math.floor(dd / 15);
+    const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team) + (box ? BOX_SKILL : 0) + this.trait(kicker, box ? 'box' : 'kick').bonus, diff = box ? Math.floor(dd / 20) : 1 + Math.floor(dd / 15);
     this.ps(kicker, 'kicks'); if (tot >= diff) this.ps(kicker, 'kicksGood');
     const sc = tot - diff >= 2 ? 1.5 : tot >= diff ? 5 : box ? BOX_MISS : 11, a = this.rnd() * Math.PI * 2;
     const wd = grub ? { x: 0, y: 0 } : windDrift(this.s.wind, kicker, T);

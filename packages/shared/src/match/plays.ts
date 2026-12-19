@@ -66,6 +66,19 @@ export function canStartPlay(s: MatchState): boolean {
   return !!c && c.team === 'h' && !c.off && s.ball.held === c.id && !f.ground;
 }
 
+/** Spielzüge (Loop, Crosslauf, Cross-Kick) brauchen Platz: kein freier Gegner in diesem Umkreis um den Ballträger */
+export const PLAY_SPACE = 5;
+/** Nächster freier Gegner (nicht im Ruck oder Maul gebunden, nicht vom Platz gestellt) und seine Entfernung */
+export function nearestThreat(s: MatchState, id: string): { p: PlayerState; d: number } | null {
+  const c = s.players.find(p => p.id === id);
+  if (!c) return null;
+  const bound = new Set(s.flags.bound ?? []);
+  let best: { p: PlayerState; d: number } | null = null;
+  for (const p of s.players) if (p.team !== c.team && !p.off && !bound.has(p.id)) { const d = dist(p, c); if (!best || d < best.d) best = { p, d }; }
+  return best;
+}
+export const hasPlaySpace = (s: MatchState, id: string): boolean => (nearestThreat(s, id)?.d ?? 99) > PLAY_SPACE;
+
 /** Spielstand aus Sicht des Spielers via, der den Ball per Pass bekommt und dann den Spielzug startet */
 export function playState(s: MatchState, via?: string): MatchState {
   if (!via) return s;
@@ -97,7 +110,7 @@ export const pickGoPartners = (s: MatchState): PlayerState[] => {
 export function viaReceivers(s: MatchState): PlayerState[] {
   if (!canStartPlay(s)) return [];
   const c = findPlayer(s, s.carrier);
-  return s.players.filter(p => canPass(c, p) && !s.flags.bound?.includes(p.id));
+  return s.players.filter(p => canPass(c, p) && !s.flags.bound?.includes(p.id) && hasPlaySpace(s, p.id));
 }
 
 export const loopPartners = (s: MatchState): PlayerState[] => {
@@ -151,6 +164,10 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
     return { ...validateSetPlay(playState(s, via), rest as SetPlay), via } as SetPlay;
   }
   const has = (list: PlayerState[], id?: string) => !!id && list.some(p => p.id === id);
+  if ((sp.play === 'loop' || sp.play === 'cross' || sp.play === 'crosskick') && !hasPlaySpace(s, s.carrier)) {
+    const t = nearestThreat(s, s.carrier)!;
+    throw new RuleError(`Kein Platz für den Spielzug: Weiß Nr. ${t.p.n} steht nur ${String(Math.round(t.d * 10) / 10).replace('.', ',')} m entfernt. Spielzüge brauchen mindestens ${PLAY_SPACE} m Abstand zum nächsten Gegner.`);
+  }
   switch (sp.play) {
     case 'loop':
       if (!has(loopPartners(s), sp.partner)) throw new RuleError(`Loop: Partner muss neben oder hinter dem Ballträger stehen, höchstens ${LOOP_MAX} m entfernt.`);
@@ -191,6 +208,7 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
     const sv = playState(s, ids[0]), c = findPlayer(s, s.carrier), v = findPlayer(s, ids[0]);
     const pre = `Pass Nr. ${c.n} → Nr. ${v.n}, dann`;
     const out: MenuAction[] = [];
+    if (!hasPlaySpace(sv, ids[0])) return out;
     if (loopPartners(sv).length) out.push({ id: 'vplay_loop', label: `${pre} Loop` });
     if (crossPartners(sv).length) out.push({ id: 'vplay_cross', label: `${pre} Crosslauf` });
     if (crossKickTargets(sv).length) out.push({ id: 'vplay_crosskick', label: `${pre} Cross-Kick` });
@@ -201,6 +219,8 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   { const pg = pickGoPartners(s)[0]; if (pg) out.push({ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n}, hinten am Ruck)` }); }
   const pods = activePods(s);
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
+  // Loop, Crosslauf und Cross-Kick brauchen Platz (kein freier Gegner in 5 m)
+  if (!hasPlaySpace(s, s.carrier)) return out;
   if (loopPartners(s).length) out.push({ id: 'play_loop', label: 'Spielzug: Loop' });
   if (crossPartners(s).length) out.push({ id: 'play_cross', label: 'Spielzug: Crosslauf' });
   if (crossKickTargets(s).length) out.push({ id: 'play_crosskick', label: 'Spielzug: Cross-Kick' });

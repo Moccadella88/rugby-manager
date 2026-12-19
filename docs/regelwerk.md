@@ -141,7 +141,7 @@ Kontakt entscheidet sich in Proben. Tacklings gelingen eher als Durchbrüche, Un
 - **Side-Step:** W6 + Side-Step gegen W6 + Tackletechnik. Gelingt er, gibt es 2 m extra. Misslingt er, bekommt der Gegner im Ruck +1.
 - **Durchbruch:** Der Ballträger läuft selbstständig weiter, bis ihn ein Verteidiger wirklich erreicht. Ein Verteidiger stellt nur, wenn er einen Punkt des Laufwegs mit 0,15 Phasen Reaktionszeit früher erreicht als der Ballträger. Im Kontakt wählt der Manager: Durchbrechen, Side-Step, Offload (bis 6 m), kontrolliert zu Boden (+1 im Ruck), Passen, Kicken oder Grubber.
 - **Kick und Grubber immer möglich, Charge-down:** Im offenen Spiel kann der Ballträger immer kicken oder einen Grubber setzen, auch im Kontakt. Steht ein Gegner näher als 3 m (nicht im Ruck gebunden), kann er den Kick blocken: Risiko = 35 % × (1 − Abstand / 3 m), beim Grubber 25 % × (1 − Abstand / 3 m). Das Risiko steht im Menü an Kicken und Grubber. Ein geblockter Kick prallt 3 bis 8 m nach hinten ab und gehört dem, der zuerst dort ist; das ist kein Knock-on (Law 11). Das gilt auch für Kicks von Weiß.
-- **Spielzüge immer möglich:** Loop, Crosslauf und Cross-Kick gehen bei eigenem Ballbesitz immer, auch im Kontakt (der Ball geht noch vor dem Tackling weg) und nach Antippen eines Penaltys oder Free Kicks. Voraussetzung sind nur genug Partner in Reichweite (Loop bis 12 m, Crosslauf bis 10 m, Cross-Kick: ein Back mindestens 15 m seitlich in Kickweite). Pod-Spielzüge startet weiterhin der Gedrängehalb direkt nach einem gewonnenen Ruck.
+- **Spielzüge brauchen Platz:** Loop, Crosslauf und Cross-Kick gehen bei eigenem Ballbesitz, auch nach Antippen eines Penaltys oder Free Kicks, aber nur, wenn kein freier Gegner im Umkreis von 5 m um den Ballträger steht (Gegner, die im Ruck oder Maul gebunden sind, zählen nicht). Steht einer näher, verschwinden die Spielzüge aus dem Menü. Dazu müssen genug Partner in Reichweite sein (Loop bis 12 m, Crosslauf bis 10 m, Cross-Kick: ein Back mindestens 15 m seitlich in Kickweite). Direkt am Ruck steht die Abwehr meist zu nah an der 9: Dann den Pass mit Spielzug nutzen (9 auf 10, die 10 hat Platz und startet den Spielzug). Pod-Spielzüge und Pick & Go sind Spiel in den Kontakt und brauchen diesen Platz nicht.
 - **Pass mit Spielzug:** Der Pass aus dem Ruck lässt sich direkt mit einem Spielzug des Empfängers verknüpfen. Beispiel: Die 9 hat den Ball, du wählst die 10 aus und tippst „Pass Nr. 9 → Nr. 10, dann Loop“, danach den Loop-Partner. Die 9 passt auf die 10, und die 10 startet sofort den Loop (genauso Crosslauf und Cross-Kick). Es gelten die Reichweiten ab der Position des Empfängers.
 - **Pick & Go:** Direkt nach einem gewonnenen Ruck (der Ball liegt noch am Ruck) kann nur der letzte Spieler, der hinten am Ruck gebunden ist, den Ball aufnehmen und ohne Pass in den Kontakt gehen (der getackelte Spieler am Boden und der Gedrängehalb nicht). Ist außer dem Getackelten niemand gebunden, gibt es kein Pick & Go. Im Menü steht „Pick & Go (Nr. X, hinten am Ruck)“, ein Tipp genügt. Er läuft bis zu 4 m nach vorne; steht ein Verteidiger im Weg, folgt die normale Tackle-Probe. Gut für kurze Meter nahe der Mallinie.
 - **Tacklinghöhe:** Die Sanktionslinie wird eine Liga-Einstellung: Schulter (Profibereich) oder Brustbein bzw. Taille (Breitensport, seit Juli 2026 volle Regel).
@@ -506,6 +506,31 @@ Der Knopf „Taktik“ neben „Spiel verlassen“ öffnet die Grundeinstellunge
 - Unter 70 % werden alle Werte schwächer, wie vor dem Spiel: −0,1 auf alle Würfelboni je 10 % unter 70 %, Tempo bis −15 % bei 40 %. Wer schon müde ins Spiel geht, bekommt nur den zusätzlichen Malus.
 - Anzeige: Frische-Balken in der Spielerkarte und eine Ampel (grün bis rot) bei jedem Spieler im Taktikboard, auch bei der Bank. Ein eingewechselter Spieler kommt mit seiner eigenen Frische.
 - Taktikboard: Wie im Aufstellungsbildschirm stehen bei jedem Spieler Größe, Gewicht, Tempo, Kraft, Tackle und Pass. Wählst du einen Spieler auf dem Feld und fährst über einen Bankspieler, siehst du beide im Vergleich.
+
+## Besondere Fähigkeiten und Schwächen
+
+Jeder Spieler hat keine, eine oder zwei besondere Eigenschaften. Sie stehen in der Aufstellung unter dem Namen (★ grün = Stärke, ▼ rot = Schwäche), mit Wirkung in den Spielerdetails und in der Spielerkarte im Spiel, und im Würfelfenster als eigener Posten (z. B. „Kicken+Box-Kick-Spezialist“).
+
+| Eigenschaft | Art | Wirkung |
+|---|---|---|
+| Kampfgeist | Stärke | Liegt das Team zurück: +0,5 in jedem Kontakt (Tragen, Tackeln, Ruck) |
+| Führungsstärke | Stärke | 1 bis 2 Führungsspieler auf dem Feld: +0,25 Moral für das ganze Team. Ab 3 gibt es Reibereien: −0,25 (die Aufstellung warnt) |
+| Box-Kick-Spezialist | Stärke | +1 auf Box-Kicks |
+| Nervenstarker Kicker | Stärke | +1 auf Kicks aufs Tor (Erhöhung, Penalty, Drop-Goal) |
+| Ballräuber | Stärke | +1 im Kampf um den Ball am Ruck als Tackler über dem Ball |
+| Sichere Hände | Stärke | +0,5 beim Fangen hoher Bälle und im Luftkampf, +0,3 als Passempfänger |
+| Lineout-Springer | Stärke | +0,5 als Fänger in der Lineout |
+| Abrissbirne | Stärke | +0,5 beim Durchbrechen und Crash-Ball |
+| Offload-Künstler | Stärke | +0,75 auf Offloads |
+| Dauerläufer | Stärke | wird 30 % langsamer müde |
+| Hitzkopf | Schwäche | ist bei Fouls am Ruck öfter der Schuldige, sieht bei hohen Tacklings eher eine Karte (×1,6) |
+| Nervenschwach | Schwäche | ab der 65. Minute bei höchstens 7 Punkten Abstand: −0,75 auf Kicks und Pässe |
+| Unsichere Hände | Schwäche | −0,5 beim Fangen und als Passempfänger |
+| Konditionsschwach | Schwäche | wird 35 % schneller müde |
+| Tackleschwäche | Schwäche | −0,5 beim Tackeln |
+| Egoist | Schwäche | −0,5 auf eigene Pässe und Offloads |
+
+Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führungsspieler (Kaiser, Frank; Fuchs auf der Bank wäre der dritte), Weiß drei (Walsh, Keane, Costa) und damit Reibereien.
 
 ## Scrum nach einem Fehler: Begründung
 
