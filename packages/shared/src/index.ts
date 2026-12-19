@@ -7,6 +7,7 @@ export * from './squad.ts';
 export * from './wind.ts';
 export * from './match/types.ts';
 export * from './match/formations.ts';
+export * from './match/runlines.ts';
 export * from './match/rules.ts';
 export * from './match/plays.ts';
 export * from './match/lineout.ts';

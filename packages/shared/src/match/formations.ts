@@ -220,7 +220,14 @@ export function scrumFormation(x: number, y: number, feed: TeamId): Formation {
   }
   f.h9 = { x: feed === 'h' ? x - 0.3 : x - 1.8, y: y - o * 3.4 };
   f.g9 = { x: feed === 'g' ? x + 0.3 : x + 1.8, y: y - o * 3.4 };
-  const bk: Record<number, [number, number]> = { 10: [9, 7], 12: [10, 13], 13: [11, 19], 14: [12, 26], 11: [12, -9], 15: [20, 6] };
+  // Hintermannschaft breit über fast die ganze Feldbreite: 10 nah am Gedränge, 12 und 13 über die Mitte der offenen Seite,
+  // ein Flügel an der offenen Seitenlinie, der andere auf der geschlossenen Seite (bei genug Platz) oder tief außen.
+  // Die Verteidigung steht ihnen 1 gegen 1 gegenüber, dadurch werden auch ihre Abstände größer.
+  const open = o > 0 ? 68 - y : y - 2, blind = o > 0 ? y - 2 : 68 - y;
+  const bk: Record<number, [number, number]> = {
+    10: [9, 7], 12: [10, Math.max(13, open * 0.36)], 13: [11, Math.max(19, open * 0.62)], 14: [12, Math.max(26, open - 3)],
+    11: blind >= BLIND_WING ? [12, -(blind - 3)] : [15, open * 0.82], 15: [20, Math.max(6, open * 0.3)],
+  };
   for (const n in bk) {
     f['h' + n] = { x: x - bk[n][0], y: y + o * bk[n][1] };
     f['g' + n] = { x: x + bk[n][0], y: y + o * bk[n][1] };

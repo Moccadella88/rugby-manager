@@ -542,6 +542,18 @@ Jeder Spieler hat keine, eine oder zwei besondere Eigenschaften. Sie stehen in d
 
 Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führungsspieler (Kaiser, Frank; Fuchs auf der Bank wäre der dritte), Weiß drei (Walsh, Keane, Costa) und damit Reibereien.
 
+## Laufwege: Backs weichen aus, Stürmer suchen den Kontakt
+
+- Backs (Nr. 9 bis 15) versuchen, dem Kontakt aus dem Weg zu gehen: Beim Laufen wählen sie unter Laufwegen bis 6 m quer den mit dem größten Abstand zum nächsten Verteidiger (die Lücke). Ein weiter Querlauf kostet etwas, bei fast gleicher Lücke laufen sie lieber gerade. Das gilt für den Gast, den Autopiloten und für Heim-Backs, die nach einem Durchbruch selbstständig weiterlaufen.
+- Stürmer suchen den Kontakt: Sie laufen den nächsten Verteidiger vor sich an (höchstens 4 m quer), sonst geradeaus.
+- Im Kontakt wählen Gast-Backs den Side-Step, solange Durchbrechen nicht um mehr als 1 besser ist; Gast-Stürmer gehen mit Kraft hinein, außer der Side-Step ist um mehr als 1 besser. Der Autopilot nimmt bei Backs zu 70 % den Side-Step, bei Stürmern zu 80 % das Durchbrechen.
+
+## Breite Hintermannschaft bei Standards
+
+- Gedränge: Die 10 steht nah am Gedränge, 12 und 13 über die offene Seite verteilt (rund 36 % und 62 % des Raums bis zur Seitenlinie), ein Flügel 3 m vor der offenen Seitenlinie, der zweite Flügel auf der geschlossenen Seite, wenn dort mindestens 14 m Platz sind, sonst tief außen. So wird fast die ganze Feldbreite genutzt.
+- Gasse: Die Hintermannschaft steht 10 m zurück (Law 18) und reicht bis 5 m vor die gegenüberliegende Seitenlinie.
+- Die Verteidigung stellt sich ihren Gegenspielern 1 gegen 1 gegenüber. Dadurch werden auch ihre Abstände größer, und weil Verteidiger den Laufweg rechtzeitig erreichen müssen, entstehen eher Lücken.
+
 ## Durchbruch und Unterstützung am Ruck
 
 - **Mitlaufen beim Durchbruch:** Bricht ein Gast-Spieler durch, laufen nicht nur die Stürmer und die 9 mit, sondern auch die Hintermannschaft. Sie formiert sich gestaffelt hinter dem Ball (Innenbacks etwa 6 bis 10 m, Flügel 9 m, Fullback 16 m dahinter), damit die nächste Phase dort weitergehen kann, wo der Durchbruch gestoppt wurde, und der Ball nicht weit nach hinten gespielt werden muss.

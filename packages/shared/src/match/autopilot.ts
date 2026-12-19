@@ -6,6 +6,7 @@ import { applyCommand } from './engine.ts';
 import { lineoutTargets } from './lineout.ts';
 import { commitOptions } from './plays.ts';
 import { RuleError, canOffload, canPass, findPlayer } from './rules.ts';
+import { BACK_STEP, FWD_STEP, isBack, runLine, runStyle } from './runlines.ts';
 import type { Command, MatchState, Order } from './types.ts';
 
 /**
@@ -40,7 +41,9 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (f.contact) {
     const off = s.players.find(p => canOffload(c, p));
     const u = r.next();
-    const o: Order = off && u < 0.15 ? { player: c.id, type: 'contact', how: 'offload', to: off.id } : { player: c.id, type: 'contact', how: u < 0.65 ? 'power' : u < 0.85 ? 'step' : 'ground' };
+    // Tendenz wie im echten Spiel: Backs weichen eher aus (Side-Step), Stürmer gehen eher mit Kraft in den Kontakt
+    const how = r.next() < (isBack(c) ? BACK_STEP : FWD_STEP) ? 'step' : 'power';
+    const o: Order = off && u < 0.15 ? { player: c.id, type: 'contact', how: 'offload', to: off.id } : { player: c.id, type: 'contact', how: u < 0.85 ? how : 'ground' };
     return { type: 'turn', orders: [o] };
   }
   const u = r.next();
@@ -49,7 +52,9 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   // Kurze, sichere Pässe wie im echten Spiel (die meisten Pässe gehen über 3 bis 10 m)
   const recs = s.players.filter(p => canPass(c, p) && dist(c, p) >= 2).sort((a, b) => dist(c, a) - dist(c, b));
   if (recs.length && u < 0.72) return { type: 'turn', orders: [{ player: c.id, type: 'pass', to: recs[Math.floor(r.next() * Math.min(2, recs.length))].id }] };
-  return { type: 'turn', orders: [{ player: c.id, type: 'run', x: c.x + c.spd, y: c.y + (r.next() - 0.5) * 8 }] };
+  const defs = s.players.filter(p => p.team !== 'h' && !p.off && !(f.bound ?? []).includes(p.id));
+  const e = runLine(c, 1, c.spd, defs, runStyle(c), c.y + (r.next() - 0.5) * 4);
+  return { type: 'turn', orders: [{ player: c.id, type: 'run', x: e.x, y: e.y }] };
 }
 
 /** Spielt den Rest des Spiels mit dem Autopiloten durch (bis zum Abpfiff) und liefert den Endstand. */

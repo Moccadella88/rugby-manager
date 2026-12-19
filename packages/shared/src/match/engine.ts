@@ -24,6 +24,7 @@ import {
 } from './plays.ts';
 import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, PASS_BASE, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
+import { prefersStep, runLine, runStyle } from './runlines.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
 import { BIP_FACTOR, MAX_SUBS, engineMs, officialMinute, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
@@ -1644,7 +1645,7 @@ export class MatchEngine {
     const at = { x: back < 0 ? Math.min(to.x, tx) : Math.max(to.x, tx), y: e + sd * Math.max(5.5, Math.abs(to.y - e)) };
     const ms = Math.max(600, (Math.max(dist(t, { x: tx, y: e }), dist(r, at)) / Math.max(t.spd, r.spd)) * 900);
     this.banner('SCHNELLER EINWURF');
-    this.anim(Math.min(1600, ms), [[t, { x: tx, y: e - sd * 0.6 }], [r, at]], { to: { x: tx, y: e - sd * 0.3 }, h: 0 });
+    this.anim(Math.min(1600, ms), [[t, { x: tx, y: e }], [r, at]], { to: { x: tx, y: e - sd * 0.3 }, h: 0 });
     this.hold(t.id);
     this.s.carrier = t.id;
     const roll = this.d6(), tot = roll + t.pas + this.morale(thr), ok = roll === 6 || (roll !== 1 && tot >= QT_NEED);
@@ -2187,7 +2188,11 @@ export class MatchEngine {
       if (c.x >= TRY) return this.tryScored(c);
       // An der Seitenlinie geradeaus weiter
       if ((c.y < 3 && hy < 0) || (c.y > H - 3 && hy > 0)) { hx = 1; hy = 0; }
-      const s = { x: c.x, y: c.y }, e = inField({ x: Math.min(c.x + hx * c.spd, 116), y: c.y + hy * c.spd });
+      const s = { x: c.x, y: c.y };
+      let e = inField({ x: Math.min(c.x + hx * c.spd, 116), y: c.y + hy * c.spd });
+      // Backs weichen beim Weiterlaufen den Verteidigern aus und suchen die Lücke (Richtung bleibt nach vorn)
+      if (runStyle(c) === 'evade') e = inField(runLine(c, 1, c.spd, this.team('g').filter(g => !g.off && !beaten.has(g.id) && !this.bound.has(g.id)), 'evade', e.y));
+      e = { x: Math.min(e.x, 116), y: e.y };
       const { plans, tk, E, stop } = this.defend(s, e, c.spd, g => beaten.has(g.id));
       const mv: [PlayerState, Vec][] = [[c, stop]];
       for (const g of this.team('g')) mv.push([g, beaten.has(g.id) ? inField(stepToward(g, stop, g.spd * E * 0.5)) : plans.get(g.id)!]);
@@ -2744,12 +2749,16 @@ export class MatchEngine {
 
   /** Gast-Ballträger läuft (bis zu 4 Abschnitte) bis zum Tackling; Mitspieler unterstützen. */
   aiRun(run: PlayerState, phase: number, kind: string): void {
-    this.log(`Gast: ${kind}, Nr. ${run.n} ${run.name} läuft an.`);
+    const style = runStyle(run);
+    this.log(`Gast: ${kind}, Nr. ${run.n} ${run.name} läuft an und ${style === 'evade' ? 'sucht die Lücke' : 'sucht den Kontakt'}.`);
     const beaten = new Set<string>(this.blitzBeaten);
     // Ein Durchbruch wird bis zum nächsten Kontakt weitergelaufen (bis zu 6 Abschnitte, etwa 55 m)
     for (let leg = 0; leg < 6; leg++) {
       const s0 = { x: run.x, y: run.y };
-      const e = inField({ x: run.x - run.spd, y: clamp(run.y + (this.rnd() - 0.5) * 6, 3, 67) });
+      // Backs laufen in die Lücke, Stürmer auf den nächsten Verteidiger zu
+      const center = clamp(run.y + (this.rnd() - 0.5) * 3, 3, 67);
+      const defs = this.team('h').filter(h => !h.off && !this.bound.has(h.id) && !beaten.has(h.id));
+      const e = inField(runLine(run, -1, run.spd, defs, style, center));
       const { plans, tk, E, stop } = this.defend(s0, e, run.spd, g => beaten.has(g.id), 'h');
       const mv: [PlayerState, Vec][] = [[run, stop]];
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
@@ -2770,7 +2779,7 @@ export class MatchEngine {
       if (!tk) { this.log(`Gast: Nr. ${run.n} findet eine Lücke, ${Math.round(dist(s0, stop))} m Raumgewinn.`, 'bad'); continue; }
       // Kontakt: Der Gast wählt seine Stärke (Kraft oder Side-Step) gegen den Heim-Tackler
       // Durchbrechen wie beim Heimteam: Kraft + Tempo + Gewicht gegen Kraft + Tackletechnik + Technikbonus + Gewicht
-      const d = tk.def, pb = powerBonus(run, d), step = run.sst - d.tck > pb.a - pb.b;
+      const d = tk.def, pb = powerBonus(run, d), step = prefersStep(run, run.sst - d.tck, pb.a - pb.b);
       const ra = this.d6(), rb = this.d6();
       const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g') + this.trait(run, 'carry').bonus) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h') + this.blitzPress + this.trait(d, 'tackle').bonus) * 10) / 10;
       this.blitzPress = 0;
