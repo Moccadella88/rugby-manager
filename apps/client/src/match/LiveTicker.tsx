@@ -20,7 +20,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
   onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void;
 }) {
   // Aufklappbare Abschnitte: Es ist immer genau einer offen, die anderen klappen automatisch ein
-  const [open, setOpen] = useState<'feed' | 'lineup' | 'stats'>('feed');
+  const [open, setOpen] = useState<SectionId>('feed');
   const shown = view === 'text' ? lines : lines.filter(l => l.kind !== 'play');
   const c = s.clock, min = c ? Math.min(OFFICIAL_MINUTES, officialMinute(c)) : 0;
   const held = s.players.find(p => p.id === s.ball.held);
@@ -40,26 +40,28 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
           </div>
           <div className="lt-clock">{over ? 'Abpfiff' : `${min}'`}{c && !over ? <small> · {c.half}. Halbzeit</small> : null}</div>
         </header>
-        <div className="lt-strip" aria-label={`Ball bei ${Math.round(bx - OWN_TRY)} m`}>
-          <span className="lt-line" style={{ left: `${((HALFWAY - OWN_TRY) / (TRY - OWN_TRY)) * 100}%` }} />
-          <span className={`lt-ball ${held?.team ?? ''}`} style={{ left: `${pos}%` }} />
-          <small className="l">Mallinie Rot</small><small className="r">Mallinie Weiß</small>
-        </div>
-        <div className="lt-ctrl">
-          {!over && <button className="go-inline" onClick={onPause}>{paused ? '▶ Weiter' : '❚❚ Pause'}</button>}
-          {!over && <div className="seg" role="group" aria-label="Tempo">
-            {([['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']] as [TickSpeed, string][]).map(([k, l]) =>
-              <button key={k} className={speed === k ? 'on' : ''} aria-pressed={speed === k} onClick={() => onSpeed(k)}>{l}</button>)}
-          </div>}
-          <div className="seg" role="group" aria-label="Ansicht">
-            {([['text', 'Text'], ['highlights', 'Highlights']] as [TickView, string][]).map(([k, l]) =>
-              <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}
-          </div>
-          {!over && <button className="ghost" onClick={onTactics}>Taktik & Wechsel</button>}
-          {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
-          <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
-        </div>
         <div className="lt-acc">
+          <Section id="ctrl" title="Spielsteuerung" open={open} onOpen={setOpen}>
+            <div className="lt-strip" aria-label={`Ball bei ${Math.round(bx - OWN_TRY)} m`}>
+              <span className="lt-line" style={{ left: `${((HALFWAY - OWN_TRY) / (TRY - OWN_TRY)) * 100}%` }} />
+              <span className={`lt-ball ${held?.team ?? ''}`} style={{ left: `${pos}%` }} />
+              <small className="l">Mallinie Rot</small><small className="r">Mallinie Weiß</small>
+            </div>
+            <div className="lt-ctrl">
+              {!over && <button className="go-inline" onClick={onPause}>{paused ? '▶ Weiter' : '❚❚ Pause'}</button>}
+              {!over && <div className="seg" role="group" aria-label="Tempo">
+                {([['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']] as [TickSpeed, string][]).map(([k, l]) =>
+                  <button key={k} className={speed === k ? 'on' : ''} aria-pressed={speed === k} onClick={() => onSpeed(k)}>{l}</button>)}
+              </div>}
+              <div className="seg" role="group" aria-label="Ansicht">
+                {([['text', 'Text'], ['highlights', 'Highlights']] as [TickView, string][]).map(([k, l]) =>
+                  <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}
+              </div>
+              {!over && <button className="ghost" onClick={onTactics}>Taktik & Wechsel</button>}
+              {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
+              <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
+            </div>
+          </Section>
           <Section id="feed" title="Livekommentar" open={open} onOpen={setOpen}>
             <ol className="lt-feed" aria-live="polite">
               {shown.length === 0 && <li className="info"><span className="min" /><span className="tx">Gleich geht es los …</span></li>}
@@ -130,7 +132,7 @@ function Lineup({ s }: { s: MatchState }) {
   return <div className="lt-lineup">{team('h')}{team('g')}</div>;
 }
 
-type SectionId = 'feed' | 'lineup' | 'stats';
+type SectionId = 'ctrl' | 'feed' | 'lineup' | 'stats';
 /** Aufklappbarer Abschnitt; Antippen der Kopfzeile öffnet ihn und klappt die anderen ein */
 function Section({ id, title, open, onOpen, children }: { id: SectionId; title: string; open: SectionId; onOpen: (v: SectionId) => void; children: React.ReactNode }) {
   const on = open === id;
