@@ -767,3 +767,7 @@ Am Ruck zählt, wer zuerst über dem Ball ist. Für jede Sekunde, die der erste 
 - **Mark-Risiko:** Kurz vor der gegnerischen 22 und in ihr wird kein hoher Kick gespielt, den der Gegner sauber fangen und mit einer Mark beantworten könnte (Law 17). Ausnahmen: ein Jäger (schneller Flügel, Center oder Schlussmann) steht für einen Box- oder Cross-Kick bereit, oder das Hinterfeld ist offen. Sonst wählt das Team den flachen Grubber.
 - **Befreiungskicks:** Aus der eigenen 22 gehen rund 80 % der Kicks direkt ins Aus, und zwar weit ins Publikum (mehr als 4 m hinter die Seitenlinie). Dann gibt es keinen schnellen Einwurf, das Spiel beruhigt sich und ein Konter wird verhindert.
 - **Spiel breit machen und Pop-Pass:** Steht die Abwehr eng (weniger als 40 m breit), zieht der Gegner das Spiel öfter in die Breite. Klafft zwischen zwei Verteidigern eine Lücke von mindestens 9 m, schickt der Spielmacher je nach Spielübersicht einen Läufer mit einem Pop-Pass nach innen hinein. Der Läufer zielt dann in die Lücke, auch wenn er Stürmer ist.
+
+## Vollbild der grafischen Anzeige
+
+Der Knopf mit den vier Ecken unten rechts im Spielfeld schaltet das Vollbild ein und aus (auch mit Esc). Das Spielfeld passt sich automatisch an die Bildschirmgröße an. Auf dem Handy dreht die Anzeige nach Möglichkeit ins Querformat, die Steuerung steht dann als schmale Spalte rechts neben dem Feld; im Hochformat steht sie darunter. Erlaubt der Browser kein echtes Vollbild (etwa in einem eingebetteten Fenster), füllt das Spielfeld das ganze Fenster.

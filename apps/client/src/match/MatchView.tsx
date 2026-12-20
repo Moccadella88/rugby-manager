@@ -86,6 +86,33 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const [tickView, setTickView] = useState<TickView>('text');
   const tickQuiet = useRef(0), tickPrev = useRef<MatchState | null>(null), tickRng = useRef<Rng | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  // Vollbild der grafischen Anzeige: echtes Vollbild (Fullscreen API, auf dem Handy quer), sonst füllt das Spielfeld das Fenster
+  const stageRef = useRef<HTMLElement>(null);
+  const [full, setFull] = useState<'off' | 'api' | 'css'>('off');
+  useEffect(() => {
+    const on = () => setFull(f => (document.fullscreenElement ? 'api' : f === 'api' ? 'off' : f));
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  useEffect(() => {
+    if (full !== 'css') return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setFull('off'); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [full]);
+  const toggleFull = useCallback(() => {
+    if (full === 'api') { void document.exitFullscreen?.(); return; }
+    if (full === 'css') { setFull('off'); return; }
+    const el = stageRef.current;
+    const css = () => setFull('css');
+    if (!el?.requestFullscreen) return css();
+    el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      setFull('api');
+      // Auf dem Handy quer drehen, damit das Spielfeld den Bildschirm füllt (nicht überall erlaubt)
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      o?.lock?.('landscape').catch(() => undefined);
+    }).catch(css);
+  }, [full]);
   const rendRef = useRef<PitchRenderer | null>(null);
   const [state, setState] = useState<MatchState | null>(null);
   const [busy, setBusy] = useState(true);
@@ -704,7 +731,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
         }} title="Gespielte Minuten zählen für Frische und Verletzungen">{state?.clock?.over ? 'Statistik & Training ▸' : '← Spiel verlassen'}</button>}
       </header>
       <main className="game">
-        <section>
+        <section ref={stageRef} className={full !== 'off' ? `stage-full ${full}` : undefined}>
           <div id="wrap" ref={wrapRef}>
             {state && (
               <div className="wind" aria-hidden="true">
@@ -716,6 +743,9 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
               <button onClick={() => rendRef.current?.zoomBy(1.4)} disabled={zoom >= ZOOM_MAX} aria-label="Hineinzoomen" title="Hineinzoomen (auch Mausrad oder zwei Finger)">+</button>
               <button onClick={() => rendRef.current?.zoomBy(1 / 1.4)} disabled={zoom <= 1} aria-label="Herauszoomen" title="Herauszoomen">−</button>
               <button onClick={() => rendRef.current?.resetZoom()} disabled={zoom <= 1} aria-label="Ganzes Feld" title="Ganzes Feld zeigen">⤢</button>
+              <button className="fs-btn" onClick={toggleFull} aria-pressed={full !== 'off'} aria-label={full !== 'off' ? 'Vollbild beenden' : 'Vollbild'} title={full !== 'off' ? 'Vollbild beenden (Esc)' : 'Spielfeld im Vollbild'}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={full !== 'off' ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} stroke="currentColor" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
             </div>
             {pick && state && (
               <div className="pick" style={{ left: pick.x, top: pick.y }} role="dialog" aria-label="Spieler auswählen">
