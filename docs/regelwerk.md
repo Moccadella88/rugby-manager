@@ -755,3 +755,15 @@ Lange Kicks und Box-Kicks aus dem Spiel zielen deshalb immer vor die gegnerische
 **Spielstand und Restzeit:** In den letzten 15 % der Spielzeit behält ein zurückliegendes Team den Ball und kickt Straftritte bei mehr als 3 Punkten Rückstand ins Aus statt aufs Tor. Ein knapp führendes Team spielt sicher und sucht Raumgewinn.
 
 **Feldposition in den Texten:** Zwischen Mittellinie und 22 wird ab der Mittellinie gezählt („12 m in der Hälfte von Rot“), innerhalb der 22 als Abstand zur Mallinie („8 m vor dem Malfeld von Rot“).
+
+## Ruck: Tempo der Unterstützung und „Ball nicht freigegeben“
+
+Am Ruck zählt, wer zuerst über dem Ball ist. Für jede Sekunde, die der erste Helfer vor (oder nach) dem ersten Verteidiger ankommt, gibt es +1,2 (bzw. −1,2) im Ruck-Duell, höchstens ±2. Wer seine Unterstützer nah am Ballträger hat, sichert den Ball also deutlich leichter.
+
+**Ball nicht freigegeben (Law 14):** Ist ein Verteidiger auf den Beinen vor den Helfern über dem Ball, muss der Getackelte den Ball sofort freigeben. Je länger seine Helfer brauchen (bis 0,5 s, danach ist der Ball ohnehin verloren), desto öfter hält er ihn zu lange fest: bis zu 35 %, mal Disziplin-Faktor, gegen einen Ballräuber (Jackal) das 1,5-Fache. Das gibt einen Straftritt für die Verteidigung.
+
+## Kicks: Mark-Risiko, Befreiungskicks, Spiel breit machen
+
+- **Mark-Risiko:** Kurz vor der gegnerischen 22 und in ihr wird kein hoher Kick gespielt, den der Gegner sauber fangen und mit einer Mark beantworten könnte (Law 17). Ausnahmen: ein Jäger (schneller Flügel, Center oder Schlussmann) steht für einen Box- oder Cross-Kick bereit, oder das Hinterfeld ist offen. Sonst wählt das Team den flachen Grubber.
+- **Befreiungskicks:** Aus der eigenen 22 gehen rund 80 % der Kicks direkt ins Aus, und zwar weit ins Publikum (mehr als 4 m hinter die Seitenlinie). Dann gibt es keinen schnellen Einwurf, das Spiel beruhigt sich und ein Konter wird verhindert.
+- **Spiel breit machen und Pop-Pass:** Steht die Abwehr eng (weniger als 40 m breit), zieht der Gegner das Spiel öfter in die Breite. Klafft zwischen zwei Verteidigern eine Lücke von mindestens 9 m, schickt der Spielmacher je nach Spielübersicht einen Läufer mit einem Pop-Pass nach innen hinein. Der Läufer zielt dann in die Lücke, auch wenn er Stürmer ist.

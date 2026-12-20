@@ -27,8 +27,8 @@ import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPass
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { prefersStep, runLine, runStyle } from './runlines.ts';
 import { fieldPos } from './fieldpos.ts';
-import { KICK_WHAT, backfield, guestStyle, kickChance, kickTarget, liveStyle, penaltyChoice, pickKick, zoneOf, ZONE_LABEL, type KickKind } from './kicking.ts';
-import { culpritWeight, disOf, foulFactor, groupFoulFactor, visionOf } from './mental.ts';
+import { KICK_WHAT, backfield, hasChaser, progressOf, guestStyle, kickChance, kickTarget, liveStyle, penaltyChoice, pickKick, zoneOf, ZONE_LABEL, type KickKind } from './kicking.ts';
+import { culpritWeight, visOf, disOf, foulFactor, groupFoulFactor, visionOf } from './mental.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
 import { BIP_FACTOR, MAX_SUBS, engineMs, officialMinute, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
@@ -95,6 +95,7 @@ const FOUL = {
   ruckOffside: (t: string, p: PlayerState) => `${who(t, p)} steht am Ruck vor der Abseitslinie und behindert den Gegner. Wer nicht im Ruck gebunden ist, muss hinter dem letzten Fuß seiner Mitspieler im Ruck stehen (Law 15)`,
   earlyBreak: (t: string, p: PlayerState) => `${who(t, p)} löst sich zu früh aus dem Scrum, bevor die Nr. 9 den Ball gespielt hat. Alle Stürmer müssen gebunden bleiben, bis das Scrum endet (Law 19)`,
   tenMetre: (t: string, p: PlayerState) => `${who(t, p)} stand beim Kick vor dem eigenen Kicker und ist nicht aus dem 10-m-Kreis um den Fänger herausgegangen. Wer nach einem Kick im Abseits ist, muss sich von dort sofort entfernen und darf erst eingreifen, wenn ein Mitspieler von hinten an ihm vorbeigelaufen ist (Law 10)`,
+  holdOn: (t: string, p: PlayerState, d: PlayerState) => `${who(t, p)} hält den Ball am Boden fest, obwohl ${d.team === 'g' ? 'Gast ' : ''}Nr. ${d.n} ${d.name} schon auf den Beinen über dem Ball steht und keine eigenen Helfer da sind. Der getackelte Spieler muss den Ball sofort freigeben, ablegen oder passen (Law 14)`,
   scrum: (t: string) => `Die ${t}-Packung bricht unter dem Druck ein und lässt das Scrum zusammenfallen. Ein Scrum muss stabil gehalten werden, Einknicken oder Zusammenbrechen wird bestraft (Law 19)`,
 };
 
@@ -140,6 +141,19 @@ export function scrumLaw(why: string, feed: TeamId): string {
 const KO_RUSH_W = 22;
 /** Ruck: So lange braucht der Tackler, um aufzustehen und den Ball zu spielen; so viel später darf der erste Helfer kommen */
 export const TACKLER_UP = 1.0, SUPPORT_SLACK = 0.5, DEF_GATE = 0.5;
+/**
+ * Tempo der Unterstützung am Ruck: Je Sekunde, die der erste Helfer vor (+) oder nach (−) dem ersten Verteidiger
+ * am Ball ist, gibt es diesen Bonus im Ruck-Duell (begrenzt auf ±RACE_MAX).
+ */
+export const RACE_PER_S = 1.2, RACE_MAX = 2;
+export const raceBonus = (race: { tA: number; tD: number }): number => Math.round(clamp((race.tD - race.tA) * RACE_PER_S, -RACE_MAX, RACE_MAX) * 10) / 10;
+/**
+ * Ball nicht freigegeben (Law 14): Steht ein Verteidiger vor den Helfern über dem Ball, hält der Getackelte ihn oft zu lange fest.
+ * Chance bis HOLD_MAX bei voller Verspätung (SUPPORT_SLACK), mal Disziplin-Faktor; ein Ballräuber provoziert es öfter.
+ */
+export const HOLD_MAX = 0.35;
+/** So weit (m) hinter der Seitenlinie gilt ein Kick als „weit ins Aus“: kein schneller Einwurf */
+export const FAR_TOUCH = 4;
 /**
  * Box-Kick: kurzer, kontrollierter Kick des Gedrängehalbs, sein Spezialgebiet (Bonus auf die Kickprobe, Distanz zählt erst ab 20 m).
  * Verzieht er doch, landet der Ball nur bis 7 m neben dem Ziel.
@@ -241,6 +255,8 @@ export class MatchEngine {
   lastFoul = "";
   /** Pods des Gasts in der aktuellen Phase (Spieler-IDs, Führer zuerst) */
   aiPods: string[][] = [];
+  /** Gast: Breitenposition der Lücke, in die der nächste Läufer nach einem Pop-Pass nach innen zielt */
+  aimGap: number | null = null;
   /** Ballbesitz hat in diesem Befehl gewechselt (für die 22-Regel) */
   newPossession = false;
   /** Blitz der Heim-Abwehr für die nächste Angriffsphase des Gasts (nur innerhalb dieses Zugs) */
@@ -644,6 +660,35 @@ export class MatchEngine {
     const first = cand[0];
     const r1 = (v: number) => Math.round(v * 10) / 10;
     return { lost: !!first && tA > first.t + SUPPORT_SLACK, tA: r1(tA), tD: r1(first?.t ?? 99), taker: first?.p ?? null };
+  }
+
+  /**
+   * Ball nicht freigegeben (Law 14): Kommt der erste Verteidiger vor den Helfern an, hält der Getackelte den Ball
+   * mit wachsender Verspätung immer öfter zu lange fest. Undisziplinierte öfter, gegen einen Ballräuber (Jackal) auch.
+   */
+  holdingOn(c: PlayerState, race: { tA: number; tD: number; taker: PlayerState | null }): boolean {
+    const late = race.tA - race.tD;
+    if (late <= 0 || !race.taker) return false;
+    const jackal = race.taker.traits?.includes('jackal') ? 1.5 : 1;
+    const ch = HOLD_MAX * clamp(late / SUPPORT_SLACK, 0, 1) * foulFactor(disOf(c)) * jackal;
+    if (this.rnd() >= ch) return false;
+    this.ps(race.taker, 'turnovers');
+    return true;
+  }
+
+  /**
+   * Abwehrlinie von Rot (bis 15 m vor bzw. hinter dem Ball): Breite der Linie und größte Lücke zwischen zwei
+   * Verteidigern (mindestens 9 m, höchstens 25 m vom Ball entfernt). Grundlage für das Breitmachen und den Pop-Pass.
+   */
+  defenceGaps(ball: Vec): { spread: number; gap: { y: number; w: number } | null } {
+    const ys = this.team('h').filter(p => !p.off && !this.bound.has(p.id) && Math.abs(p.x - ball.x) <= 15).map(p => p.y).sort((a, b) => a - b);
+    if (ys.length < 3) return { spread: 0, gap: null };
+    let gap: { y: number; w: number } | null = null;
+    for (let i = 1; i < ys.length; i++) {
+      const w = ys[i] - ys[i - 1], y = (ys[i] + ys[i - 1]) / 2;
+      if (w >= 9 && Math.abs(y - ball.y) <= 25 && Math.abs(y - ball.y) >= 4 && (!gap || w > gap.w)) gap = { y, w };
+    }
+    return { spread: ys[ys.length - 1] - ys[0], gap };
   }
 
   /** Lage für Fähigkeiten: liegt das Team zurück, ist es eine knappe Schlussphase? */
@@ -1589,6 +1634,8 @@ export class MatchEngine {
       this.explain('Tackling ohne Unterstützung (Law 14): Der getackelte Spieler muss den Ball sofort loslassen oder ablegen. Ist kein Mitspieler da, um einen Ruck zu bilden, darf der erste Gegner auf den Beinen den Ball von seiner Seite aufnehmen. Unterstützer sollten deshalb in der Nähe des Ballträgers bleiben.');
       return this.turnover(c.x, c.y, 'Ohne Unterstützung am Boden.');
     }
+    // Ball nicht freigegeben (Law 14): Der Verteidiger war vor den Helfern über dem Ball
+    if (this.holdingOn(c, race)) return this.penaltyAway(c.x, c.y, FOUL.holdOn('Heim', c, race.taker!));
     const want = c.x >= OPP_22 ? 2 : c.x >= HALFWAY ? (this.rnd() < 0.5 ? 1 : 2) : this.rnd() < 0.4 ? 0 : 1;
     // Zusätzliche Gast-Spieler dürfen nur von ihrer Seite (onside) in den Ruck
     const joiners = near.slice(1).filter(p => !p.off && p.x >= c.x - 1);
@@ -1602,7 +1649,11 @@ export class MatchEngine {
     // Ruck-Tempo aus der Taktik: schnell ist riskanter, langsam sicherer (und kostet Zeit)
     const rs = this.s.tactics?.ruckSpeed, rsb = rs === 'fast' ? -RUCK_TEMPO : rs === 'slow' ? RUCK_TEMPO : 0;
     if (rs === 'slow') this.addTime(STOP.ruck / 2);
-    const hs = sup.length + hb + rsb;
+    // Wer zuerst am Ball ist, hat im Ruck die bessere Position
+    const rb0 = raceBonus(race);
+    if (rb0 >= 1.5) this.log(`Die Unterstützung von Rot ist schnell da (${race.tA} s, Weiß nach ${race.tD} s): Vorteil im Ruck +${rb0}.`, 'ok');
+    else if (rb0 <= -0.6) this.log(`Weiß ist zuerst über dem Ball (${race.tD} s, Rot erst nach ${race.tA} s): Rot hat es im Ruck schwer (${rb0}).`, 'bad');
+    const hs = Math.round((sup.length + hb + rsb + rb0) * 10) / 10;
     const jk = this.trait(tk ?? undefined, 'jackal');
     const gs = gBound.length + extra + jk.bonus;
     const r = this.duel({
@@ -2801,6 +2852,17 @@ export class MatchEngine {
       { kind: 'Angriff über die Innencenter', run: line.find(p => p.n === 12), w: 0.08 },
       { kind: 'Angriff über außen', run: [13, 11, 14, 15].map(n => line.find(p => p.n === n)).filter(Boolean)[Math.floor(this.rnd() * 3)], w: 0.1 },
     ];
+    // Spielintelligenz: Steht die Abwehr eng, zieht Weiß das Spiel breit. Ist sie auseinandergezogen, sucht der Spielmacher
+    // (Spielübersicht) die Lücke und schickt einen Läufer mit einem Pop-Pass nach innen hinein
+    const look = this.defenceGaps(nine);
+    if (look.spread < 40) for (const o of opts) if (o.kind === 'Angriff über außen' || o.kind === 'Pod weiter draußen') o.w *= 2;
+    if (look.gap) {
+      const g = look.gap, maker = line.find(p => p.n === 10) ?? nine;
+      // Läufer: frei, steht seitlich außerhalb der Lücke und kann mit einer inneren Linie hineinlaufen
+      const runner = line.filter(p => p.n !== 10 && Math.abs(p.y - g.y) <= 12 && Math.abs(p.y - nine.y) >= Math.abs(g.y - nine.y) - 2)
+        .sort((a, b) => Math.abs(a.y - g.y) - Math.abs(b.y - g.y))[0];
+      if (runner) opts.push({ kind: 'Pop-Pass nach innen in die Lücke', run: runner, w: 0.15 * clamp(visOf(maker) / 68, 0.4, 1.4) * clamp(g.w / 10, 0.7, 1.5) });
+    }
     const valid = opts.filter(o => o.run && route(o.run));
     if (!valid.length) return this.aiRun(nine, phase, 'Lauf des Gedrängehalbs');
     let pick = this.rnd() * valid.reduce((a, o) => a + o.w, 0), choice = valid[0];
@@ -2832,6 +2894,10 @@ export class MatchEngine {
     }
     if (path.length > 1) this.log(`Gast: Nr. ${nine.n} → Nr. ${path[0].n} → Nr. ${run.n}.`);
     this.s.carrier = run.id;
+    if (choice.kind.startsWith('Pop-Pass nach innen') && look.gap) {
+      this.aimGap = look.gap.y;
+      this.log(`Gast: Die Abwehr von Rot ist auseinandergezogen, zwischen den Verteidigern klafft eine Lücke von ${Math.round(look.gap.w)} m. Nr. ${run.n} ${run.name} kommt auf einer Linie nach innen.`, 'bad');
+    }
     return this.aiRun(run, phase, choice.kind);
   }
 
@@ -2903,10 +2969,12 @@ export class MatchEngine {
     for (let leg = 0; leg < 6; leg++) {
       const s0 = { x: run.x, y: run.y };
       // Backs laufen in die Lücke, Stürmer auf den nächsten Verteidiger zu
-      const center = clamp(run.y + (this.rnd() - 0.5) * 3, 3, 67);
+      const center = leg === 0 && this.aimGap !== null ? this.aimGap : clamp(run.y + (this.rnd() - 0.5) * 3, 3, 67);
       const defs = this.team('h').filter(h => !h.off && !this.bound.has(h.id) && !beaten.has(h.id));
       // Spielübersicht und Kreativität des Ballträgers bestimmen, ob er die Lücke sieht und wie er sie anläuft
-      const e = inField(runLine(run, -1, run.spd, defs, style, center, visionOf(run), () => this.rnd()));
+      // Nach dem Pop-Pass läuft auch ein Stürmer in die Lücke statt in den Kontakt
+      const e = inField(runLine(run, -1, run.spd, defs, leg === 0 && this.aimGap !== null ? 'evade' : style, center, visionOf(run), () => this.rnd()));
+      this.aimGap = null;
       const { plans, tk, E, stop } = this.defend(s0, e, run.spd, g => beaten.has(g.id), 'h');
       const mv: [PlayerState, Vec][] = [[run, stop]];
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
@@ -3062,7 +3130,7 @@ export class MatchEngine {
     // Ballräuber oder Kampfgeist des Heim-Tacklers über dem Ball
     const jk = this.trait(tk, 'jackal');
     if (jk.tags.length) this.log(`Nr. ${tk.n} ${tk.name} (${jk.tags.map(t => t.slice(1)).join(', ')}) kämpft über dem Ball.`, 'ok');
-    const gs = bonus.guest, hs = bonus.home + jk.bonus;
+    let gs = bonus.guest, hs = bonus.home + jk.bonus;
     const gSup = guestRuckers(this.s, c, helpers.length);
     // Kein Unterstützer rechtzeitig da (Law 14): Der Getackelte muss den Ball loslassen, der erste Verteidiger auf den Beinen nimmt ihn auf
     const race = race0 ?? this.supportRace(c, tk);
@@ -3077,7 +3145,17 @@ export class MatchEngine {
       this.reform(c.x, c.y, [c, tk, ...helpers].filter(p => p !== taker).map(p => p.id));
       return null;
     }
+    // Ball nicht freigegeben (Law 14): Ein Rot-Verteidiger war vor den Weiß-Helfern über dem Ball
+    if (this.holdingOn(c, race)) {
+      if (this.advBackGuest('Penalty für Heim am Ruck.')) return null;
+      return this.penaltyHome(c.x, c.y, FOUL.holdOn('Gast', c, race.taker!)), null;
+    }
     const bound = [c, tk, ...helpers, ...gSup].map(p => p.id);
+    // Tempo der Unterstützung: Wer zuerst am Ball ist, hat im Ruck die bessere Position
+    const rb0 = raceBonus(race);
+    if (rb0 < 0) hs += -rb0;
+    if (rb0 <= -0.6) { this.log(`Rot ist zuerst über dem Ball (${race.tD} s, Weiß erst nach ${race.tA} s): Vorteil im Ruck +${-rb0}.`, 'ok'); }
+    else if (rb0 > 0) gs += rb0;
     const ra = this.d6(), rb = this.d6(), mh = this.morale('h'), mg = this.morale('g');
     // Gast hat den Ball (+1 Ballpräsentation) und gewinnt bei Gleichstand
     if (rb + hs + mh > ra + gs + mg) {
@@ -3169,7 +3247,7 @@ export class MatchEngine {
     const ch = kickBlockChance(this.s, kicker, false, [...this.bound]);
     if (ch && this.rnd() < ch) return this.chargeDown(kicker, false, ch);
     const style = liveStyle(guestStyle(this.s), this.s, 'g'), zone = zoneOf('g', kicker.x), bf = backfield(this.s, 'g', kicker);
-    const kind: KickKind = pickKick(zone, style, bf.open, kicker, this.rnd());
+    const kind: KickKind = pickKick(zone, style, bf.open, kicker, this.rnd(), progressOf('g', kicker.x), hasChaser(this.s, 'g', kicker, bf.side));
     let T: Vec = kickTarget(kind, 'g', kicker, bf, () => this.rnd());
     const what = KICK_WHAT[kind];
     if (kind === 'long') {
@@ -3453,7 +3531,7 @@ export class MatchEngine {
       }
       return [p, inField(stepToward(p, toward, p.spd * T * 0.95))] as [PlayerState, Vec];
     });
-    const shown = out ? { x: L.x, y: L.y < 0 ? -1.5 : H + 1.5 } : L;
+    const shown = out ? { x: L.x, y: clamp(L.y, -FAR_TOUCH - 2, H + FAR_TOUCH + 2) } : L;
     this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: fl ? clamp(fl.apex / 6, 0.5, 2.6) : 0.15 });
     if (out) return this.directTouch(k, from, L, o);
     this.kickOnside();
@@ -3504,6 +3582,9 @@ export class MatchEngine {
   /** Kick direkt ins Aus (Law 18): Lineout-Ort je nach eigener 22 und ob der Ball in die 22 zurückgebracht wurde. */
   directTouch(k: PlayerState, from: Vec, L: Vec, o: { free?: boolean; pen?: boolean; restart?: boolean }): void {
     const kt = k.team, opp: TeamId = kt === 'h' ? 'g' : 'h', side = L.y < 0 ? 0 : H;
+    // Weit ins Publikum gekickt: Der Ball ist weg, ein schneller Einwurf ist nicht möglich (Law 18 verlangt denselben Ball)
+    const far = L.y < -FAR_TOUCH || L.y > H + FAR_TOUCH;
+    if (far && !o.pen && !o.restart) this.log('Der Ball fliegt weit über die Seitenlinie ins Publikum: kein schneller Einwurf, das Spiel beruhigt sich.');
     if (o.restart) return this.scrum(kt === 'h' ? HALFWAY + 10 : HALFWAY - 10, 35, opp, 'Der Restart-Kick geht direkt ins Aus.');
     if (o.pen) { this.log('Penalty ins Aus: Lineout mit eigenem Einwurf.', kt === 'h' ? 'ok' : 'bad'); return this.lineout(L.x, side, kt, `Kick to Touch nach einem Penalty (Law 20): Wer einen Penalty ins Aus kickt, behält den Ball und wirft selbst ein. So kann ${kt === 'h' ? 'Rot' : 'Weiß'} Raum gewinnen, ohne den Ballbesitz abzugeben.`, true); }
     // Crossing-Punkt auf der Seitenlinie
@@ -3516,12 +3597,12 @@ export class MatchEngine {
     if (gain) this.log('Direkt ins Aus aus der eigenen 22: Raumgewinn zählt, Lineout, wo der Ball ins Aus ging.');
     else if (in22 && back) {
       this.log(`Direkt ins Aus, aber ${this.s.teamNames[kt]} hat den Ball selbst in die eigene 22 gebracht: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).`, kt === 'h' ? 'bad' : 'ok');
-      return this.lineout(lx, side, opp, `Kick direkt ins Aus, aber der Ball wurde vom kickenden Team selbst in die eigene 22 gebracht, etwa durch einen Pass oder Lauf zurück (Law 18): Dann zählt der Raumgewinn nicht, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`, true);
+      return this.lineout(lx, side, opp, `Kick direkt ins Aus, aber der Ball wurde vom kickenden Team selbst in die eigene 22 gebracht, etwa durch einen Pass oder Lauf zurück (Law 18): Dann zählt der Raumgewinn nicht, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`, !far);
     }
     else this.log('Direkt ins Aus von außerhalb der eigenen 22: kein Raumgewinn, Lineout auf Höhe des Kicks (Law 18).', kt === 'h' ? 'bad' : 'ok');
     return this.lineout(lx, side, opp, gain
       ? `Kick direkt ins Aus aus der eigenen 22 (Law 18): Der Raumgewinn zählt, die Lineout ist dort, wo der Ball ins Aus ging. Der Gegner wirft ein, weil ${kt === 'h' ? 'Rot' : 'Weiß'} zuletzt am Ball war.`
-      : `Kick direkt ins Aus von außerhalb der eigenen 22 (Law 18): Ohne Aufsprung im Feld gibt es keinen Raumgewinn, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`, true);
+      : `Kick direkt ins Aus von außerhalb der eigenen 22 (Law 18): Ohne Aufsprung im Feld gibt es keinen Raumgewinn, die Lineout ist auf Höhe des Kicks. Der Gegner wirft ein.`, !far);
   }
 
   /**

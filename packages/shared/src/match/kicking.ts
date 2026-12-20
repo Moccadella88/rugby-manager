@@ -98,20 +98,24 @@ export const KICK_WHAT: Record<KickKind, string> = {
 };
 
 /** Wahl des Kicks nach Zone, Taktik und Raum (u: Zufallszahl 0–1) */
-export function pickKick(zone: Zone, style: PlayStyle, open: boolean, kicker: { n: number }, u: number): KickKind {
+export function pickKick(zone: Zone, style: PlayStyle, open: boolean, kicker: { n: number }, u: number, prog = 0, chaser = false): KickKind {
   const halfback = kicker.n === 9;
-  if (zone === 'own22') return u < 0.62 ? 'touch' : halfback && u < 0.85 ? 'box' : 'long';
+  // Befreiungskick: meist ins Aus, um das Spiel zu beruhigen und einen Konter zu verhindern
+  if (zone === 'own22') return u < 0.8 ? 'touch' : halfback ? 'box' : 'long';
   if (zone === 'ownHalf') {
     if (open && u < 0.4) return 'long';
     if (halfback) return u < 0.8 ? 'box' : 'long';
     return style.kicking === 'territory' ? (u < 0.7 ? 'long' : 'box') : (u < 0.55 ? 'long' : u < 0.85 ? 'box' : 'grubber');
   }
   if (zone === 'oppHalf') {
-    if (open) return u < 0.45 ? 'chip' : u < 0.75 ? 'grubber' : 'long';
-    return u < 0.4 ? 'box' : u < 0.7 ? 'grubber' : 'cross';
+    // Kurz vor der 22: Ein hoher Kick würde in der 22 landen und der Fänger ruft die Mark (Law 17). Hoch nur mit Jäger
+    const near22 = prog >= 64;
+    if (open) return u < 0.45 ? 'chip' : u < 0.8 || near22 ? 'grubber' : 'long';
+    if (near22) return chaser && u < 0.35 ? 'cross' : 'grubber';
+    return chaser && u < 0.4 ? 'box' : u < 0.75 ? 'grubber' : chaser ? 'cross' : 'grubber';
   }
-  // Gegnerische 22: nur Kicks, die der Gegner nicht sauber fangen kann (keine Mark) oder ein Wing erläuft
-  return u < 0.55 ? 'grubber' : 'cross';
+  // Gegnerische 22: nur Kicks, die der Gegner nicht sauber fangen kann (keine Mark) oder ein Jäger erläuft
+  return chaser && u >= 0.55 ? 'cross' : 'grubber';
 }
 
 /**
@@ -124,7 +128,8 @@ export function kickTarget(kind: KickKind, team: TeamId, from: { x: number; y: n
   const inGoal = (x: number) => (team === 'h' ? Math.min(x, TRY + 6) : Math.max(x, OWN_TRY - 6));
   const cy = (y: number, m = 8) => Math.max(m, Math.min(H - m, y));
   switch (kind) {
-    case 'touch': return { x: from.x + dir * (28 + u() * 14), y: from.y < H / 2 ? -3 : H + 3 };
+    // Befreiungskick weit ins Aus (ins Publikum): kein schneller Einwurf, das Spiel beruhigt sich
+    case 'touch': return { x: from.x + dir * (28 + u() * 14), y: from.y < H / 2 ? -7 : H + 7 };
     case 'long': return { x: limit(from.x + dir * (35 + u() * 15)), y: cy(from.y + (u() - 0.5) * 30, 10) };
     case 'box': return { x: limit(from.x + dir * (20 + u() * 8)), y: cy(from.y + (u() - 0.5) * 16, 6) };
     case 'grubber': return { x: inGoal(from.x + dir * (10 + u() * 8)), y: cy(from.y + (u() - 0.5) * 14, 6) };
@@ -145,6 +150,16 @@ export function penaltyChoice(s: MatchState, team: TeamId, zone: Zone, dist: num
   // Mutige Teams gehen nahe am Malfeld auf den Versuch (Lineout und Maul), solange es nicht eng um 3 Punkte geht
   if (zone === 'opp22' && style.risk === 'bold' && !(late && lead >= 0 && lead < 3)) return 'touch';
   return 'goal';
+}
+
+/**
+ * Jäger: ein schneller Mitspieler (Flügel, Schlussmann, Center) in der Nähe der Zielseite, der den hohen Ball erlaufen kann.
+ * Ohne Jäger gibt ein hoher Kick den Ball nur ab und riskiert die Mark des Fängers.
+ */
+export function hasChaser(s: MatchState, team: TeamId, ball: { x: number; y: number }, side: number): boolean {
+  const dir = team === 'h' ? 1 : -1;
+  return s.players.some(p => p.team === team && !p.off && (p.n === 11 || p.n === 14 || p.n === 15 || p.n === 13) && p.spd >= 8
+    && Math.abs(p.y - side) <= 20 && (p.x - ball.x) * dir >= -4);
 }
 
 /** Kicker für taktische Kicks: wer den Ball hat, sonst bevorzugt die 10 */

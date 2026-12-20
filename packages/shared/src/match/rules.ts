@@ -329,7 +329,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         if (!pen && free && f.fk !== p.id) throw new RuleError('Kein Free Kick.');
         if (!free && (f.fk === p.id || f.pen === p.id)) throw new RuleError('Wähle die Option des Frei- oder Penalty.');
         // Kickziele dürfen auf oder hinter der Seitenlinie liegen (Kick ins Aus)
-        const raw = { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -3, H + 3) };
+        const raw = { x: clamp(o.x, 0.5, W - 0.5), y: clamp(o.y, -8, H + 8) };
         const t = stepToward(p, raw, free ? freeKickRange(p) : kickRange(p));
         out.push({ player: p.id, type: 'kick', x: t.x, y: t.y, free, pen });
         break;

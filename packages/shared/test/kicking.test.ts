@@ -41,3 +41,22 @@ test('Spielstand und Restzeit: Rückstand kurz vor Schluss = Ballbesitz und Line
   assert.equal(penaltyChoice(s, 'h', 'opp22', 20, DEFAULT_STYLE), 'goal');
   assert.equal(penaltyChoice(s, 'h', 'ownHalf', 55, DEFAULT_STYLE), 'touch');
 });
+
+test('Ruck: schnelle Unterstützung gibt Bonus, späte Unterstützung Malus', async () => {
+  const { raceBonus, RACE_MAX } = await import('../src/match/engine.ts');
+  assert.ok(raceBonus({ tA: 0.5, tD: 1.5 }) > 0);
+  assert.ok(raceBonus({ tA: 1.6, tD: 1.0 }) < 0);
+  assert.equal(raceBonus({ tA: 0, tD: 9 }), RACE_MAX);
+});
+
+test('Befreiungskick: meist weit ins Aus, ohne Jäger kein hoher Kick kurz vor der gegnerischen 22', () => {
+  let touch = 0;
+  for (let i = 0; i < 100; i++) if (pickKick('own22', DEFAULT_STYLE, false, { n: 10 }, i / 100) === 'touch') touch++;
+  assert.ok(touch >= 75);
+  const t = kickTarget('touch', 'h', { x: 25, y: 20 }, { side: 8 }, () => 0.5);
+  assert.ok(t.y < -4, 'weit ins Publikum, kein schneller Einwurf');
+  for (let i = 0; i < 20; i++) {
+    const k = pickKick('oppHalf', DEFAULT_STYLE, false, { n: 10 }, i / 20, 70, false);
+    assert.equal(k, 'grubber');
+  }
+});

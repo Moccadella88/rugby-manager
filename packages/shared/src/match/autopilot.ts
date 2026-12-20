@@ -9,7 +9,7 @@ import { RuleError, canOffload, canPass, findPlayer } from './rules.ts';
 import { BACK_STEP, FWD_STEP, isBack, runLine, runStyle } from './runlines.ts';
 import type { Command, MatchState, Order } from './types.ts';
 import { findsSpace, offloadTry, visionOf } from './mental.ts';
-import { backfield, homeStyle, kickChance, kickTarget, kicksWell, liveStyle, penaltyChoice, pickKick, zoneOf } from './kicking.ts';
+import { backfield, hasChaser, homeStyle, progressOf, kickChance, kickTarget, kicksWell, liveStyle, penaltyChoice, pickKick, zoneOf } from './kicking.ts';
 
 /**
  * Autopilot für Heim („Spiel verlassen und den Rest simulieren“): einfache, regelkonforme Entscheidungen
@@ -64,11 +64,17 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (kicksWell(c) || zone === 'own22') {
     const bf = backfield(s, 'h', c), phase = Math.max(0, (f.phaseNo ?? 1) - 1);
     if (u < kickChance(zone, phase, style, bf.open) * (kicksWell(c) ? 1 : 0.5)) {
-      const kind = pickKick(zone, style, bf.open, c, r.next());
+      const kind = pickKick(zone, style, bf.open, c, r.next(), progressOf('h', c.x), hasChaser(s, 'h', c, bf.side));
       const t = kickTarget(kind, 'h', c, bf, () => r.next());
       const max = kickRange(c);
+      const d = Math.hypot(t.x - c.x, t.y - c.y);
+      // Ins Aus: Die Seite bleibt das Ziel, bei zu kurzer Kickweite geht der Kick dafür weniger weit nach vorn
+      if (kind === 'touch' && d > max) {
+        const dy = Math.abs(t.y - c.y), dx = Math.sqrt(Math.max(0, max * max - dy * dy));
+        return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + dx, y: t.y }] };
+      }
       // Nicht weiter zielen, als der Spieler kicken kann
-      const d = Math.hypot(t.x - c.x, t.y - c.y), k = d > max ? max / d : 1;
+      const k = d > max ? max / d : 1;
       return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + (t.x - c.x) * k, y: c.y + (t.y - c.y) * k }] };
     }
   }
