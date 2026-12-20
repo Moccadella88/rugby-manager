@@ -197,6 +197,12 @@ const POD_BEHIND_DEPTH = 2.5, POD_SHIELD = 3;
 const SCRUM_EARLY_BREAK = 0.02;
 /** Ab diesem Vorsprung im Scrum-Duell bricht die unterlegene Packung ein (Penalty-Vorteil, Law 19) */
 const SCRUM_DOMINANCE = 5;
+/** Für einen Kick lässt sich die 10 so tief hinter die 9 fallen (m) */
+const POCKET_DEPTH = 9;
+/** Weiter schieben im stabilen Scrum: höchstens so oft, dann ruft der Schiedsrichter „Use it“ */
+export const SCRUM_PUSH_MAX = 2;
+/** Raumgewinn je gewonnenem Schub im Scrum (m je Würfelpunkt Vorsprung, höchstens 4 m) */
+const SCRUM_PUSH_M = 1;
 /** Schneller Einwurf (Law 18): ein Spieler muss so nah an der Stelle sein, wo der Ball ins Aus ging; Ziel so weit im Feld (mindestens 5 m); Mindestwert der Wurfprobe; Chance, dass Weiß ihn nimmt */
 /** Lauf zum Try: Ablegen, sobald ein Gegner so nah ist (m); Zeitschritt der Laufsimulation (Phasen) */
 const TRY_CLOSE = 3, TRY_DT = 0.2;
@@ -338,6 +344,15 @@ export class MatchEngine {
         else this.log(`Wechsel geplant: ${b.name} kommt beim nächsten toten Ball für ${p.name}.`);
         return;
       }
+      case 'scrumPush': {
+        if (!f.scrumOpen || this.s.ball.held !== 'h9') throw new RuleError('Schieben geht nur, solange das eigene Scrum steht und die Nr. 9 den Ball noch nicht gespielt hat.');
+        const pushes = f.scrumPushes ?? 0, bound = f.bound ?? [];
+        if (pushes >= SCRUM_PUSH_MAX) throw new RuleError('Der Schiedsrichter ruft „Use it“: Der Ball muss jetzt raus (Law 19).');
+        // Das Scrum bleibt gebunden: nicht öffnen, sondern schieben
+        f.scrumOpen = null;
+        this.act(() => this.scrumPush(bound, pushes));
+        return;
+      }
       case 'maul': {
         const mo = f.maulOpt;
         if (!mo) throw new RuleError('Gerade gibt es keinen Maul.');
@@ -466,7 +481,7 @@ export class MatchEngine {
     if (f.scrumOpen) { f.scrumOpen = null; this.openScrum(); }
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null; f.quickThrow = null; f.ruckAt = null;
+    f.scrumPushes = null; f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null; f.quickThrow = null; f.ruckAt = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -1382,7 +1397,7 @@ export class MatchEngine {
     // Packungskraft plus Gewichtsvorteil der schwereren Packung
     const kg = { h: packWeight(this.team('h')), g: packWeight(this.team('g')) };
     this.log(`Gewicht der Packungen: Heim ${kg.h} kg, Gast ${kg.g} kg.`);
-    const pack = (t: TeamId) => Math.floor(this.team(t).filter(p => p.n <= 8).reduce((a, p) => a + p.str, 0) / 4) + weightEdge(kg[t], kg[t === 'h' ? 'g' : 'h']);
+    const pack = (t: TeamId) => this.scrumPack(t);
     let r: DuelResult = this.scrumDuel(feed, pack);
     if (r.ra === 1 && r.rb === 1) {
       this.log('Das Scrum bricht zusammen: Neuaufbau, gleicher Einwurf.');
@@ -1425,10 +1440,64 @@ export class MatchEngine {
       this.log('Die Stürmer bleiben im Scrum gebunden, bis die Nr. 9 den Ball spielt. Dann öffnet sich das Scrum.');
       return;
     }
+    // Dominante Gast-Packung: Sie schiebt das stabile Scrum weiter nach vorn, bevor die 9 den Ball spielt
+    if (-m >= 2) {
+      const gain = Math.min(4, -m * SCRUM_PUSH_M);
+      this.shiftAll(-gain, 'lin');
+      this.log(`Die Gast-Packung schiebt das Scrum ${Math.round(gain)} m nach vorn. Alle anderen rücken mit: Angreifer nach, Verteidiger mit der Abseitslinie zurück.`, 'bad');
+      const g8 = this.P('g8');
+      if (g8.x <= OWN_TRY && !g8.off) return this.aiTry(g8, false);
+    }
     // Law 19: Das Scrum bleibt gebunden, bis die 9 den Ball gespielt hat; die Stürmer fehlen in dieser Phase
     this.bound = new Set(scrumPack);
     this.openScrum();
     return this.turnover(w9.x, w9.y, feed === 'g' ? 'Gast sichert das eigene Scrum.' : 'Gast erobert den Ball im Scrum!', feed === 'h');
+  }
+
+  /** Packungskraft im Scrum: Kraft der Stürmer plus Gewichtsvorteil */
+  scrumPack(t: TeamId): number {
+    const kg = { h: packWeight(this.team('h')), g: packWeight(this.team('g')) };
+    return Math.floor(this.team(t).filter(p => p.n <= 8).reduce((a, p) => a + p.str, 0) / 4) + weightEdge(kg[t], kg[t === 'h' ? 'g' : 'h']);
+  }
+
+  /**
+   * Standard rollt (Scrum, Maul): Alle Spieler verschieben sich um dx. Die Packungen schieben, die übrigen Angreifer
+   * rücken nach, die Verteidiger weichen mit ihrer Abseitslinie (hinterster Fuß, Law 16/19) zurück.
+   */
+  shiftAll(dx: number, ease?: Ease): void {
+    const held = this.s.ball.held ? this.P(this.s.ball.held) : null;
+    this.anim(Math.max(500, Math.abs(dx) * 140), this.s.players.filter(p => !p.off).map(p => [p, inField({ x: p.x + dx, y: p.y })] as [PlayerState, Vec]),
+      held ? undefined : { to: { x: this.s.ball.x + dx, y: this.s.ball.y }, h: 0 }, ease);
+    if (held) this.hold(held.id);
+  }
+
+  /** Eigenes Scrum steht stabil: weiter schieben (Law 19). Gewinnt die Packung den Schub, rollt das Scrum nach vorn. */
+  scrumPush(bound: readonly string[], pushes: number): void {
+    this.addTime(4000);
+    const r = this.duel({
+      title: `Scrum, ${pushes + 2}. Schub`,
+      a: { who: 'Heim-Packung schiebt', stat: 'Kraft+Gewicht' + (pushes ? `−${pushes} (müde)` : ''), bonus: this.scrumPack('h') - pushes },
+      b: { team: 'g', who: 'Gast-Packung hält', stat: 'Kraft+Gewicht', bonus: this.scrumPack('g') },
+      tie: 'b', win: 'Das Scrum rollt!', lose: 'Das Scrum steht!',
+    });
+    this.s.carrier = 'h9';
+    this.hold('h9');
+    if (r.win) {
+      const gain = Math.min(4, (r.ta - r.tb) * SCRUM_PUSH_M + 1);
+      this.shiftAll(gain, 'lin');
+      this.log(`Das Scrum rollt ${Math.round(gain)} m nach vorn. Die Hintermannschaft rückt nach, die Verteidigung weicht mit der Abseitslinie zurück.`, 'ok');
+      // Pushover Try: Der Ball liegt am Fuß der Nr. 8, sie legt ihn im Malfeld ab
+      const h8 = this.P('h8');
+      if (h8.x >= TRY && !h8.off) { this.log('Pushover Try! Die Packung schiebt das Scrum über die Linie, die Nr. 8 legt ab.', 'ok'); return this.tryScored(h8, false); }
+    } else {
+      const back = Math.min(2, Math.max(0, r.tb - r.ta));
+      if (back >= 1) this.shiftAll(-back, 'lin');
+      this.log(back >= 1 ? `Die Gast-Packung hält dagegen und drückt das Scrum ${back} m zurück. Der Ball muss jetzt raus.` : 'Das Scrum steht. Der Schiedsrichter ruft „Use it“: Der Ball muss raus.', 'bad');
+    }
+    this.s.flags.bound = [...bound];
+    this.s.flags.scrumOpen = true;
+    this.s.flags.scrumPushes = r.win ? pushes + 1 : SCRUM_PUSH_MAX;
+    this.log('Die Stürmer bleiben gebunden, bis die Nr. 9 den Ball spielt. Deine Entscheidung!');
   }
 
   /**
@@ -1842,7 +1911,8 @@ export class MatchEngine {
     });
     if (!r.win) return this.scrum(j.x, j.y, 'g', 'Maul gestoppt: Der Rot-Maul steht und der Ball kommt nicht heraus.');
     const gain = (r.ta - r.tb) * 2 + 1, to = Math.min(TRY + 1, j.x + gain);
-    this.anim(Math.max(500, gain * 120), [j, ...pack, ...def].map(p => [p, inField({ x: p.x + (to - j.x), y: p.y })] as [PlayerState, Vec]), undefined, 'lin');
+    // Der ganze Maul rollt; die übrigen Angreifer rücken nach, die Verteidiger weichen mit der Abseitslinie zurück
+    this.shiftAll(to - j.x, 'lin');
     this.hold(j.id);
     if (j.x >= TRY) return this.tryScored(j, false);
     const next: MaulState = { jumper: j.id, drives: mo.drives + 1, pack: pack.map(p => p.id), def: def.map(p => p.id) };
@@ -2937,7 +3007,7 @@ export class MatchEngine {
     } else gain = 5 + this.d6();
     const to = Math.max(OWN_TRY - 1, c.x - gain);
     const pack = [c, ...gfw.filter(p => p !== c), ...helpers];
-    this.anim(Math.max(500, gain * 120), pack.map(p => [p, inField({ x: p.x - (c.x - to), y: p.y })] as [PlayerState, Vec]), undefined, 'lin');
+    this.shiftAll(to - c.x, 'lin');
     if (to <= OWN_TRY) return this.aiTry(c, false);
     this.log(`Der Maul schiebt ${Math.round(c.x - to)} m. Der Scrum-half nimmt den Ball.`, 'bad');
     const g9 = this.P('g9');
@@ -3047,6 +3117,12 @@ export class MatchEngine {
       && this.team('h').every(h => dist(h, p) > 3);
     const k = prefer.map(id => this.P(id)).find(ok);
     if (!k) return c;
+    // Die 10 steht sonst versetzt; für einen Kick lässt sie sich tief hinter die 9 fallen (Platz und Zeit für den Kick)
+    if (k.n === 10 && c.n === 9 && Math.abs(k.y - c.y) > 4) {
+      const pocket = inField({ x: c.x + POCKET_DEPTH, y: c.y + (k.y > c.y ? 2 : -2) });
+      this.anim(Math.max(350, (dist(k, pocket) / k.spd) * 1000), [[k, pocket]]);
+      this.log(`Gast Nr. 10 ${k.name} lässt sich tief hinter die 9 fallen, um Platz für den Kick zu haben.`);
+    }
     const dd = dist(c, k);
     this.anim(300 + dd * 22, [], { to: { x: k.x + 0.9, y: k.y - 0.9 }, h: 0.12 });
     this.hold(k.id);

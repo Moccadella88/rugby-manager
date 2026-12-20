@@ -126,7 +126,8 @@ export function lineoutFormation(x: number, edgeY: number, thrower: TeamId, play
     }
     spare.forEach((id, i) => { f[id] = { x: x + side * 10, y: Y(20 + i * 6) }; });
     // Hintermannschaft breit bis fast an die gegenüberliegende Seitenlinie; die Verteidigung spiegelt sie 1 gegen 1
-    const bk: Record<number, [number, number]> = { 10: [10, 16], 12: [10.5, 25 + spare.length * 3], 13: [11, 37 + spare.length * 3], 11: [14, 52], 14: [12, 65] };
+    // Die 10 ist die erste Anspielstation: versetzt zur 9 (deutlich weiter innen), nicht direkt hinter ihr
+    const bk: Record<number, [number, number]> = { 10: [10, 24], 12: [10.5, 32 + spare.length * 3], 13: [11, 42 + spare.length * 3], 11: [14, 54], 14: [12, 65] };
     for (const n in bk) f[t + n] = { x: x + side * bk[n][0], y: Y(Math.min(bk[n][1], 66)) };
     f[t + '15'] = { x: clamp(x + side * 22, 6, 114), y: 35 };
   }

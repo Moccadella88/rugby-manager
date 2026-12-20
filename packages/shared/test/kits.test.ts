@@ -58,3 +58,37 @@ test('Players to watch: abwechslungsreiche Beschreibungen statt Standardtext', (
   assert.match(watchText(p, { rank: 3, overall: 70, tries: 4, points: 20, seed: 'x' }, 'tries'), /4/);
   void nextUserFixture;
 });
+
+test('Scrum schieben: stabiles eigenes Scrum rollt nach vorn, alle rücken mit; höchstens zweimal', async () => {
+  const { MatchEngine, SCRUM_PUSH_MAX, applyCommand, findPlayer } = await import('../src/index.ts');
+  let rolled = 0, tried = 0;
+  for (let seed = 1; seed <= 40 && tried < 12; seed++) {
+    const m = createMatch({ id: 't', seed });
+    const e = new MatchEngine(m);
+    e.act(() => e.scrumGo(60, 30, 'h'));
+    const s = e.s;
+    if (!s.flags.scrumOpen) continue;
+    tried++;
+    const before = new Map(s.players.map(p => [p.id, p.x]));
+    const r = applyCommand(s, { type: 'scrumPush' });
+    const after = r.state;
+    const h8 = findPlayer(after, 'h8'), dx = h8.x - before.get('h8')!;
+    if (dx > 0.5) {
+      rolled++;
+      // Alle verschieben sich gleich weit: Hintermannschaft rückt nach, Verteidiger weichen zurück
+      for (const id of ['h12', 'g12', 'g15']) assert.ok(Math.abs(findPlayer(after, id).x - before.get(id)! - dx) < 0.6, id);
+      assert.equal(after.ball.held, 'h9');
+      assert.ok(after.flags.scrumOpen);
+    }
+    if (after.flags.scrumOpen && (after.flags.scrumPushes ?? 0) >= SCRUM_PUSH_MAX) assert.throws(() => applyCommand(after, { type: 'scrumPush' }), /Use it/);
+  }
+  assert.ok(tried >= 5, `${tried}`);
+  assert.ok(rolled >= 1, `${rolled}`);
+});
+
+test('Lineout: Die 10 steht versetzt zur 9, nicht direkt dahinter', async () => {
+  const { lineoutFormation } = await import('../src/index.ts');
+  const m = createMatch({ id: 't', seed: 1 });
+  const f = lineoutFormation(50, 0, 'h', m.players, 7);
+  assert.ok(Math.abs(f.h10.y - f.h9.y) >= 8, `${f.h9.y} ${f.h10.y}`);
+});

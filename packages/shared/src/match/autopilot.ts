@@ -1,4 +1,4 @@
-import { POSTS } from '../constants.ts';
+import { OPP_22, POSTS } from '../constants.ts';
 import { dist } from '../geometry.ts';
 import { kickRange } from '../players.ts';
 import { Rng } from '../rng.ts';
@@ -33,6 +33,8 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (f.shortKo) return { type: 'shortko', pick: f.shortKo.catcher ? 'play' : 'scrum' };
   if (f.restart) { const k = findPlayer(s, f.restart.kicker); return { type: 'restart', x: k.x + 25, y: 35 + (r.next() - 0.5) * 30 }; }
   if (f.maulOpt) return { type: 'maul', push: r.next() < 0.5 };
+  // Stabiles eigenes Scrum nahe der gegnerischen Mallinie: einmal weiter schieben (Chance auf Pushover Try)
+  if (f.scrumOpen && s.ball.held === 'h9' && !f.scrumPushes && findPlayer(s, 'h9').x >= OPP_22 && r.next() < 0.6) return { type: 'scrumPush' };
   const c = findPlayer(s, s.carrier);
   if (c.team !== 'h' || (s.ball.held !== c.id && f.ground?.id !== c.id)) return { type: 'turn', orders: [] };
   if (f.ground?.id === c.id) return { type: 'turn', orders: [] };

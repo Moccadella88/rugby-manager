@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, engineMs, BIP_FACTOR, playRate, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
-  Rng, autoStep, commentate, type TickerLine,
+  Rng, autoStep, commentate, SCRUM_PUSH_MAX, type TickerLine,
   colorText, dropKickRange, pickGoPartners, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
@@ -669,6 +669,11 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   /** Grafik-Ticker: nur Highlights als Text (keine Spielzug-Beschreibungen), die neuesten zuerst */
   const highlights = tickLines.filter(l => HIGHLIGHT.has(l.kind)).slice(-3).reverse();
 
+  /** Stabiles eigenes Scrum: weiter schieben, bevor die 9 den Ball spielt (Law 19) */
+  const scrumBtn = state?.flags.scrumOpen && state.ball.held === 'h9' && (state.flags.scrumPushes ?? 0) < SCRUM_PUSH_MAX && !busy
+    ? <button className="play" onClick={() => send({ type: 'scrumPush' })} title="Die Packung schiebt das stabile Scrum weiter nach vorn. Alle anderen rücken mit, die Verteidigung weicht mit der Abseitslinie zurück. Über die Mallinie: Pushover Try.">Scrum schieben</button>
+    : null;
+
   /** Liveticker als Grafik: Feld auf den aktuellen Stand bringen, Autopilot läuft weiter */
   function watchGfx() { setTickPaused(false); setTickGfx(true); setTicker(true); setMode('idle'); setSel([]); setOrders([]); if (state) rendRef.current?.sync(state); }
   /** Erst „Selbst spielen“ gibt die Steuerung frei */
@@ -762,6 +767,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
                   {menu.actions.map(a => <button key={a.id} onClick={() => onAction(a.id)}>{a.label}</button>)}
                   {menu.plays.map(a => <button key={a.id} className="play" onClick={() => onAction(a.id)}>{a.label}</button>)}
                   {menu.note && <span className={menu.note.startsWith('Grund') ? 'mt why' : 'mt'}>{menu.note}</span>}
+                  {scrumBtn}
                   {goBtn}
                 </>}
           </div>}

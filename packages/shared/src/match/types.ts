@@ -67,6 +67,8 @@ export interface MatchFlags {
   shortKo?: { x: number; y: number; catcher: string | null; kicker: string; why: string } | null;
   /** Scrum gewonnen: Sobald die 9 den Ball spielt, öffnet sich das Scrum und die Flanker sprinten zum Ball */
   scrumOpen?: boolean | null;
+  /** Eigenes Scrum steht noch: so oft wurde schon weiter geschoben (Law 19: bis „Use it“) */
+  scrumPushes?: number | null;
   /** Penalty oder Free Kick für Gast: Grund wird angezeigt und muss bestätigt werden */
   /** Entscheidung des Schiedsrichters, die der Manager erst liest und bestätigt (Penalty/Free Kick für Weiß, jedes Scrum nach einem Fehler) */
   notice?: { kind: 'pen' | 'fk' | 'scrum'; x: number; y: number; why: string; feed?: TeamId } | null;
@@ -300,6 +302,8 @@ export type Command =
   | { type: 'lineout'; count?: number; target?: 'front' | 'middle' | 'back' | 'none' }
   /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */
   | { type: 'maul'; push: boolean }
+  /** Eigenes Scrum steht stabil: weiter nach vorn schieben, bevor die 9 den Ball spielt */
+  | { type: 'scrumPush' }
   /** Auswechslung (Law 3): Spieler auf Platz slot (z. B. h12) gegen den Bankspieler bench (z. B. hb3); wird beim nächsten toten Ball ausgeführt. cancel nimmt einen geplanten Wechsel zurück. */
   | { type: 'sub'; slot: string; bench: string; cancel?: boolean }
   /** Langer Kick von Weiß Richtung Malfeld: fangen (go = false) oder ins Aus gehen lassen (go = true) */

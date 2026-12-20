@@ -550,6 +550,17 @@ Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führun
 - Abwehr: Die Linie steht gerade und flach an der Abseitslinie (letzter Fuß im Ruck), mit 5,2 m Abstand. Im Lauf rückt jeder Verteidiger flach vor seinen Gegenspieler, nicht hinter die Höhe des Ballträgers.
 - Hinteres Feld: Der Schlussmann steht etwa 24 m tief auf der offenen Seite, der Flügel der geschlossenen Seite 16 m hinter dem Ruck (gegen Box-Kicks und Durchbrüche). Ein Flügel, der so tief steht, bleibt auch im offenen Spiel als Abdecker hinten, statt in die Linie zu rücken.
 
+## Maul und Scrum rollen: alle rücken mit
+
+- **Maul:** Schiebt der Maul nach vorn, rücken alle übrigen Angreifer um denselben Raumgewinn nach. Die Verteidiger weichen mit ihrer Abseitslinie (hinterster Fuß ihrer Spieler im Maul, Law 16) zurück. Das gilt für den eigenen Maul und den des Gegners.
+- **Scrum schieben (Law 19):** Gewinnst du dein Scrum, bleibt es gebunden, bis die 9 den Ball spielt. Solange es stabil steht, kannst du mit „Scrum schieben“ weiter nach vorn drücken, höchstens zweimal. Jeder Schub ist ein Duell der Packungen (Kraft und Gewicht, jeder weitere Schub −1, weil die Packung müde wird; bei Gleichstand hält der Gegner). Gewonnen: Das Scrum rollt 1 m je Punkt Vorsprung plus 1 m, höchstens 4 m. Alle anderen rücken mit, die Verteidiger bleiben 5 m hinter dem hintersten Fuß (Law 19). Verloren: Das Scrum steht (oder geht bis 2 m zurück), der Schiedsrichter ruft „Use it“ und der Ball muss raus. Kommt die Nr. 8 dabei über die Mallinie, ist es ein Pushover Try.
+- Auch eine klar überlegene Gast-Packung (mindestens 2 Punkte Vorsprung) schiebt das Scrum bis 4 m nach vorn, bevor ihre 9 den Ball spielt. Der Autopilot schiebt das eigene Scrum in der gegnerischen 22 meist einmal weiter.
+
+## Die 10 als erste Anspielstation
+
+- Nach Standards ist die 10 die bevorzugte Anspielstation. Sie steht deshalb versetzt zur 9: im Scrum etwa 7 m seitlich und 9 m tief, in der Lineout 10 m hinter der Gasse (Law 18) und 24 m von der Seitenlinie, rund 11 m neben der 9. Die übrigen Backs stehen entsprechend weiter außen.
+- Direkt hinter die 9 geht die 10 nur, wenn sie Platz für einen Kick braucht. Dann lässt sie sich etwa 9 m tief in die Tasche fallen.
+
 ## Angriff in Bewegung: Passen im Vorwärtslaufen
 
 - Die angreifende Mannschaft will ins gegnerische Malfeld und läuft deshalb auch beim Passen nach vorn. Während der Ball fliegt, laufen Passgeber, Empfänger und alle freien Mitspieler Richtung gegnerische Mallinie: bis 4 m (55 % des eigenen Tempos über die Flugzeit), aber höchstens bis 2,5 m vor einen Gegner. Das gilt für beide Teams.
