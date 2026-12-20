@@ -550,6 +550,13 @@ Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führun
 - Abwehr: Die Linie steht gerade und flach an der Abseitslinie (letzter Fuß im Ruck), mit 5,2 m Abstand. Im Lauf rückt jeder Verteidiger flach vor seinen Gegenspieler, nicht hinter die Höhe des Ballträgers.
 - Hinteres Feld: Der Schlussmann steht etwa 24 m tief auf der offenen Seite, der Flügel der geschlossenen Seite 16 m hinter dem Ruck (gegen Box-Kicks und Durchbrüche). Ein Flügel, der so tief steht, bleibt auch im offenen Spiel als Abdecker hinten, statt in die Linie zu rücken.
 
+## Starke Hand und starker Fuß
+
+- Jeder Spieler ist Rechts- oder Linkshänder oder passt beidhändig gleich gut (etwa 55 % rechts, 25 % links, 20 % beidhändig). Ebenso hat er einen starken Fuß: rechts, links oder beidfüßig (etwa 65 %, 25 %, 10 %). Zu sehen in der Aufstellung, beim Vergleich und auf der Spielerkarte im Spiel.
+- **Pass:** Aus Sicht des Passgebers (Blick zum gegnerischen Malfeld) gibt bei einem Pass nach links die rechte Hand den Schwung, nach rechts die linke. Geht der Pass zur Seite der schwachen Hand, steigt die Passschwierigkeit um bis zu 1: Weite/20 m, also 0,25 bei 5 m, 0,5 bei 10 m und 1 ab 20 m. Beidhändige Spieler haben keinen Malus.
+- **Kick:** Ein schräger Kick (seitlich mindestens ein Viertel der Weite) nach links liegt dem rechten Fuß, nach rechts dem linken. Mit dem schwachen Fuß steigt die Schwierigkeit um bis zu 1: Weite/40 m. Gerade Kicks und beidfüßige Spieler haben keinen Malus. Kicks aufs Tor sind davon ausgenommen.
+- In der Würfelprobe steht dann „+schwache Hand“ bzw. „+schwacher Fuß“. Das gilt für beide Teams und für den Autopiloten.
+
 ## Maul und Scrum rollen: alle rücken mit
 
 - **Maul:** Schiebt der Maul nach vorn, rücken alle übrigen Angreifer um denselben Raumgewinn nach. Die Verteidiger weichen mit ihrer Abseitslinie (hinterster Fuß ihrer Spieler im Maul, Law 16) zurück. Das gilt für den eigenen Maul und den des Gegners.

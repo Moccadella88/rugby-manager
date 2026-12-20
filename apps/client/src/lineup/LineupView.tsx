@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { ampelStyle } from '../ui/ampel';
 import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
-  BENCH, LEADER_CROWD, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, LEADER_CROWD, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, HAND_LABEL, FOOT_LABEL, handOf, footOf, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
@@ -133,7 +133,7 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
             </small>
             <TraitChips traits={p.traits} small />
           </span>
-          <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
+          <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')} · <span title={`${HAND_LABEL[handOf(p)]}, ${FOOT_LABEL[footOf(p)]}`}>✋{handOf(p) === 'B' ? 'R+L' : handOf(p)} 🦶{footOf(p) === 'B' ? 'R+L' : footOf(p)}</span></span>
           <ModChip m={mods?.[id]} />
           <FitChip club={club} id={id} />
           <span className="lu-rate">
@@ -221,7 +221,7 @@ function PlayerDetails({ p, ovr }: { p: SquadPlayer; ovr: number }) {
   );
   return (
     <div className="lu-detail">
-      <p className="lu-form">Stammposition {naturalPos(p)} · <OvrChip v={ovr} /> · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg{p.salary ? ` · Gehalt ${p.salary.toLocaleString('de-DE')} T€ pro Jahr` : ''}</p>
+      <p className="lu-form">Stammposition {naturalPos(p)} · <OvrChip v={ovr} /> · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg{p.salary ? ` · Gehalt ${p.salary.toLocaleString('de-DE')} T€ pro Jahr` : ''} · ✋ {HAND_LABEL[handOf(p)]} · 🦶 {FOOT_LABEL[footOf(p)]}</p>
       <TraitList traits={p.traits} />
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
@@ -245,6 +245,7 @@ function Compare({ a, b, slotA, slotB, onSwap, onClear }: { a: SquadPlayer; b: S
       <strong>{p.name}</strong>
       <small>{slot < 0 ? 'Nicht im Kader' : slotLabel(slot)}</small>
       <small>Stamm: {naturalPos(p)}</small>
+      <small>{HAND_LABEL[handOf(p)]}, {FOOT_LABEL[footOf(p)]}</small>
     </div>
   );
   // Wie sähe es nach dem Tausch aus?

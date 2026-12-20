@@ -92,3 +92,26 @@ test('Lineout: Die 10 steht versetzt zur 9, nicht direkt dahinter', async () => 
   const f = lineoutFormation(50, 0, 'h', m.players, 7);
   assert.ok(Math.abs(f.h10.y - f.h9.y) >= 8, `${f.h9.y} ${f.h10.y}`);
 });
+
+test('Starke Hand und starker Fuß: Malus zur schwachen Seite, wächst mit der Weite', async () => {
+  const { handOf, footOf, passSideMalus, kickSideMalus, passChance, SAMPLE_SQUADS: SQ, LEAGUE_TEAMS: LT, leagueSquad } = await import('../src/index.ts');
+  const r = { name: 'X', hand: 'R' as const, foot: 'R' as const }, l = { name: 'Y', hand: 'L' as const, foot: 'L' as const }, b = { name: 'Z', hand: 'B' as const, foot: 'B' as const };
+  // Heim spielt nach +x: links = kleineres y. Rechtshänder passt natürlich nach links
+  assert.equal(passSideMalus(r, 'h', { x: 50, y: 40 }, { x: 48, y: 30 }), 0);
+  const near = passSideMalus(r, 'h', { x: 50, y: 30 }, { x: 49, y: 35 }), far = passSideMalus(r, 'h', { x: 50, y: 30 }, { x: 48, y: 50 });
+  assert.ok(near > 0 && far > near && far <= 1, `${near} ${far}`);
+  assert.equal(passSideMalus(l, 'h', { x: 50, y: 30 }, { x: 48, y: 50 }), 0);
+  assert.equal(passSideMalus(b, 'h', { x: 50, y: 30 }, { x: 48, y: 50 }), 0);
+  // Gast spielt nach −x: Seiten gespiegelt
+  assert.equal(passSideMalus(r, 'g', { x: 50, y: 30 }, { x: 52, y: 50 }), 0);
+  // Kicks: gerade ohne Malus, schräg zur schwachen Seite mit Malus
+  assert.equal(kickSideMalus(r, 'h', { x: 30, y: 35 }, { x: 70, y: 36 }), 0);
+  assert.ok(kickSideMalus(r, 'h', { x: 30, y: 35 }, { x: 60, y: 65 }) > 0.5);
+  assert.equal(kickSideMalus(r, 'h', { x: 30, y: 35 }, { x: 60, y: 5 }), 0);
+  // Verteilung über viele Spieler: alle drei Arten kommen vor, Rechts überwiegt
+  const all = [...SQ.h.players, ...LT.flatMap(t => leagueSquad(t.id, 'g').players)];
+  const cnt = (f: (p: { name: string }) => string, v: string) => all.filter(p => f(p) === v).length;
+  assert.ok(cnt(handOf, 'R') > cnt(handOf, 'L') && cnt(handOf, 'L') > 0 && cnt(handOf, 'B') > 0);
+  assert.ok(cnt(footOf, 'R') > cnt(footOf, 'L') && cnt(footOf, 'B') > 0);
+  void passChance;
+});

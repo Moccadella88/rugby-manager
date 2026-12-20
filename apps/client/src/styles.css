@@ -457,3 +457,5 @@ aside .panel+.panel,section .panel+.panel{margin-top:14px}
 .tr-slot{width:100%;min-width:64px;min-height:40px;padding:2px 4px;font-size:12px;line-height:1.15;background:#121a15;color:var(--mu)}
 .tr-slot.on{background:#2a3a18;border-color:#9be564;color:var(--ink)}
 .tag.train{background:#1f3a24;color:#b8e6a8}
+
+.sides{margin:4px 0 8px;font-size:13px;color:var(--mu)}

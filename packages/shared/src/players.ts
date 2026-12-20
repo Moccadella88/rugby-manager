@@ -34,6 +34,10 @@ export interface PlayerStats {
   tec?: number;
   /** Besondere Fähigkeiten und Schwächen (siehe traits.ts) */
   traits?: TraitId[];
+  /** Starke Hand (fehlt: aus dem Namen abgeleitet, siehe match/sides.ts) */
+  hand?: 'L' | 'R' | 'B';
+  /** Starker Fuß (fehlt: aus dem Namen abgeleitet) */
+  foot?: 'L' | 'R' | 'B';
 }
 
 export interface PlayerDef extends PlayerStats {
@@ -145,7 +149,7 @@ export function physique(natural: number, name: string): { ht: number; wt: numbe
 /** Kicktechnik je Stammposition: Back Three und Fly-half kicken im Training viel, Stürmer kaum. */
 const KICK_TECH: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 2, 10: 3, 11: 2, 12: 2, 13: 2, 14: 2, 15: 3 };
 
-export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits'>, string> = {
+export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits' | 'hand' | 'foot'>, string> = {
   spd: 'Tempo',
   str: 'Kraft',
   tck: 'Tackletechnik',

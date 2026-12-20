@@ -5,6 +5,7 @@
  * Ereignisliste (Bewegungen, Ballflüge, Duelle, Spielbericht). Der Client spielt diese
  * Ereignisse nur noch als Animation ab. Gewürfelt wird ausschließlich hier, auf dem Server.
  */
+import { kickSideMalus, passSideMalus } from './sides.ts';
 import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES, RED_OFF, RED_SHARE,
 } from '../constants.ts';
@@ -2142,7 +2143,7 @@ export class MatchEngine {
       const res = this.duel({
         title: chain > 1 ? `${chain}. Pass der Kette` : inRun ? 'Pass in den Lauf' : 'Pass', pa: c, pb: r,
         a: { who: `Nr. ${c.n} → Nr. ${r.n}`, stat: 'Grundsicherheit+Passen+Ballsich.' + (stand ? '+im Stand' : '') + (shortPassBonus(dd) ? '+kurz' : '') + (this.deepEdge(r) ? '+tief' : ''), bonus: PASS_BASE + c.pas + r.bsi + stand + shortPassBonus(dd) + this.deepEdge(r) },
-        b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) },
+        b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: (inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck') + (passSideMalus(c, c.team, c, cp) ? '+schwache Hand' : ''), bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) + passSideMalus(c, c.team, c, cp) },
         tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
       });
       if (inRun) this.anim(300 + dd * 22, [[r, cp]], { to: { x: cp.x + 0.9, y: cp.y - 0.9 }, h: 0.12 }, 'lin');
@@ -2351,7 +2352,7 @@ export class MatchEngine {
       title, pa: from, pb: to,
       a: { who: `Nr. ${from.n} → Nr. ${to.n}`, stat: (drill ? 'Grundsicherheit+Passen+Ballsich.+Pod' : 'Grundsicherheit+Passen+Ballsich.') + (td > 0 ? '+Einstudiert' : td < 0 ? '−Uneingespielt' : '') + (shortPassBonus(dd) ? '+kurz' : ''), bonus: PASS_BASE + from.pas + to.bsi + drill + td + shortPassBonus(dd) },
       // Einstudierter Spielzug: kurze Pässe ohne Grundschwierigkeit, nur Distanz und Gegnerdruck zählen
-      b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) + (inRun ? 1 : 0) },
+      b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: (inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck') + (passSideMalus(from, from.team, from, at) ? '+schwache Hand' : ''), bonus: Math.max(0, passDifficulty(dd) - 1) + (near ? 1 : 0) + (inRun ? 1 : 0) + passSideMalus(from, from.team, from, at) },
       tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
     });
     this.anim(Math.max(300, 250 + dd * 22), [...moves, [to, at]], { to: { x: at.x + 0.9, y: at.y - 0.9 }, h: 0.1 }, 'lin');
@@ -2623,7 +2624,7 @@ export class MatchEngine {
       pa: c,
       title: pen ? 'Penalty zur Seitenlinie' : free ? 'Free Kick' : grub ? 'Grubber' : cross ? 'Cross-Kick' : box ? 'Box-Kick' : 'Kick',
       a: { who: `Nr. ${c.n} ${c.name}`, stat: (stand ? 'Kicken+im Stand' : 'Kicken') + (box ? '+Box-Kick-Technik' : ''), bonus: c.kck + (stand ? STAND_BONUS : 0) + (box ? BOX_SKILL : 0) },
-      b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz', bonus: Math.floor(dd / (free ? 25 : box ? 20 : 15)) },
+      b: { who: free ? 'Free Kick ohne Druck' : 'Wind & Distanz', stat: 'Distanz' + (kickSideMalus(c, c.team, c, o) ? '+schwacher Fuß' : ''), bonus: Math.floor(dd / (free ? 25 : box ? 20 : 15)) + kickSideMalus(c, c.team, c, o) },
       tie: 'a', win: 'Präziser Kick!', lose: 'Der Kick verzieht.',
     });
     const m = r.ta - r.tb, sc = m >= 2 ? 1.5 : m >= 0 ? 5 : box ? BOX_MISS : 11, a = this.rnd() * Math.PI * 2;
@@ -2788,7 +2789,7 @@ export class MatchEngine {
     let from = nine;
     for (const to of path) {
       if (this.forwardPass(from, to, to, to === run)) return;
-      const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd) - shortPassBonus(pd);
+      const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd) - shortPassBonus(pd) + passSideMalus(from, 'g', from, to);
       { const pr = this.passRun(from, to, to, Math.max(300, 250 + pd * 20)); this.anim(Math.max(300, 250 + pd * 20), pr.moves, { to: { x: pr.at.x + 0.9, y: pr.at.y - 0.9 }, h: 0.1 }, 'lin'); }
       this.stat('g', 'passes'); this.ps(from, 'passes', 1, to);
       if (pr !== 6 && pr + from.pas + to.bsi + this.morale('g') + this.trait(from, 'pass').bonus + this.trait(to, 'receive').bonus < need) {
@@ -3152,7 +3153,7 @@ export class MatchEngine {
     const grub = what.includes('Grubber');
     this.stat('g', 'kicks');
     const box = what.includes('Box-Kick');
-    const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team) + (box ? BOX_SKILL : 0) + this.trait(kicker, box ? 'box' : 'kick').bonus, diff = box ? Math.floor(dd / 20) : 1 + Math.floor(dd / 15);
+    const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team) + (box ? BOX_SKILL : 0) + this.trait(kicker, box ? 'box' : 'kick').bonus, diff = (box ? Math.floor(dd / 20) : 1 + Math.floor(dd / 15)) + kickSideMalus(kicker, 'g', kicker, T);
     this.ps(kicker, 'kicks'); if (tot >= diff) this.ps(kicker, 'kicksGood');
     const sc = tot - diff >= 2 ? 1.5 : tot >= diff ? 5 : box ? BOX_MISS : 11, a = this.rnd() * Math.PI * 2;
     const wd = grub ? { x: 0, y: 0 } : windDrift(this.s.wind, kicker, T);
