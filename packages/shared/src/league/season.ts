@@ -14,9 +14,10 @@ import type { Crowd } from '../fans.ts';
 import { dayPlanText, endWeek, trainDay, type Club } from '../club.ts';
 import { RuleError } from '../match/rules.ts';
 import { kitFor, matchKits, type Kit } from '../colors.ts';
-import { LEAGUE_TEAMS, USER_TEAM, autoLineup, leagueSquad, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
+import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLineup, leagueSquad, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
 import { effectText, rollPlayerEvent } from './events.ts';
 import { watchText, type WatchInfo } from './watch.ts';
+import type { CountryId } from './world.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final';
 export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale' };
@@ -79,7 +80,16 @@ export interface Season {
   scorers: Record<string, { tries: number; points: number }>;
   nextId: number;
   champion?: string;
+  /** Vereine der Liga (fehlt in alten Spielständen: die bekannte 14er-Liga) */
+  teams?: string[];
+  /** Land und Spielklasse (fehlt: Frankreich, Élite 1) */
+  league?: { country: CountryId; tier: number; name: string };
+  /** Selbst gegründeter Verein (wird beim Laden wieder bekannt gemacht) */
+  custom?: LeagueTeam;
 }
+
+/** Vereine der Saison */
+export const teamsOf = (s: Pick<Season, 'teams'>): string[] => s.teams ?? LEAGUE_TEAMS.map(t => t.id);
 
 /* ---------- Datum ---------- */
 
@@ -135,14 +145,18 @@ export function matchDates(count: number, from = SEASON_START): string[] {
   return out;
 }
 
-export function createSeason(seed: number, user = USER_TEAM): Season {
-  const rounds = roundRobin(LEAGUE_TEAMS.map(t => t.id), seed);
+export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: string[]; league?: Season['league']; custom?: LeagueTeam } = {}): Season {
+  if (opts.custom) registerTeam(opts.custom);
+  const ids = opts.teams ?? LEAGUE_TEAMS.map(t => t.id);
+  if (!ids.includes(user)) throw new RuleError('Der eigene Verein spielt nicht in dieser Liga.');
+  const rounds = roundRobin(ids, seed);
   const dates = matchDates(rounds.length);
   const fixtures: Fixture[] = rounds.flatMap((rd, i) => rd.map(([home, away], k) => ({ id: `r${i + 1}-${k + 1}`, round: i + 1, date: dates[i], home, away, stage: 'league' as Stage })));
-  const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label: '2026/27', date: addDays(SEASON_START, -1), fixtures, events: [], mods: [], scorers: {}, nextId: 1 };
+  const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label: '2026/27', date: addDays(SEASON_START, -1), fixtures, events: [], mods: [], scorers: {}, nextId: 1,
+    ...(opts.teams ? { teams: ids } : {}), ...(opts.league ? { league: opts.league } : {}), ...(opts.custom ? { custom: opts.custom } : {}) };
   const first = fixtures.find(f => f.home === user || f.away === user)!;
   push(s, { date: s.date, kind: 'info', title: 'Willkommen zur Saison 2026/27', pause: false,
-    text: `14 Vereine, 26 Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}.` });
+    text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}.` });
   return s;
 }
 
@@ -273,7 +287,7 @@ export function matchPoints(own: number, opp: number, ownTries: number, oppTries
 }
 
 export function table(s: Season): TableRow[] {
-  const rows = new Map<string, TableRow>(LEAGUE_TEAMS.map(t => [t.id, { team: t.id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 }]));
+  const rows = new Map<string, TableRow>(teamsOf(s).map(id => [id, { team: id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 }]));
   for (const f of s.fixtures) {
     if (f.stage !== 'league' || !f.result) continue;
     const r = f.result;
@@ -288,12 +302,12 @@ export function table(s: Season): TableRow[] {
   return out.sort((a, b) => b.points - a.points || b.diff - a.diff || b.tf - a.tf || a.team.localeCompare(b.team));
 }
 
-/** Tabellenzonen wie in der Top 14 */
-export function zone(pos: number): { label: string; cls: string } | null {
+/** Tabellenzonen wie in der Top 14: die beiden letzten Plätze Relegation und Abstieg */
+export function zone(pos: number, size = 14): { label: string; cls: string } | null {
   if (pos <= 2) return { label: 'Halbfinale', cls: 'semi' };
   if (pos <= 6) return { label: 'Barrage', cls: 'barrage' };
-  if (pos === 13) return { label: 'Relegation', cls: 'releg' };
-  if (pos === 14) return { label: 'Abstieg', cls: 'down' };
+  if (pos === size - 1) return { label: 'Relegation', cls: 'releg' };
+  if (pos === size) return { label: 'Abstieg', cls: 'down' };
   return null;
 }
 
@@ -429,7 +443,7 @@ function progress(s: Season, club: Club, r: Rng): void {
     const t = table(s).map(x => x.team), d = next(2);
     s.fixtures.push({ id: 'b1', round: 27, date: d, home: t[2], away: t[5], stage: 'barrage' }, { id: 'b2', round: 27, date: d, home: t[3], away: t[4], stage: 'barrage' });
     push(s, { date: s.date, kind: 'stage', title: 'Hauptrunde beendet', pause: true,
-      text: `Halbfinale direkt: ${teamById(t[0]).name} und ${teamById(t[1]).name}. Barrage: ${teamById(t[2]).short} gegen ${teamById(t[5]).short}, ${teamById(t[3]).short} gegen ${teamById(t[4]).short}. ${teamById(t[13]).name} steigt ab, ${teamById(t[12]).name} muss in die Relegation.` });
+      text: `Halbfinale direkt: ${teamById(t[0]).name} und ${teamById(t[1]).name}. Barrage: ${teamById(t[2]).short} gegen ${teamById(t[5]).short}, ${teamById(t[3]).short} gegen ${teamById(t[4]).short}. ${teamById(t[t.length - 1]).name} steigt ab, ${teamById(t[t.length - 2]).name} muss in die Relegation.` });
   } else if (stageDone('barrage') && !has('semi')) {
     const t = table(s).map(x => x.team), d = next();
     const w1 = winner(s.fixtures.find(f => f.id === 'b1')!)!, w2 = winner(s.fixtures.find(f => f.id === 'b2')!)!;
@@ -556,8 +570,8 @@ export const posLabel = (p: { natural: number }): string => POS_SHORT[p.natural 
 /* ---------- Ligaspiel in der Engine ---------- */
 
 /** Matchteam des Gegners (Ligateam mit bester Aufstellung, sonst das Beispielteam für Freundschaftsspiele) */
-export function opponentTeam(opp?: unknown): TeamInfo {
-  if (typeof opp === 'string' && opp !== USER_TEAM && LEAGUE_TEAMS.some(t => t.id === opp)) return leagueTeamInfo(opp, 'g');
+export function opponentTeam(opp?: unknown, user: unknown = USER_TEAM): TeamInfo {
+  if (isTeam(opp) && opp !== user) return leagueTeamInfo(opp, 'g');
   return lineupToTeam(SAMPLE_SQUADS.g);
 }
 
@@ -565,10 +579,11 @@ export function opponentTeam(opp?: unknown): TeamInfo {
  * Zuschauer eines Ligaspiels: Stadion des Heimteams, 85 % Heimfans und 7 % Gästefans.
  * Finale auf neutralem Platz mit 80.000 Plätzen und je 45 % Fans.
  */
-export function leagueCrowd(opp: unknown, away: unknown, final: unknown): Crowd | undefined {
-  if (typeof opp !== 'string' || !LEAGUE_TEAMS.some(t => t.id === opp)) return undefined;
+export function leagueCrowd(opp: unknown, away: unknown, final: unknown, user: unknown = USER_TEAM): Crowd | undefined {
+  if (!isTeam(opp)) return undefined;
+  const me = isTeam(user) ? user : USER_TEAM;
   if (final) return { capacity: 80000, home: away ? 'g' : 'h', fans: { h: 36000, g: 36000 } };
-  const venue = teamById(away ? opp : USER_TEAM), cap = venue.capacity;
+  const venue = teamById(away ? opp : me), cap = venue.capacity;
   const homeFans = Math.round(cap * 0.85), awayFans = Math.round(cap * 0.07);
   return away ? { capacity: cap, home: 'g', fans: { h: awayFans, g: homeFans } } : { capacity: cap, home: 'h', fans: { h: homeFans, g: awayFans } };
 }
@@ -577,9 +592,10 @@ export function leagueCrowd(opp: unknown, away: unknown, final: unknown): Crowd 
  * Trikots eines Ligaspiels: beide Teams in ihrer Vereinsfarbe (wie in der Tabelle).
  * Sind die Farben zu ähnlich, spielt die Gastmannschaft der Ansetzung im weißen Ausweichtrikot.
  */
-export function leagueKits(opp: unknown, away: unknown): { h: Kit; g: Kit } | undefined {
-  if (typeof opp !== 'string' || opp === USER_TEAM || !LEAGUE_TEAMS.some(t => t.id === opp)) return undefined;
-  const me = teamById(USER_TEAM), op = teamById(opp);
+export function leagueKits(opp: unknown, away: unknown, user: unknown = USER_TEAM): { h: Kit; g: Kit } | undefined {
+  const uid = isTeam(user) ? user : USER_TEAM;
+  if (!isTeam(opp) || opp === uid) return undefined;
+  const me = teamById(uid), op = teamById(opp);
   return matchKits(kitFor(me.color, me.kit), kitFor(op.color, op.kit), away ? 'h' : 'g');
 }
 

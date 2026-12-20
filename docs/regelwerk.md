@@ -691,3 +691,26 @@ Angelehnt an „Anstoß 3“: An jedem Tag passiert mit 9 % Wahrscheinlichkeit e
   - Streit im Training (zwei Spieler), Trauerfall, Werbevertrag, Schulbesuch, Prüfungsstress.
   - Kleine Missgeschicke zu Hause und Grippe: Der Spieler fällt 1 bis 3 Wochen aus.
 - **Verletzungen im Training:** Das Grundrisiko je harter Einheit ist 0,3 %. Mit 40 Spielern gibt es etwa eine Verletzung alle ein bis zwei Wochen. Auch sie halten den Kalender an.
+
+## Startbildschirm, Spielstände und neue Spielmodi
+
+Der Startbildschirm bietet die klassische Auswahl: **Neues Spiel**, **Spiel laden** und **Einstellungen**. Läuft bereits eine Saison, erscheint zusätzlich **Weiterspielen**. Im Spiel öffnet der Knopf ☰ in der Navigation das Hauptmenü, dort kann jederzeit in einen von fünf Speicherplätzen gespeichert werden.
+
+**Automatisches Speichern** lässt sich in den Einstellungen ein- und ausschalten. Der Zyklus ist wählbar: täglich, wöchentlich, monatlich oder nach jedem Ligaspiel. Das automatische Speichern belegt einen eigenen Platz ("Autosave") und überschreibt keinen manuellen Spielstand.
+
+**Neues Spiel** kennt zwei Modi:
+
+- *Verein übernehmen*: Land und Liga wählen, dann einen bestehenden Verein mit seiner Stärke aus der Liste übernehmen.
+- *Verein gründen*: Name, Stadt, Vereinsfarbe und Land festlegen. Der neue Verein startet in der untersten Liga dieses Landes, mit etwas schwächerem Kader und kleinerem Stadion als die Konkurrenz.
+
+Verfügbare Länder und Ligen:
+
+| Land | Liga 1 | Liga 2 | Liga 3 |
+|---|---|---|---|
+| Frankreich | Élite 1 (14) | Élite 2 (14) | Nationale 3 (12) |
+| Deutschland | Rugby-Bundesliga (12) | 2. Rugby-Bundesliga (10) | Regionalliga (10) |
+| England | Premier Division (12) | Championship (12) | National One (14) |
+
+Jede Liga spielt Hin- und Rückrunde, die letzten zwei Plätze sind Abstiegsplätze. Auf- und Abstieg zwischen den Ligen folgen in einer späteren Ausbaustufe.
+
+Solange die Demo läuft, startet das Spiel wie gewohnt direkt mit RC Rheintal. Der Startbildschirm lässt sich in der Demo mit dem Zusatz `?start` an der Adresse aufrufen.

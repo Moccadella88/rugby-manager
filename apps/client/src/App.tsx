@@ -1,26 +1,26 @@
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SAMPLE_SQUADS, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  type Club, type Lineup, type Season, type SeasonEvent, type SquadPlayer,
+  isTeam, userSquad, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
 import { playedMinutes } from './match/MatchExtras.tsx';
 import { LineupView } from './lineup/LineupView.tsx';
 import { TrainingView } from './training/TrainingView.tsx';
+import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, type ManagerPage } from './league/LeagueViews.tsx';
 
-const STORE_KEY = 'rugby-manager.lineup.h';
-const MIN_KEY = 'rugby-manager.minutes';
-const CLUB_KEY = 'rugby-manager.club.v3';
-const SEASON_KEY = 'rugby-manager.season.v1';
-const squad = SAMPLE_SQUADS.h;
+const STORE_KEY = KEYS.lineup;
+const MIN_KEY = KEYS.minutes;
+const CLUB_KEY = KEYS.club;
+const SEASON_KEY = KEYS.season;
 /** Pause zwischen zwei Kalendertagen beim Durchlaufen einer Woche (ms) */
 const DAY_MS = 650;
 
 /** Gespeicherte Aufstellung laden; ist sie ungültig (z. B. Kader geändert), gilt die beste Aufstellung. */
-function loadLineup(): Lineup {
+function loadLineup(squad: Squad): Lineup {
   try {
     return validateLineup(squad, JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null'));
   } catch {
@@ -29,7 +29,7 @@ function loadLineup(): Lineup {
 }
 
 /** Vereinsstand laden; passt er nicht mehr zum Kader, beginnt ein neuer Verein. */
-function loadClub(): Club {
+function loadClub(squad: Squad): Club {
   try {
     const c = JSON.parse(localStorage.getItem(CLUB_KEY) ?? 'null') as Club | null;
     if (c && squad.players.every(p => c.dev?.[p.id] && c.rt?.[p.id])) return syncSquad({ ...c, squad: { ...squad, players: squad.players } });
@@ -40,7 +40,11 @@ function loadClub(): Club {
 function loadSeason(): Season {
   try {
     const s = JSON.parse(localStorage.getItem(SEASON_KEY) ?? 'null') as Season | null;
-    if (s && s.v === 1 && Array.isArray(s.fixtures)) return s;
+    if (s && s.v === 1 && Array.isArray(s.fixtures)) {
+      registerSeason(s);
+      // Verein unbekannt (z. B. beschädigter Spielstand): neu beginnen
+      if (isTeam(s.user)) return s;
+    }
   } catch { /* neu anlegen */ }
   return createSeason(Math.floor(Math.random() * 2 ** 31));
 }
@@ -57,10 +61,12 @@ const clubRating = (club: Club) => (p: SquadPlayer) => {
  * Einstieg: Kalender der Saison, Tabelle, Spielplan, Kader und Training, dann das Match.
  * Mit ?lokal läuft das Match ohne Server.
  */
-export function App() {
-  const [lineup, setLineup] = useState<Lineup>(loadLineup);
-  const [club, setClubState] = useState<Club>(loadClub);
+export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Settings }) {
   const [season, setSeasonState] = useState<Season>(loadSeason);
+  // Kader des eigenen Vereins (Demo: der bekannte Beispielkader)
+  const squad = useMemo(() => userSquad(season.user), [season.user]);
+  const [lineup, setLineup] = useState<Lineup>(() => loadLineup(squad));
+  const [club, setClubState] = useState<Club>(() => loadClub(squad));
   const [page, setPage] = useState<ManagerPage>('season');
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -75,6 +81,9 @@ export function App() {
   const setClub = (c: Club) => { setClubState(c); store(CLUB_KEY, c); };
   const setSeason = (s: Season) => { setSeasonState(s); store(SEASON_KEY, s); };
   const save = (l: Lineup) => { setLineup(l); setError(null); store(STORE_KEY, l); };
+
+  // Laufenden Stand sofort sichern (auch vor der ersten Änderung), damit Speichern und Weiterspielen ihn finden
+  useEffect(() => { store(SEASON_KEY, season); store(CLUB_KEY, club); store(STORE_KEY, lineup); store(MIN_KEY, String(minutes)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Aktuelle Stände für den Wochenablauf (der Timer sieht sonst alte Werte)
   const live = useRef({ season, club });
@@ -105,7 +114,23 @@ export function App() {
   });
 
   const due = dueFixture(season);
-  const leagueOf = (): LeagueMatch | undefined => due ? { opp: due.home === season.user ? due.away : due.home, away: due.away === season.user, final: due.stage === 'final' } : undefined;
+  const leagueOf = (): LeagueMatch | undefined => due ? { opp: due.home === season.user ? due.away : due.home, away: due.away === season.user, final: due.stage === 'final', user: season.user, ...(season.custom ? { custom: season.custom } : {}) } : undefined;
+
+  // Automatisch speichern im gewählten Zyklus (Tag, Woche, Monat oder nach jedem eigenen Spiel)
+  const played = season.fixtures.filter(f => f.result && (f.home === season.user || f.away === season.user)).length;
+  const lastAuto = useRef({ date: season.date, played });
+  useEffect(() => {
+    const prev = lastAuto.current;
+    if (prev.date === season.date && prev.played === played) return;
+    lastAuto.current = { date: season.date, played };
+    if (!settings?.autosave) return;
+    const c = settings.cycle;
+    const due = c === 'day' ? prev.date !== season.date
+      : c === 'week' ? prev.date !== season.date && weekday(season.date) === 6
+      : c === 'month' ? prev.date.slice(0, 7) !== season.date.slice(0, 7)
+      : played > prev.played;
+    if (due) saveTo('auto');
+  }, [season.date, played, settings]);
   const matchData = () => ({ ...clubMatchData(club), mods: activeMods(season) });
 
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung und dem Trainingsstand
@@ -145,7 +170,7 @@ export function App() {
     setTimeout(() => {
       try {
         const lg = leagueOf()!;
-        const s0 = createMatch({ id: 'sim', seed: Math.floor(Math.random() * 2 ** 31), minutes, teams: { h: clubTeam(squad, lineup, matchData()), g: opponentTeam(lg.opp) }, crowd: leagueCrowd(lg.opp, lg.away, lg.final), kits: leagueKits(lg.opp, lg.away) });
+        const s0 = createMatch({ id: 'sim', seed: Math.floor(Math.random() * 2 ** 31), minutes, teams: { h: clubTeam(squad, lineup, matchData()), g: opponentTeam(lg.opp, season.user) }, crowd: leagueCrowd(lg.opp, lg.away, lg.final, season.user), kits: leagueKits(lg.opp, lg.away, season.user) });
         const fin = simulateToEnd(s0);
         finish(due.id, fin, playedMinutes(fin, minutes), minutes);
       } catch (e) { setError(e instanceof Error ? e.message : 'Simulation fehlgeschlagen.'); console.error(e); }
@@ -155,7 +180,7 @@ export function App() {
 
   if (match) return <MatchView key={match.no} client={match.client} onExit={exit} ticker={match.ticker} watch={match.watch} />;
 
-  const nav = <ManagerNav page={page} onPage={p => { setError(null); setPage(p); }} season={season} />;
+  const nav = <ManagerNav page={page} onPage={p => { setError(null); setPage(p); }} season={season} onMenu={onMenu ? () => { setRunning(false); onMenu(); } : undefined} />;
   const best = () => save(autoLineup(squad, injuredOf(club), clubRating(club)));
   let body: JSX.Element;
   if (page === 'training') {
@@ -192,7 +217,7 @@ export function App() {
       <SeasonView season={season} club={club} running={running} popup={popup} error={error}
         onRun={() => { setError(null); setRunning(true); }} onStop={() => setRunning(false)} onDay={() => { step(); }}
         onClosePopup={() => setPopup([])} onPreview={() => setPage('preview')}
-        onNewSeason={() => { setSeason(createSeason(Math.floor(Math.random() * 2 ** 31))); setPopup([]); }} />
+        onNewSeason={() => { setSeason(createSeason(Math.floor(Math.random() * 2 ** 31), season.user, { teams: season.teams, league: season.league, custom: season.custom })); setPopup([]); }} />
     );
   }
   return <>{nav}{body}</>;

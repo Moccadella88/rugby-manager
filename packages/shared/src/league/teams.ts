@@ -5,6 +5,7 @@
 import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
 import { MAX_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
 import { TRAITS, type TraitId } from '../traits.ts';
+import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
 
 export interface LeagueTeam {
   id: string;
@@ -46,11 +47,82 @@ export const LEAGUE_TEAMS: LeagueTeam[] = [
   { id: 'hig', name: 'Highland Thistles', short: 'HTH', city: 'Glenmoor', stadium: 'Moorside Park', capacity: 9000, level: -6, color: '#c2185b', kit: 'Pink', names: 'en' },
 ];
 
+/** Selbst gegründete Vereine (Spielmodus „Eigener Verein“), werden mit dem Spielstand gespeichert */
+const CUSTOM = new Map<string, LeagueTeam>();
+/** Eigenen Verein bekannt machen (nach dem Laden eines Spielstands oder auf dem Server für ein Match) */
+export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); }
+
+/** Erzeugte Vereine je Spielklasse: id „de3-04“ = Deutschland, 3. Liga, Verein 4 */
+const GEN_ID = /^(fr|de|en)([1-9])-(\d{2})$/;
+const genCache = new Map<string, LeagueTeam>();
+
+export const isTeam = (id: unknown): id is string => typeof id === 'string' && (LEAGUE_TEAMS.some(t => t.id === id) || CUSTOM.has(id) || (GEN_ID.test(id) && !!tryGen(id)));
+
+function tryGen(id: string): LeagueTeam | null {
+  const m = GEN_ID.exec(id);
+  if (!m) return null;
+  const c = COUNTRIES.find(x => x.id === m[1]), tier = Number(m[2]), i = Number(m[3]);
+  if (!c || tier < 1 || tier > c.tiers.length || i < 1 || i > c.tiers[tier - 1].size) return null;
+  if (c.id === 'fr' && tier === 1) return null;
+  let t = genCache.get(id);
+  if (!t) { t = generateTeam(c, tier, i); genCache.set(id, t); }
+  return t;
+}
+
 export const teamById = (id: string): LeagueTeam => {
-  const t = LEAGUE_TEAMS.find(x => x.id === id);
+  const t = LEAGUE_TEAMS.find(x => x.id === id) ?? CUSTOM.get(id) ?? tryGen(id);
   if (!t) throw new Error(`Unbekanntes Team ${id}`);
   return t;
 };
+
+/** Vereine einer Spielklasse (Frankreich, 1. Liga: die bekannte 14er-Liga) */
+export function tierTeamIds(country: CountryId, tier: number): string[] {
+  if (country === 'fr' && tier === 1) return LEAGUE_TEAMS.map(t => t.id);
+  const c = countryById(country);
+  return Array.from({ length: c.tiers[tier - 1].size }, (_, i) => `${country}${tier}-${String(i + 1).padStart(2, '0')}`);
+}
+
+/* ---------- Erzeugte Vereine ---------- */
+
+const CITY: Record<CountryId, { a: string[]; b: string[] }> = {
+  de: { a: ['Sonn', 'Wald', 'Stein', 'Berg', 'Hohen', 'Linden', 'Eich', 'Rosen', 'Falken', 'Mühl', 'Kirch', 'Neu', 'Alt', 'Grün', 'Weiden', 'Buchen', 'Hasel', 'Tann'],
+        b: ['dorf', 'feld', 'hausen', 'burg', 'au', 'bach', 'heim', 'berg', 'stedt', 'brück', 'tal', 'hagen'] },
+  fr: { a: ['Saint-Clair', 'Belle', 'Mont', 'Val', 'Roche', 'Clair', 'Beau', 'Grand', 'Ville', 'Pont', 'Châtel', 'Fontaine', 'Mira', 'Lou', 'Sauve', 'Bois'],
+        b: ['-sur-Lot', 'fort', 'mont', 'ville', 'lieu', '-les-Pins', 'bourg', 'vallon', 'sac', '-la-Rivière', 'champ', 'roc'] },
+  en: { a: ['Ash', 'Brook', 'Kings', 'Mill', 'Stone', 'Thorn', 'Wick', 'Elm', 'Fair', 'Hollow', 'Red', 'Raven', 'North', 'Oak', 'Chester', 'Long'],
+        b: ['ford', 'ton', 'bury', 'field', 'wood', 'ham', 'bridge', 'dale', 'mouth', 'ley', 'worth', 'stead'] },
+};
+const CLUB: Record<CountryId, ((c: string) => string)[]> = {
+  de: [c => `RC ${c}`, c => `SC ${c}`, c => `RG ${c}`, c => `TSV ${c}`, c => `Rugby ${c}`, c => `${c} Wölfe`, c => `${c} Adler`],
+  fr: [c => `Stade ${c}`, c => `RC ${c}`, c => `US ${c}`, c => `AS ${c}`, c => `Racing ${c}`, c => `Olympique ${c}`, c => `${c} XV`],
+  en: [c => `${c} RFC`, c => `${c} Wanderers`, c => `${c} Rovers`, c => `${c} Lions`, c => `${c} Knights`, c => `${c} Falcons`, c => `${c} Harriers`],
+};
+/** Vereinsfarben (Name, Farbe) für erzeugte Vereine */
+export const KIT_COLORS: [string, string][] = [
+  ['Rot', '#c0392b'], ['Blau', '#2c6fb7'], ['Gold', '#d4a017'], ['Marine', '#1b2f5c'], ['Türkis', '#16a085'], ['Grau', '#6c7a89'], ['Lila', '#7d3c98'],
+  ['Grün', '#27ae60'], ['Himmelblau', '#5dade2'], ['Braun', '#8e5a2b'], ['Tannengrün', '#145a32'], ['Orange', '#e67e22'], ['Bordeaux', '#7b1e3a'], ['Pink', '#c2185b'], ['Schwarz', '#22262b'],
+];
+
+function generateTeam(c: Country, tier: number, i: number): LeagueTeam {
+  const t = c.tiers[tier - 1], seed = `${c.id}${tier}-${i}`;
+  // Städtenamen innerhalb eines Landes eindeutig: Index fortlaufend über alle Ligen des Landes
+  const offset = c.tiers.slice(0, tier - 1).reduce((a, x) => a + x.size, 0) + i - 1;
+  const cs = CITY[c.id];
+  const city = cs.a[(offset * 7) % cs.a.length] + cs.b[(offset * 5 + Math.floor(offset / cs.a.length)) % cs.b.length];
+  const h = hashOf(seed);
+  const name = CLUB[c.id][h % CLUB[c.id].length](city);
+  const [kit, color] = KIT_COLORS[(offset * 4 + tier) % KIT_COLORS.length];
+  // Stärke um die Spielklasse verteilt: −5 bis +5 um den Mittelwert, der Erste stärker als der Letzte
+  const spread = Math.round(5 - (10 * (i - 1)) / Math.max(1, t.size - 1)) + ((h >>> 3) % 3) - 1;
+  const capacity = Math.max(300, Math.round((t.capacity * (0.6 + ((h >>> 6) % 9) / 10)) / 100) * 100);
+  const short = city.replace(/[^A-Za-zÄÖÜäöüÉéÈèÂâÎîÔôÛû]/g, '').slice(0, 3).toUpperCase();
+  return {
+    id: `${c.id}${tier}-${String(i).padStart(2, '0')}`, name, short, city,
+    stadium: c.id === 'fr' ? `Stade de ${city}` : c.id === 'en' ? `${city} Park` : `Sportpark ${city}`,
+    capacity, level: t.base + spread, color, kit, names: c.id,
+  };
+}
+
 
 const FIRST: Record<Exclude<NamePool, 'mix'>, string[]> = {
   de: ['Jonas', 'Lukas', 'Felix', 'Tim', 'Moritz', 'Paul', 'Max', 'Leon', 'Jan', 'Nico', 'Tobias', 'Fabian', 'Niklas', 'Simon', 'David', 'Florian', 'Erik', 'Lars', 'Malte', 'Hannes'],

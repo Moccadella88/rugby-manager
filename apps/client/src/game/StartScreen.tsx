@@ -1,0 +1,156 @@
+import { useMemo, useState } from 'react';
+import {
+  COUNTRIES, KIT_COLORS, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, type CountryId, type NewGame,
+} from '@rugby/shared';
+import { CYCLE_LABEL, SLOTS, deleteSave, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
+
+type View = 'main' | 'new' | 'load' | 'save' | 'settings';
+
+interface Props {
+  /** Aus dem laufenden Spiel geöffnet: „Zurück zum Spiel“ und „Spiel speichern“ */
+  inGame: boolean;
+  /** Es gibt einen laufenden Spielstand (Weiterspielen) */
+  hasCurrent: boolean;
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  onContinue: () => void;
+  onNew: (ng: NewGame) => string | null;
+  onLoad: (slot: SlotId) => string | null;
+  onSave: (slot: SlotId) => string | null;
+}
+
+const fmtTime = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Startbildschirm: Neues Spiel, Spiel laden, Einstellungen (im Spiel auch Speichern und Zurück) */
+export function StartScreen(p: Props) {
+  const [view, setView] = useState<View>('main');
+  const [note, setNote] = useState<string | null>(null);
+  const go = (v: View) => { setNote(null); setView(v); };
+  return (
+    <main className="start" aria-label="Hauptmenü">
+      <div className="start-box">
+        <h1 className="start-title">Rugby-Manager</h1>
+        {view === 'main' && (
+          <div className="start-menu">
+            {p.inGame && <button className="go" onClick={p.onContinue}>Zurück zum Spiel ▸</button>}
+            {!p.inGame && p.hasCurrent && <button className="go" onClick={p.onContinue}>Weiterspielen ▸</button>}
+            <button onClick={() => go('new')}>Neues Spiel</button>
+            <button onClick={() => go('load')}>Spiel laden</button>
+            {p.inGame && <button onClick={() => go('save')}>Spiel speichern</button>}
+            <button onClick={() => go('settings')}>Einstellungen</button>
+          </div>
+        )}
+        {view !== 'main' && <button className="ghost back" onClick={() => go('main')}>← Zurück</button>}
+        {note && <p className="start-note" role="status">{note}</p>}
+        {view === 'new' && <NewGameView hasCurrent={p.hasCurrent} onStart={ng => { const err = p.onNew(ng); if (err) setNote(err); }} />}
+        {view === 'load' && <SlotList mode="load" onPick={slot => { const err = p.onLoad(slot); if (err) setNote(err); }} />}
+        {view === 'save' && <SlotList mode="save" onPick={slot => { const err = p.onSave(slot); setNote(err ?? `Gespeichert in Platz ${slot}.`); }} />}
+        {view === 'settings' && <SettingsView s={p.settings} onChange={p.onSettings} />}
+      </div>
+    </main>
+  );
+}
+
+function SlotList({ mode, onPick }: { mode: 'load' | 'save'; onPick: (slot: SlotId) => void }) {
+  const [saves, setSaves] = useState(listSaves);
+  const slots: SlotId[] = mode === 'load' ? ['auto', ...SLOTS] : [...SLOTS];
+  return (
+    <div className="panel slots">
+      <h2>{mode === 'load' ? 'Spiel laden' : 'Spiel speichern'}</h2>
+      <ul>
+        {slots.map(id => {
+          const sv = saves[id];
+          return (
+            <li key={id} className={sv ? '' : 'empty'}>
+              <div className="slot-info">
+                <b>{id === 'auto' ? 'Automatisch gespeichert' : `Platz ${id}`}</b>
+                <small>{sv ? `${sv.label} · gespeichert ${fmtTime(sv.savedAt)}` : 'leer'}</small>
+              </div>
+              {mode === 'load'
+                ? <>{sv && <button className="go" onClick={() => onPick(id)}>Laden</button>}{sv && <button className="ghost" onClick={() => { deleteSave(id); setSaves(listSaves()); }}>Löschen</button>}</>
+                : <button className="go" onClick={() => { onPick(id); setSaves(listSaves()); }}>{sv ? 'Überschreiben' : 'Hier speichern'}</button>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function SettingsView({ s, onChange }: { s: Settings; onChange: (s: Settings) => void }) {
+  return (
+    <div className="panel">
+      <h2>Einstellungen</h2>
+      <label className="set-row"><input type="checkbox" checked={s.autosave} onChange={e => onChange({ ...s, autosave: e.target.checked })} /> Automatisch speichern</label>
+      <label className="set-row">Zyklus
+        <select value={s.cycle} disabled={!s.autosave} onChange={e => onChange({ ...s, cycle: e.target.value as AutoCycle })}>
+          {(Object.keys(CYCLE_LABEL) as AutoCycle[]).map(k => <option key={k} value={k}>{CYCLE_LABEL[k]}</option>)}
+        </select>
+      </label>
+      <p className="muted">Gespeichert wird in den Platz „Automatisch gespeichert“. Deine fünf eigenen Speicherplätze bleiben unberührt.</p>
+    </div>
+  );
+}
+
+function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (ng: NewGame) => void }) {
+  const [mode, setMode] = useState<'takeover' | 'found' | null>(null);
+  const [country, setCountry] = useState<CountryId>('fr');
+  const [tier, setTier] = useState(1);
+  const [team, setTeam] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [city, setCity] = useState('');
+  const [color, setColor] = useState(0);
+  const c = countryById(country);
+  const choices = useMemo(() => tierChoices(country, tier).map(t => ({ t, str: Math.round(squadStrength(leagueSquad(t.id)).overall) })).sort((a, b) => b.str - a.str), [country, tier]);
+  const warn = hasCurrent ? <p className="muted">Das laufende Spiel wird ersetzt. Speichere es vorher, wenn du es behalten willst.</p> : null;
+  const countryPick = (
+    <div className="seg" role="group" aria-label="Land">
+      {COUNTRIES.map(x => <button key={x.id} className={country === x.id ? 'on' : ''} aria-pressed={country === x.id} onClick={() => { setCountry(x.id); setTier(mode === 'found' ? bottomTier(x) : 1); setTeam(null); }}>{x.name}</button>)}
+    </div>
+  );
+  if (!mode) return (
+    <div className="ng-modes">
+      <button className="panel ng-mode" onClick={() => setMode('takeover')}><b>Verein übernehmen</b><span>Übernimm einen bestehenden Verein in einer der Ligen von Frankreich, Deutschland oder England.</span></button>
+      <button className="panel ng-mode" onClick={() => { setMode('found'); setTier(bottomTier(c)); }}><b>Eigenen Verein gründen</b><span>Name, Stadt und Vereinsfarbe wählst du selbst. Der Verein beginnt in der untersten Liga des gewählten Landes.</span></button>
+    </div>
+  );
+  if (mode === 'takeover') return (
+    <div className="panel ng">
+      <h2>Verein übernehmen</h2>
+      {countryPick}
+      <div className="seg" role="group" aria-label="Liga">
+        {c.tiers.map((t, i) => <button key={t.name} className={tier === i + 1 ? 'on' : ''} aria-pressed={tier === i + 1} onClick={() => { setTier(i + 1); setTeam(null); }}>{t.name}</button>)}
+      </div>
+      <ul className="ng-teams">
+        {choices.map(({ t, str }) => (
+          <li key={t.id}>
+            <button className={team === t.id ? 'on' : ''} aria-pressed={team === t.id} onClick={() => setTeam(t.id)}>
+              <span className="crest" style={{ background: t.color }} aria-hidden="true">{t.short}</span>
+              <span className="ng-name"><b>{t.name}</b><small>{t.stadium}, {t.capacity.toLocaleString('de-DE')} Plätze</small></span>
+              <span className="ovr">Stärke {str}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {warn}
+      <div className="btns"><button className="go" disabled={!team} onClick={() => team && onStart({ mode: 'takeover', country, tier, team })}>Spiel starten ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
+    </div>
+  );
+  return (
+    <div className="panel ng">
+      <h2>Eigenen Verein gründen</h2>
+      <label className="set-row">Vereinsname <input value={name} maxLength={32} placeholder="z. B. RC Lindenau" onChange={e => setName(e.target.value)} /></label>
+      <label className="set-row">Stadt <input value={city} maxLength={28} placeholder="z. B. Lindenau" onChange={e => setCity(e.target.value)} /></label>
+      <div className="set-row">Vereinsfarbe
+        <div className="swatches" role="group" aria-label="Vereinsfarbe">
+          {KIT_COLORS.map(([kn, col], i) => <button key={kn} className={color === i ? 'on' : ''} aria-pressed={color === i} title={kn} aria-label={kn} style={{ background: col }} onClick={() => setColor(i)} />)}
+        </div>
+      </div>
+      {countryPick}
+      <p className="muted">Start in der {c.tiers[bottomTier(c) - 1].name} ({c.name}), der untersten Spielklasse. Dein Verein ersetzt dort einen bestehenden Verein und ist zu Beginn eher schwach.</p>
+      {warn}
+      <div className="btns"><button className="go" disabled={name.trim().length < 3 || city.trim().length < 2} onClick={() => onStart({ mode: 'found', club: { name, city, color, country } })}>Verein gründen ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
+    </div>
+  );
+}
+

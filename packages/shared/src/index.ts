@@ -26,3 +26,5 @@ export * from './league/events.ts';
 export * from './league/season.ts';
 export * from './league/watch.ts';
 export * from './match/sides.ts';
+export * from './league/world.ts';
+export * from './league/newgame.ts';

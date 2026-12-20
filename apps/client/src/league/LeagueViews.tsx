@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import {
+import { teamsOf,
   SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, sessionLabel, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
 } from '@rugby/shared';
@@ -9,10 +9,11 @@ export type ManagerPage = 'season' | 'table' | 'fixtures' | 'lineup' | 'training
 const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training']];
 
 /** Navigation zwischen den Managerseiten */
-export function ManagerNav({ page, onPage, season }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season }) {
+export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {
   const due = dueFixture(season);
   return (
     <nav className="mnav" aria-label="Managerseiten">
+      {onMenu && <button className="menu-btn" onClick={onMenu} title="Hauptmenü: Speichern, Laden, Einstellungen, neues Spiel" aria-label="Hauptmenü">☰</button>}
       {PAGES.map(([id, label]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)}>{label}</button>)}
       {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')}>Spieltag ▸</button>}
     </nav>
@@ -74,7 +75,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>{longDate(season.date)}</h1><p>{teamById(season.user).name} · Saison {season.label} · {tbl[myPos - 1].played ? `Platz ${myPos}` : 'Saisonstart'} · {injured ? `${injured} verletzt` : 'alle fit'}</p></div>
+        <div className="ttl"><h1>{longDate(season.date)}</h1><p>{teamById(season.user).name} · {season.league?.name ?? 'Élite 1'} · Saison {season.label} · {tbl[myPos - 1].played ? `Platz ${myPos}` : 'Saisonstart'} · {injured ? `${injured} verletzt` : 'alle fit'}</p></div>
         <div className="btns lu-top">
           {running
             ? <button className="go" onClick={onStop}>Stopp ■</button>
@@ -168,12 +169,12 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
 
 function MiniTable({ season }: { season: Season }) {
   const tbl = table(season), me = tbl.findIndex(r => r.team === season.user);
-  const show = tbl.map((r, i) => ({ r, i })).filter(({ i }) => i < 6 || Math.abs(i - me) <= 1 || i >= 12);
+  const show = tbl.map((r, i) => ({ r, i })).filter(({ i }) => i < 6 || Math.abs(i - me) <= 1 || i >= tbl.length - 2);
   return (
     <table className="tbl mini">
       <tbody>
         {show.map(({ r, i }, k) => (
-          <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1)?.cls ?? ''}${k > 0 && show[k - 1].i !== i - 1 ? ' gap' : ''}`}>
+          <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length)?.cls ?? ''}${k > 0 && show[k - 1].i !== i - 1 ? ' gap' : ''}`}>
             <td>{i + 1}</td><td><Crest id={r.team} /> {teamById(r.team).short}</td><td>{r.played}</td><td><b>{r.points}</b></td>
           </tr>
         ))}
@@ -193,14 +194,14 @@ export function TableView({ season }: { season: Season }) {
   const tbl = table(season);
   return (
     <>
-      <header className="top"><div className="ttl"><h1>Tabelle</h1><p>Saison {season.label} · Sieg 4 Punkte, Remis 2, Bonuspunkt für 3 Versuche mehr als der Gegner oder eine Niederlage mit höchstens 5 Punkten</p></div></header>
+      <header className="top"><div className="ttl"><h1>Tabelle</h1><p>{season.league?.name ?? 'Élite 1'} · Saison {season.label} · Sieg 4 Punkte, Remis 2, Bonuspunkt für 3 Versuche mehr als der Gegner oder eine Niederlage mit höchstens 5 Punkten</p></div></header>
       <main className="game single">
         <div className="panel tbl-wrap">
           <table className="tbl">
             <thead><tr><th>#</th><th>Verein</th><th title="Spiele">Sp</th><th title="Siege">S</th><th title="Unentschieden">U</th><th title="Niederlagen">N</th><th title="Punkte erzielt">+</th><th title="Punkte kassiert">−</th><th title="Differenz">Diff</th><th title="Versuche">V</th><th title="Bonuspunkte">BP</th><th>Pkt</th><th>Form</th></tr></thead>
             <tbody>
               {tbl.map((r, i) => (
-                <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1)?.cls ?? ''}`} title={zone(i + 1)?.label}>
+                <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length)?.cls ?? ''}`} title={zone(i + 1, tbl.length)?.label}>
                   <td>{i + 1}</td><td className="tn"><Crest id={r.team} /> {teamById(r.team).name}</td><td>{r.played}</td><td>{r.won}</td><td>{r.drawn}</td><td>{r.lost}</td>
                   <td>{r.pf}</td><td>{r.pa}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td><td>{r.tf}</td><td>{r.bonus}</td><td><b>{r.points}</b></td><td><FormChips form={formOf(season, r.team).map(x => x.r)} /></td>
                 </tr>
@@ -223,7 +224,7 @@ export function FixturesView({ season }: { season: Season }) {
   const st = fs[0]?.stage ?? 'league';
   return (
     <>
-      <header className="top"><div className="ttl"><h1>Spielplan</h1><p>{STAGE_LABEL[st]}{st === 'league' ? ` ${round} von 26` : ''} · {fs[0] ? longDate(fs[0].date) : ''}</p></div>
+      <header className="top"><div className="ttl"><h1>Spielplan</h1><p>{STAGE_LABEL[st]}{st === 'league' ? ` ${round} von ${(teamsOf(season).length - 1) * 2}` : ''} · {fs[0] ? longDate(fs[0].date) : ''}</p></div>
         <div className="btns lu-top">
           <button className="ghost" onClick={() => setRound(r => Math.max(rounds[0], r - 1))} disabled={round <= rounds[0]}>◂ Zurück</button>
           <select value={round} onChange={e => setRound(Number(e.target.value))} aria-label="Spieltag">
