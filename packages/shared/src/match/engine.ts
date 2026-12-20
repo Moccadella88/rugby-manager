@@ -26,6 +26,8 @@ import {
 import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, PASS_BASE, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { prefersStep, runLine, runStyle } from './runlines.ts';
+import { fieldPos } from './fieldpos.ts';
+import { KICK_WHAT, backfield, guestStyle, kickChance, kickTarget, liveStyle, penaltyChoice, pickKick, zoneOf, ZONE_LABEL, type KickKind } from './kicking.ts';
 import { culpritWeight, disOf, foulFactor, groupFoulFactor, visionOf } from './mental.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
@@ -76,7 +78,6 @@ export function applyCommand(state: MatchState, cmd: Command, _dtMs = 0): Comman
   return { state: s, events: e.finish() };
 }
 
-const grubTarget = (what: string): boolean => what.includes('Grubber');
 
 /** Welche Plätze nach einem Ruck zuerst leer bleiben, wenn Spieler am Ruck gebunden sind */
 const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1', 'h4', 'h2', 'h15', 'h10'];
@@ -383,8 +384,10 @@ export class MatchEngine {
         if (cmd.blitz !== undefined && !['none', 'space', 'ball'].includes(cmd.blitz)) throw new RuleError('Unbekannte Blitz-Einstellung.');
         if (cmd.depth !== undefined && !['deep', 'normal', 'flat'].includes(cmd.depth)) throw new RuleError('Unbekannte Tiefe der Hintermannschaft.');
         if (cmd.ruckSpeed !== undefined && !['fast', 'normal', 'slow'].includes(cmd.ruckSpeed)) throw new RuleError('Unbekanntes Ruck-Tempo.');
+        if (cmd.kicking !== undefined && !['territory', 'balanced', 'possession'].includes(cmd.kicking)) throw new RuleError('Unbekanntes Kickspiel.');
+        if (cmd.risk !== undefined && !['safe', 'normal', 'bold'].includes(cmd.risk)) throw new RuleError('Unbekannte Risikobereitschaft.');
         const prev = this.s.tactics ?? { kickoff: 'splitTop' as KickoffStyle };
-        const next = { ...prev, ...Object.fromEntries(Object.entries({ kickoff: cmd.kickoff, blitz: cmd.blitz, depth: cmd.depth, ruckSpeed: cmd.ruckSpeed }).filter(([, v]) => v !== undefined)) };
+        const next = { ...prev, ...Object.fromEntries(Object.entries({ kickoff: cmd.kickoff, blitz: cmd.blitz, depth: cmd.depth, ruckSpeed: cmd.ruckSpeed, kicking: cmd.kicking, risk: cmd.risk }).filter(([, v]) => v !== undefined)) };
         this.s.tactics = next as typeof prev;
         if (cmd.kickoff) {
           this.log(`Taktik: Kick-off-Aufstellung ${KICKOFF_TEXT[cmd.kickoff]}.`);
@@ -393,6 +396,8 @@ export class MatchEngine {
         }
         if (cmd.blitz) this.log(`Taktik: Abwehr am Ruck ${cmd.blitz === 'none' ? 'ohne Blitz' : cmd.blitz === 'space' ? 'mit Blitz (Raum)' : 'mit Blitz (Ball)'}.`);
         if (cmd.depth) this.log(`Taktik: Hintermannschaft im Angriff ${cmd.depth === 'deep' ? 'tief' : cmd.depth === 'flat' ? 'flach' : 'normal'}.`);
+        if (cmd.kicking) this.log(`Taktik: Kickspiel ${cmd.kicking === 'territory' ? 'auf Raumgewinn' : cmd.kicking === 'possession' ? 'auf Ballbesitz' : 'ausgewogen'}.`);
+        if (cmd.risk) this.log(`Taktik: Risiko ${cmd.risk === 'safe' ? 'sicher' : cmd.risk === 'bold' ? 'mutig' : 'normal'}.`);
         if (cmd.ruckSpeed) this.log(`Taktik: Ball aus dem Ruck ${cmd.ruckSpeed === 'fast' ? 'schnell' : cmd.ruckSpeed === 'slow' ? 'langsam (sicher)' : 'normal'}.`);
         return;
       }
@@ -1300,7 +1305,7 @@ export class MatchEngine {
     this.s.flags.adv = null; this.s.flags.gadv = null;
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('PENALTY');
-    this.log(`Penalty für ${this.s.teamNames.h} bei ${Math.round(x)} m. Grund: ${why}.`, 'ok');
+    this.log(`Penalty für ${this.s.teamNames.h}, ${fieldPos(x)}. Grund: ${why}.`, 'ok');
     this.s.flags.penWhy = why;
     const k = this.bestKicker('h');
     this.log(`Nr. ${k.n} ${k.name} führt aus (beste Kickwerte im Team).`);
@@ -1328,10 +1333,12 @@ export class MatchEngine {
   /** Penalty des Gasts nach der Bestätigung ausführen. */
   penaltyAwayGo(x: number, y: number): void {
     const k = this.bestKicker('g');
-    if (x <= 45 && !k.off) {
+    // Spielintelligenz: aufs Tor in Reichweite; kurz vor Schluss mit Rückstand oder als mutiges Team nahe am Malfeld lieber ins Aus (Lineout und Maul)
+    const pick = penaltyChoice(this.s, 'g', zoneOf('g', x), dist({ x, y }, OWN_POSTS), liveStyle(guestStyle(this.s), this.s, 'g'));
+    if (pick === 'goal' && !k.off) {
       const ge = this.guestGoalExtra({ x, y });
       const d = dist({ x, y }, OWN_POSTS), diff = 2 + Math.floor(d / 10) + Math.floor(Math.abs(y - 35) / 12) + ge.pen;
-      this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick aufs Tor${ge.note}.`, 'bad');
+      this.log(`Penalty für ${this.s.teamNames.g}, ${fieldPos(x)}: Kick aufs Tor${ge.note}.`, 'bad');
       this.anim(600, [[k, { x, y }]], { to: { x: x + 0.9, y: y - 0.9 }, h: 0 });
       this.hold(k.id);
       const gt = this.trait(k, 'goal'), roll = this.d6(), tot = Math.round((roll + k.kck + gt.bonus) * 10) / 10, ok = tot >= diff;
@@ -1347,7 +1354,7 @@ export class MatchEngine {
       this.log('Gast verfehlt, der Ball ist im Malfeld tot: 22-m-Drop-out für Heim.');
       return this.dropOut('h');
     }
-    this.log(`Penalty für ${this.s.teamNames.g} bei ${Math.round(x)} m: Kick to Touch.`, 'bad');
+    this.log(`Penalty für ${this.s.teamNames.g}, ${fieldPos(x)}: Kick to Touch.`, 'bad');
     return this.lineout(Math.max(x - 25, 15), y < 35 ? 0 : H, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein.', true);
   }
 
@@ -1399,7 +1406,7 @@ export class MatchEngine {
     if (feed === 'h' && f.gadv) { this.advBackGuest(why); return; }
     x = clamp(x, 15, 105); y = clamp(y, 5, 65);
     this.banner('SCRUM');
-    this.log(`${why} Scrum bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[feed]}.`);
+    this.log(`${why} Scrum ${fieldPos(x)}, Einwurf ${this.s.teamNames[feed]}.`);
     const law = scrumLaw(why, feed);
     if (law) this.explain(law);
     if (!ask || !this.s.scrumNotice) return this.scrumGo(x, y, feed);
@@ -1768,7 +1775,7 @@ export class MatchEngine {
   lineoutStart(x: number, edgeY: number, thr: TeamId, why?: string): void {
     this.addTime(STOP.lineout);
     this.banner('LINEOUT');
-    this.log(`Lineout bei ${Math.round(x)} m, Einwurf ${this.s.teamNames[thr]}.`);
+    this.log(`Lineout ${fieldPos(x)}, Einwurf ${this.s.teamNames[thr]}.`);
     if (why) this.explain(why);
     const count = thr === 'g' ? (this.rnd() < 0.7 ? 7 : 4) : 7;
     this.lineoutForm(x, edgeY, thr, count);
@@ -2697,11 +2704,12 @@ export class MatchEngine {
       if (!carry) this.aiReform(at.x, at.y);
       return fn();
     };
-    if (phase >= 10) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
-    // Eigene 22: meist befreien; Mittelfeld: gemischt; in der Heim-Hälfte: angreifen
-    // (kalibriert auf World-Rugby-Werte: rund 23 Kicks aus der Hand je Team und Spiel)
-    let kickP = at.x >= OPP_22 ? 0.5 : at.x >= HALFWAY ? 0.16 : at.x >= 35 ? 0.06 : 0.03;
-    kickP += phase * 0.045;
+    // Spielintelligenz (kicking.ts): Eigene 22 befreien, eigene Hälfte Raumgewinn, gegnerische Hälfte geduldig Phasen spielen
+    // und nur in freien Raum kicken; in der gegnerischen 22 droht beim sauberen Fang eine Mark
+    const style = liveStyle(guestStyle(this.s), this.s, 'g'), zone = zoneOf('g', at.x), bf = backfield(this.s, 'g', at);
+    // Viele Phasen ohne Raumgewinn in der eigenen Hälfte: dann doch kicken
+    if (phase >= 12 && (zone === 'own22' || zone === 'ownHalf')) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
+    const kickP = kickChance(zone, phase, style, bf.open);
     const dgK = this.P('g10');
     if (phase > 0 && at.x <= 40 && !dgK.off && dist(at, OWN_POSTS) <= 35 && this.rnd() < 0.07) return kickNow(() => this.aiDropGoal(at, phase));
     if (this.rnd() < kickP) return kickNow(() => this.aiKick(this.P(this.s.carrier), at));
@@ -3160,19 +3168,19 @@ export class MatchEngine {
     const kicker = this.aiKickerByPass(k, ['g10', 'g15']);
     const ch = kickBlockChance(this.s, kicker, false, [...this.bound]);
     if (ch && this.rnd() < ch) return this.chargeDown(kicker, false, ch);
-    const own22 = kicker.x >= OPP_22, r = this.rnd();
-    let T: Vec, what: string;
-    if (own22 && r < 0.6) { T = { x: kicker.x - 30 - this.rnd() * 15, y: kicker.y < 35 ? -3 : H + 3 }; what = 'kickt zur Seitenlinie'; }
-    else if (r < 0.45) { T = { x: kicker.x - 20 - this.rnd() * 10, y: clamp(kicker.y + (this.rnd() - 0.5) * 20, 8, 62) }; what = 'schlägt einen hohen Box-Kick zum Erobern'; }
-    else if (r < 0.65) { T = { x: kicker.x - 10 - this.rnd() * 8, y: clamp(kicker.y + (this.rnd() - 0.5) * 16, 6, 64) }; what = 'setzt einen flachen Grubber hinter die Abwehr'; }
-    else {
-      // Langer Kick in den Raum, wo kein Heim-Spieler steht
-      const ys = [12, 35, 58], best = ys.reduce((a, y) => (Math.min(...this.team('h').map(p => dist(p, { x: kicker.x - 40, y }))) > Math.min(...this.team('h').map(p => dist(p, { x: kicker.x - 40, y: a }))) ? y : a));
-      T = { x: kicker.x - 35 - this.rnd() * 15, y: best + (this.rnd() - 0.5) * 10 }; what = 'kickt lang in den freien Raum';
+    const style = liveStyle(guestStyle(this.s), this.s, 'g'), zone = zoneOf('g', kicker.x), bf = backfield(this.s, 'g', kicker);
+    const kind: KickKind = pickKick(zone, style, bf.open, kicker, this.rnd());
+    let T: Vec = kickTarget(kind, 'g', kicker, bf, () => this.rnd());
+    const what = KICK_WHAT[kind];
+    if (kind === 'long') {
+      // Langer Kick dorthin, wo kein Heim-Spieler steht (Breite), Länge wie gewählt
+      const ys = [12, 35, 58], best = ys.reduce((a, y) => (Math.min(...this.team('h').map(p => dist(p, { x: T.x, y }))) > Math.min(...this.team('h').map(p => dist(p, { x: T.x, y: a }))) ? y : a));
+      T = { x: T.x, y: best + (this.rnd() - 0.5) * 10 };
     }
-    // Nur der Grubber zielt bewusst ins Malfeld, andere Kicks sollen im Feld landen
-    T = { x: clamp(T.x, grubTarget(what) ? 2 : OWN_TRY + 6, 118), y: T.y };
-    const grub = what.includes('Grubber');
+    this.log(`Gast in der ${ZONE_LABEL[zone]}: ${zone === 'own22' ? 'Befreiungskick.' : zone === 'ownHalf' ? 'Kick für den Raumgewinn.' : bf.open ? 'Das Hinterfeld von Rot ist offen, Kick in den freien Raum.' : 'Taktischer Kick.'}`);
+    // Nur Grubber, Chip und Cross-Kick zielen bewusst bis ins Malfeld, andere Kicks sollen im Feld landen
+    T = { x: clamp(T.x, kind === 'grubber' || kind === 'chip' || kind === 'cross' ? 2 : OWN_TRY + 6, 118), y: T.y };
+    const grub = kind === 'grubber';
     this.stat('g', 'kicks');
     const box = what.includes('Box-Kick');
     const dd = dist(kicker, T), roll = this.d6(), tot = roll + kicker.kck + this.morale(kicker.team) + (box ? BOX_SKILL : 0) + this.trait(kicker, box ? 'box' : 'kick').bonus, diff = (box ? Math.floor(dd / 20) : 1 + Math.floor(dd / 15)) + kickSideMalus(kicker, 'g', kicker, T);
@@ -3181,7 +3189,7 @@ export class MatchEngine {
     const wd = grub ? { x: 0, y: 0 } : windDrift(this.s.wind, kicker, T);
     const L = { x: clamp(T.x + wd.x + Math.cos(a) * sc, 0.5, W - 0.5), y: T.y + wd.y + Math.sin(a) * sc };
     this.log(`Gast Nr. ${kicker.n} ${kicker.name} ${what} (W6 ${roll} + Kicken ${kicker.kck}).`, 'bad');
-    return this.flyAndLand(kicker, L, { grub, box });
+    return this.flyAndLand(kicker, L, { grub, box: box || kind === 'chip', cross: kind === 'cross' });
   }
 
   /**
@@ -3568,7 +3576,7 @@ export class MatchEngine {
     this.explain(why);
     if (def === 'h') {
       this.s.flags.deadChoice = { x: from.x, y: from.y };
-      this.log(`Der Ball geht im Rot-Malfeld ins Aus. Rot wählt: Scrum bei ${Math.round(from.x - OWN_TRY)} m (Abstoßpunkt) oder 22-m-Drop-out.`, 'ok');
+      this.log(`Der Ball geht im Rot-Malfeld ins Aus. Rot wählt: Scrum ${fieldPos(from.x)} (Abstoßpunkt) oder 22-m-Drop-out.`, 'ok');
       return;
     }
     // Weiß verteidigt: Scrum, wenn der Abstoßpunkt außerhalb der eigenen 22 liegt

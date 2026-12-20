@@ -424,7 +424,7 @@ test('Direkt ins Aus von außerhalb der 22: Lineout auf Höhe des Kicks', () => 
   const l = logs(res.events);
   if (l.some(t => t.includes('springt ins Seitenaus') || t.includes('Ball kommt auf'))) return; // Kick landete im Feld (Streuung)
   assert.ok(l.some(t => t.includes('kein Raumgewinn')), l.join(' / '));
-  assert.ok(l.some(t => /Lineout bei 50 m/.test(t)), l.join(' / '));
+  assert.ok(l.some(t => /Lineout 10 m in der Hälfte von Rot/.test(t)), l.join(' / '));
 });
 
 test('Direkt ins Aus aus der eigenen 22: Raumgewinn, außer der Ball wurde selbst in die 22 getragen', () => {
@@ -1295,7 +1295,7 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
     // 9 passt zur 10: Das Scrum öffnet sich. Die Flanker sprinten los, die übrigen Stürmer stehen erst auf und folgen langsam
     const r = applyCommand(e.s, { type: 'turn', orders: [{ player: 'h9', type: 'pass', to: 'h10' }] });
     assert.ok(r.events.some(x => x.type === 'log' && /Das Scrum öffnet sich/.test(x.text)));
-    if (r.events.some(x => x.type === 'log' && /Scrum bei|Penalty für/.test(x.text))) continue;
+    if (r.events.some(x => x.type === 'log' && /Scrum (an |im |\d)|Penalty für/.test(x.text))) continue;
     const anims = r.events.filter(x => x.type === 'anim');
     // Die Bewegung aus dem Scrum (nicht der Passflug, in dem die Linie nach vorn läuft)
     const first = anims.find(a => a.type === 'anim' && a.moves.length > 5 && !a.ball);

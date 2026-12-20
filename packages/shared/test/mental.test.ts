@@ -66,3 +66,13 @@ test('Schwache Seite: Einzeltraining gleicht die schwache Hand an, der Malus sin
   assert.equal(handOf(full), 'B');
   assert.equal(passSideMalus(full, 'h', from, weakTo), 0);
 });
+
+test('Feldposition: zwischen Mittellinie und 22 ab der Mittellinie gezählt, in der 22 als Abstand zur Mallinie', async () => {
+  const { fieldPos } = await import('../src/index.ts');
+  assert.equal(fieldPos(60), 'an der Mittellinie');
+  assert.equal(fieldPos(48), '12 m in der Hälfte von Rot');
+  assert.equal(fieldPos(32), 'an der 22-m-Linie von Rot');
+  assert.equal(fieldPos(20), '10 m vor dem Malfeld von Rot');
+  assert.equal(fieldPos(100), '10 m vor dem Malfeld von Weiß');
+  assert.equal(fieldPos(75), '15 m in der Hälfte von Weiß');
+});

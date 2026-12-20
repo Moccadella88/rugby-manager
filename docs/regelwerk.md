@@ -736,3 +736,22 @@ Trainiert werden die mentalen Werte nebenbei: Disziplin im Standardtraining, Spi
 ## Schwache Hand und schwacher Fuß trainieren
 
 Im Einzeltraining gibt es die Programme **Schwache Hand** und **Schwacher Fuß**. Jede Einheit gleicht die schwache Seite um bis zu 1 Prozentpunkt an (junge, frische Spieler schneller, ältere langsamer). Der Malus für Pässe und Kicks zur schwachen Seite sinkt im gleichen Verhältnis; bei 100 % gilt der Spieler als beidhändig bzw. beidfüßig. Der Fortschritt steht in der Aufstellung und in der Spielerkarte, z. B. „Rechtshänder (links 40 %)“.
+
+## Kickspiel und Spielintelligenz
+
+Beide Teams entscheiden nach Feldzone, Taktik, Spielstand und freiem Raum, ob und wie sie kicken (gilt für den Gast immer, für dein Team, wenn du simulierst oder zuschaust):
+
+| Zone | Verhalten |
+|---|---|
+| Eigene 22 | Befreien, meist direkt ins Aus (Raumgewinn nur aus der eigenen 22, Law 18), sonst Box-Kick oder langer Kick |
+| Eigene Hälfte | Kicks für den Raumgewinn: lang ins Feld oder Box-Kick zum Erobern. Nach vielen Phasen ohne Raumgewinn steigt die Kick-Lust |
+| Gegnerische Hälfte | Geduldig Phasen spielen. Gekickt wird nur taktisch: Chip, Grubber oder langer Kick, wenn das Hinterfeld offen ist (kein Verteidiger 12 m hinter dem Ball) |
+| Gegnerische 22 | Fast nie, denn ein sauber gefangener Kick erlaubt dort eine Mark (Law 17). Höchstens Grubber oder Cross-Kick auf den freien Flügel |
+
+Lange Kicks und Box-Kicks aus dem Spiel zielen deshalb immer vor die gegnerische 22.
+
+**Taktik:** Unter Taktik stellst du *Kickspiel* (Raumgewinn, ausgewogen, Ballbesitz) und *Risiko* (sicher, normal, mutig) ein. Mutige Teams versuchen mehr Offloads, kicken öfter in freien Raum und gehen nahe am Malfeld mit dem Straftritt lieber in die Lineout. Jeder Gegner hat einen eigenen, festen Stil.
+
+**Spielstand und Restzeit:** In den letzten 15 % der Spielzeit behält ein zurückliegendes Team den Ball und kickt Straftritte bei mehr als 3 Punkten Rückstand ins Aus statt aufs Tor. Ein knapp führendes Team spielt sicher und sucht Raumgewinn.
+
+**Feldposition in den Texten:** Zwischen Mittellinie und 22 wird ab der Mittellinie gezählt („12 m in der Hälfte von Rot“), innerhalb der 22 als Abstand zur Mallinie („8 m vor dem Malfeld von Rot“).

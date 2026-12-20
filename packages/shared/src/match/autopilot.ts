@@ -9,6 +9,7 @@ import { RuleError, canOffload, canPass, findPlayer } from './rules.ts';
 import { BACK_STEP, FWD_STEP, isBack, runLine, runStyle } from './runlines.ts';
 import type { Command, MatchState, Order } from './types.ts';
 import { findsSpace, offloadTry, visionOf } from './mental.ts';
+import { backfield, homeStyle, kickChance, kickTarget, kicksWell, liveStyle, penaltyChoice, pickKick, zoneOf } from './kicking.ts';
 
 /**
  * Autopilot für Heim („Spiel verlassen und den Rest simulieren“): einfache, regelkonforme Entscheidungen
@@ -39,7 +40,13 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   const c = findPlayer(s, s.carrier);
   if (c.team !== 'h' || (s.ball.held !== c.id && f.ground?.id !== c.id)) return { type: 'turn', orders: [] };
   if (f.ground?.id === c.id) return { type: 'turn', orders: [] };
-  if (f.pen === c.id) return dist(c, POSTS) <= 40 ? { type: 'goal' } : { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + 30, y: c.y < 35 ? -2 : 72, free: true, pen: true }] };
+  const style = liveStyle(homeStyle(s), s, 'h'), zone = zoneOf('h', c.x);
+  if (f.pen === c.id) {
+    // Straftritt: aufs Tor in Reichweite, sonst ins Aus (Lineout); kurz vor Schluss mit Rückstand auf den Versuch
+    const pick = penaltyChoice(s, 'h', zone, dist(c, POSTS), style);
+    if (pick === 'goal') return { type: 'goal' };
+    return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: Math.min(c.x + 30, 104), y: c.y < 35 ? -2 : 72, free: true, pen: true }] };
+  }
   if (f.fk === c.id) return { type: 'turn', orders: [{ player: c.id, type: 'run', x: c.x + 8, y: c.y }] };
   if (f.contact) {
     const off = s.players.find(p => canOffload(c, p));
@@ -47,12 +54,24 @@ export function autoCommand(s: MatchState, r: Rng): Command {
     // Tendenz wie im echten Spiel: Backs weichen eher aus (Side-Step), Stürmer gehen eher mit Kraft in den Kontakt
     const how = r.next() < (isBack(c) ? BACK_STEP : FWD_STEP) ? 'step' : 'power';
     // Kreative Ballträger versuchen öfter den Offload
-    const o: Order = off && u < offloadTry(c) ? { player: c.id, type: 'contact', how: 'offload', to: off.id } : { player: c.id, type: 'contact', how: u < 0.85 ? how : 'ground' };
+    const riskM = style.risk === 'bold' ? 1.6 : style.risk === 'safe' ? 0.4 : 1;
+    const o: Order = off && u < offloadTry(c) * riskM ? { player: c.id, type: 'contact', how: 'offload', to: off.id } : { player: c.id, type: 'contact', how: u < 0.85 ? how : 'ground' };
     return { type: 'turn', orders: [o] };
   }
   const u = r.next();
-  // Tief in der eigenen Hälfte: weit kicken
-  if (c.x < 35 && u < 0.6) return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + kickRange(c) * 0.85, y: c.y + (r.next() - 0.5) * 20 }] };
+  // Kicken nach Feldzone und Taktik (kicking.ts): eigene 22 befreien, eigene Hälfte Raumgewinn, vorne nur in freien Raum.
+  // Kicken die Spieler, die es können (9, 10, 12, 15), in der eigenen 22 notfalls jeder
+  if (kicksWell(c) || zone === 'own22') {
+    const bf = backfield(s, 'h', c), phase = Math.max(0, (f.phaseNo ?? 1) - 1);
+    if (u < kickChance(zone, phase, style, bf.open) * (kicksWell(c) ? 1 : 0.5)) {
+      const kind = pickKick(zone, style, bf.open, c, r.next());
+      const t = kickTarget(kind, 'h', c, bf, () => r.next());
+      const max = kickRange(c);
+      // Nicht weiter zielen, als der Spieler kicken kann
+      const d = Math.hypot(t.x - c.x, t.y - c.y), k = d > max ? max / d : 1;
+      return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + (t.x - c.x) * k, y: c.y + (t.y - c.y) * k }] };
+    }
+  }
   // Kurze, sichere Pässe wie im echten Spiel (die meisten Pässe gehen über 3 bis 10 m)
   const recs = s.players.filter(p => canPass(c, p) && dist(c, p) >= 2).sort((a, b) => dist(c, a) - dist(c, b));
   const defs = s.players.filter(p => p.team !== 'h' && !p.off && !(f.bound ?? []).includes(p.id));

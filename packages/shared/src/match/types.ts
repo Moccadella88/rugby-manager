@@ -5,6 +5,7 @@ import type { PlayerDef, PlayerState, TeamId } from '../players.ts';
 import type { Wind } from '../wind.ts';
 import type { MatchStats } from './stats.ts';
 import type { PStatKey } from './ratings.ts';
+import type { KickTactic, PlayStyle, RiskTactic } from './kicking.ts';
 
 export interface MatchFlags {
   /** Spieler darf Mark (Freitritt) wählen */
@@ -164,9 +165,15 @@ export interface Tactics {
   blitz?: BlitzTactic;
   depth?: DepthTactic;
   ruckSpeed?: RuckSpeedTactic;
+  /** Kickspiel: Raumgewinn, ausgewogen oder Ballbesitz (für Autopilot und Grafik-Ticker) */
+  kicking?: KickTactic;
+  /** Risikobereitschaft: sicher, normal oder mutig */
+  risk?: RiskTactic;
 }
 
 export interface MatchState {
+  /** Taktik des Gasts (fehlt: aus dem Vereinsnamen abgeleitet) */
+  aiTactics?: PlayStyle;
   /** Trikots beider Teams (fehlt: Heim Rot, Gast Weiß). Die Engine-Texte nennen Rot/Weiß, die Anzeige ersetzt sie mit kitText */
   kits?: { h: Kit; g: Kit };
   /** Teamwerte aus dem Training: Lineout-Abstimmung (Bonus der Gruppen) und eingespielte Spielzüge (Bonus im Pass-Duell) */
@@ -315,7 +322,7 @@ export type Command =
   /** Kick-off zu kurz (Law 12): Ball spielen, Scrum in der Mitte oder Kick-off wiederholen */
   | { type: 'shortko'; pick: 'play' | 'scrum' | 'rekick' }
   /** Taktik ändern (kostet keine Phase) */
-  | { type: 'tactic'; kickoff?: KickoffStyle; blitz?: BlitzTactic; depth?: DepthTactic; ruckSpeed?: RuckSpeedTactic }
+  | { type: 'tactic'; kickoff?: KickoffStyle; blitz?: BlitzTactic; depth?: DepthTactic; ruckSpeed?: RuckSpeedTactic; kicking?: KickTactic; risk?: RiskTactic }
   /** Eigener Kick-off oder 22-m-Drop-out: Ziel des Drop-Kicks */
   | { type: 'restart'; x: number; y: number }
   /** Entscheidung des Schiedsrichters gegen Heim (Penalty oder Free Kick für Gast) gelesen und bestätigt */

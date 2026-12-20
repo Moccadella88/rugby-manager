@@ -27,5 +27,7 @@ export * from './league/season.ts';
 export * from './league/watch.ts';
 export * from './match/sides.ts';
 export * from './match/mental.ts';
+export * from './match/kicking.ts';
+export * from './match/fieldpos.ts';
 export * from './league/world.ts';
 export * from './league/newgame.ts';

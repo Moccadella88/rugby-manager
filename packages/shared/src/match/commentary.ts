@@ -121,8 +121,8 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
       } else if (b === 'INTERCEPT') add('big', `Abgefangen! ${(find(/fängt den Pass/) && who(find(/fängt den Pass/)!)) ?? 'Ein Verteidiger'} liest den Pass und ist durch!`, 'h');
       else if (b === '50:22') add('big', `50:22! Ein Traumkick, der Ball springt in der gegnerischen 22 ins Aus, und das kickende Team wirft ein.`);
       else if (b === 'SCRUM') {
-        const t = find(/Scrum bei/);
-        add('set', t ? `Scrum. ${t.replace(/^.*?Scrum bei/, 'Gedränge bei')}` : 'Gedränge.');
+        const t = find(/Scrum (an |im |\d)/);
+        add('set', t ? `Scrum. ${t.replace(/^.*?Scrum (?=an |im |\d)/, 'Gedränge ')}` : 'Gedränge.');
       } else if (b === 'LINEOUT') add('set', pick(['Lineout. Die Springer gehen in die Luft …', 'Einwurf an der Seitenlinie, die Gasse formiert sich.'], k));
       else if (b === 'SCHNELLER EINWURF') {
         const t = find(/Schneller Einwurf: /);

@@ -3,7 +3,7 @@ import { ampelStyle } from '../ui/ampel';
 import {
   OFFICIAL_MINUTES, bestPlayers, fmtRating, ratingBand,
   RATING_KEYS, STAT_LABELS, freshMalus, kickRange, passRange, ratingOf, type PlayerDef,
-  MAX_SUBS, statRows, type BlitzTactic, type Command, type DepthTactic, type MatchState, type RuckSpeedTactic, type TickerItem,
+  MAX_SUBS, statRows, type BlitzTactic, type Command, type DepthTactic, type MatchState, type RuckSpeedTactic, type KickTactic, type RiskTactic, type TickerItem,
 } from '@rugby/shared';
 
 /** Einsatzminuten je Kaderspieler (Heim) aus Startelf und Wechseln, für Frische und Verletzungen im Vereinsteil */
@@ -172,6 +172,10 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
               'Tief: Backs 2,5 m weiter hinten, Pässe auf sie +0,5 und kaum Vorpass-Risiko, aber weiter weg von der Gain Line. Flach: 2,5 m näher, Backs im Kontakt +0,5, weil die Abwehr weniger Zeit hat, dafür mehr Vorpass-Risiko.')}
             {seg<RuckSpeedTactic>('Ball aus dem Ruck', t?.ruckSpeed ?? 'normal', [['fast', 'Schnell'], ['normal', 'Normal'], ['slow', 'Langsam']], v => send({ type: 'tactic', ruckSpeed: v }),
               'Schnell: Die Abwehr hat nur 60 % der Zeit, sich neu zu ordnen, aber −0,5 im eigenen Ruck. Langsam: +0,5 im Ruck (sicherer), die Abwehr steht komplett und die Uhr läuft länger.')}
+            {seg<KickTactic>('Kickspiel', t?.kicking ?? 'balanced', [['territory', 'Raumgewinn'], ['balanced', 'Ausgewogen'], ['possession', 'Ballbesitz']], v => send({ type: 'tactic', kicking: v }),
+              'Gilt, wenn du das Spiel simulierst oder zuschaust. Raumgewinn: Aus der eigenen Hälfte wird öfter gekickt. Ballbesitz: Das Team spielt lieber Phasen. In der gegnerischen Hälfte kickt jedes Team nur in freien Raum.')}
+            {seg<RiskTactic>('Risiko', t?.risk ?? 'normal', [['safe', 'Sicher'], ['normal', 'Normal'], ['bold', 'Mutig']], v => send({ type: 'tactic', risk: v }),
+              'Mutig: mehr Offloads, öfter Kicks in den freien Raum und nahe am Malfeld eher die Lineout statt der drei Punkte. Sicher: wenige Offloads, Straftritte gehen aufs Tor.')}
           </div>
           <div className="subs">
             <h3>Auswechslungen <span className="muted">({done.length + pend.length} von {MAX_SUBS})</span></h3>
