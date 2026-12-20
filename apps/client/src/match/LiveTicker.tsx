@@ -7,9 +7,29 @@ export const TICK_DELAY: Record<TickSpeed, number> = { slow: 2600, normal: 1300,
 /** text: jeder Spielzug mit Namen und Leistungskommentaren; highlights: nur die großen Szenen */
 export type TickView = 'text' | 'highlights';
 
-const ICON: Record<TickerLine['kind'], string> = {
+export const ICON: Record<TickerLine['kind'], string> = {
   try: '🏉', score: '🎯', miss: '✗', card: '🟨', pen: '🚩', big: '⚡', set: '⚙', kick: '↗', sub: '⇄', whistle: '📣', info: '·', play: '›', form: '★',
 };
+
+const SPEED_LABEL: Record<TickSpeed, string> = { slow: 'Langsam', normal: 'Normal', fast: 'Schnell' };
+/** Tempo als Pfeile: ein Pfeil langsam, zwei normal, drei schnell */
+function SpeedIcon({ k }: { k: TickSpeed }) {
+  const n = k === 'slow' ? 1 : k === 'normal' ? 2 : 3, w = 8 + n * 7;
+  return (
+    <svg viewBox={`0 0 ${w} 16`} width={w + 4} height="16" aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => <path key={i} d={`M${2 + i * 7} 2l7 6-7 6z`} fill="currentColor" />)}
+    </svg>
+  );
+}
+/** Tempo-Auswahl mit Pfeilgrafiken (Name als Tooltip und für Screenreader) */
+export function SpeedButtons({ speed, onSpeed }: { speed: TickSpeed; onSpeed: (v: TickSpeed) => void }) {
+  return (
+    <div className="seg speed" role="group" aria-label="Tempo">
+      {(['slow', 'normal', 'fast'] as TickSpeed[]).map(k =>
+        <button key={k} className={speed === k ? 'on' : ''} aria-pressed={speed === k} aria-label={SPEED_LABEL[k]} title={SPEED_LABEL[k]} onClick={() => onSpeed(k)}><SpeedIcon k={k} /></button>)}
+    </div>
+  );
+}
 
 /**
  * Liveticker im Textmodus: Das Spiel läuft mit dem Autopiloten, Szene für Szene kommentiert.
@@ -49,10 +69,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
             </div>
             <div className="lt-ctrl">
               {!over && <button className="go-inline" onClick={onPause}>{paused ? '▶ Weiter' : '❚❚ Pause'}</button>}
-              {!over && <div className="seg" role="group" aria-label="Tempo">
-                {([['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']] as [TickSpeed, string][]).map(([k, l]) =>
-                  <button key={k} className={speed === k ? 'on' : ''} aria-pressed={speed === k} onClick={() => onSpeed(k)}>{l}</button>)}
-              </div>}
+              {!over && <SpeedButtons speed={speed} onSpeed={onSpeed} />}
               <div className="seg" role="group" aria-label="Ansicht">
                 {([['text', 'Text'], ['highlights', 'Highlights']] as [TickView, string][]).map(([k, l]) =>
                   <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}

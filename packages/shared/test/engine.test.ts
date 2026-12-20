@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
+import { PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -1295,7 +1295,8 @@ test('Scrum bleibt gebunden, bis die 9 den Ball spielt; zu frühes Lösen gibt F
     assert.ok(r.events.some(x => x.type === 'log' && /Das Scrum öffnet sich/.test(x.text)));
     if (r.events.some(x => x.type === 'log' && /Scrum bei|Penalty für/.test(x.text))) continue;
     const anims = r.events.filter(x => x.type === 'anim');
-    const first = anims.find(a => a.type === 'anim' && a.moves.length > 5);
+    // Die Bewegung aus dem Scrum (nicht der Passflug, in dem die Linie nach vorn läuft)
+    const first = anims.find(a => a.type === 'anim' && a.moves.length > 5 && !a.ball);
     if (first && first.type === 'anim') for (const m of first.moves) {
       if (!pack.includes(m.id)) continue;
       const p = findPlayer(e.s, m.id), d = dist(m, before.get(m.id)!);
@@ -1358,7 +1359,8 @@ test('Pass im Stand fangen: Empfänger hat Zeit, kann direkt kicken', () => {
     const a = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'pass', to: 'h15' }] });
     if (a.state.carrier === 'h15' && a.state.ball.held === 'h15') {
       const p = findPlayer(a.state, 'h15');
-      assert.ok(dist(p, { x: 44, y: 40 }) < 0.01, 'bleibt stehen');
+      // Pass im Vorwärtslaufen: Er läuft auf den Ball zu (höchstens 4 m nach vorn, nie zurück, nicht seitlich)
+      assert.ok(p.x >= 44 - 0.01 && p.x <= 44 + PASS_RUN_MAX + 0.01 && Math.abs(p.y - 40) < 0.01, `läuft nach vorn: ${p.x}`);
       standing++;
     }
     // Im Stand fangen und kicken

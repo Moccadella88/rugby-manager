@@ -550,6 +550,12 @@ Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führun
 - Abwehr: Die Linie steht gerade und flach an der Abseitslinie (letzter Fuß im Ruck), mit 5,2 m Abstand. Im Lauf rückt jeder Verteidiger flach vor seinen Gegenspieler, nicht hinter die Höhe des Ballträgers.
 - Hinteres Feld: Der Schlussmann steht etwa 24 m tief auf der offenen Seite, der Flügel der geschlossenen Seite 16 m hinter dem Ruck (gegen Box-Kicks und Durchbrüche). Ein Flügel, der so tief steht, bleibt auch im offenen Spiel als Abdecker hinten, statt in die Linie zu rücken.
 
+## Angriff in Bewegung: Passen im Vorwärtslaufen
+
+- Die angreifende Mannschaft will ins gegnerische Malfeld und läuft deshalb auch beim Passen nach vorn. Während der Ball fliegt, laufen Passgeber, Empfänger und alle freien Mitspieler Richtung gegnerische Mallinie: bis 4 m (55 % des eigenen Tempos über die Flugzeit), aber höchstens bis 2,5 m vor einen Gegner. Das gilt für beide Teams.
+- Niemand läuft dabei vor den Ball (Abseits). Wer schon vor dem Ball steht, wartet. Der Pass bleibt relativ zum Passgeber seitlich oder nach hinten (Law 11), weil beide gleich weit nach vorn laufen.
+- Für die Staffelung weichen freie Spieler, die schon hinter dem Ball stehen, höchstens 1 m zurück. Wer zu tief steht, schließt nach vorn auf.
+
 ## Laufwege: Backs weichen aus, Stürmer suchen den Kontakt
 
 - Backs (Nr. 9 bis 15) versuchen, dem Kontakt aus dem Weg zu gehen: Beim Laufen wählen sie unter Laufwegen bis 6 m quer den mit dem größten Abstand zum nächsten Verteidiger (die Lücke). Ein weiter Querlauf kostet etwas, bei fast gleicher Lücke laufen sie lieber gerade. Das gilt für den Gast, den Autopiloten und für Heim-Backs, die nach einem Durchbruch selbstständig weiterlaufen.
@@ -610,7 +616,8 @@ Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führun
 ## Grafik-Ticker
 
 - Der Liveticker hat neben der Textansicht eine eigene grafische Ansicht: über „Grafik-Ticker“ in der Spielvorschau, in der Aufstellung oder oben im Spiel, oder im Liveticker über „Grafik ansehen“.
-- Der Autopilot spielt weiter wie im Textmodus, aber auf dem Spielfeld mit allen Animationen. Würfelfenster werden übersprungen. Die Leiste unter dem Feld zeigt den letzten Kommentar, Pause, Tempo, „Textansicht“, „Taktik & Wechsel“ und „Zum Abpfiff simulieren“.
+- Der Autopilot spielt weiter wie im Textmodus, aber auf dem Spielfeld mit allen Animationen. Würfelfenster werden übersprungen. Unter dem Feld stehen nur die letzten drei Highlights (Versuche, Punkte, Karten, Strafen, Linebreaks, Wechsel), keine Beschreibung der einzelnen Spielzüge. Standardsituationen (Scrum, Lineout, Penalty, Kicks, Karten) erscheinen als Einblendung oben auf dem Spielfeld, Versuche und Punkte erst nach der Animation. Dazu Pause, Tempo, „Textansicht“, „Taktik & Wechsel“ und „Zum Abpfiff simulieren“.
+- Das Tempo wählst du über Pfeile: ein Pfeil langsam, zwei normal, drei schnell. Im Grafik-Ticker laufen die Animationen bei „schnell“ doppelt so schnell.
 - Die Aktionsknöpfe für Spielzüge erscheinen erst nach einem Klick auf „Selbst spielen“. Bis dahin lassen sich keine Spieler anklicken.
 
 ## Trikots und Vereinsfarben

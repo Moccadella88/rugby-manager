@@ -103,6 +103,10 @@ const DEPTH_SHIFT = 2.5, DEPTH_EDGE = 0.5, RUCK_TEMPO = 0.5;
 const TICKER_KINDS = ['TRY', '+2 CONVERSION', '+3', 'DROP-GOAL GAST', 'PENALTY', 'FREE KICK', 'GELBE KARTE', 'ROTE KARTE', 'TURNOVER', 'INTERCEPT', '50:22', 'HALBZEIT', 'ABPFIFF', 'VORPASS', 'VORTEIL VORBEI', 'WECHSEL'];
 /** Anspielstationen beim Fang eines Kicks: seitlicher Abstand zum Fänger und wie weit dahinter (Meter) */
 const SUPPORT_W = 6, SUPPORT_BACK = 1.5;
+/** Höchstens so viele Meter läuft die Angriffslinie während eines Passes nach vorn */
+export const PASS_RUN_MAX = 4;
+/** Freie Angreifer weichen für die Staffelung höchstens so weit zurück (sonst laufen alle mit nach vorn) */
+const MAX_DROP = 1;
 /** Welche Fähigkeiten in einer Probe zählen: [Spieler a (pa), Spieler b (pb)]. receive/jumpA: pb zählt für die Seite a */
 function duelCtx(title: string): [TraitCtx | null, TraitCtx | 'jumpA' | null] {
   if (/^Offload/.test(title)) return ['offload', 'receive'];
@@ -1995,12 +1999,40 @@ export class MatchEngine {
         const depth = clamp(4 + Math.abs(ty - to.y) * 0.35, 5, 15);
         t = { x: Math.min(to.x - depth, p.x + p.spd), y: ty };
       }
+      // Im Angriff läuft man nach vorn: für die Staffelung höchstens 1 m zurückweichen, wenn man schon hinter dem Ball ist
+      if (p.x <= to.x - 1) t = { x: Math.max(t.x, p.x - MAX_DROP), y: t.y };
       // Hinter dem Ball bleiben (onside), nicht über das Ziel hinauslaufen
       t = { x: Math.min(t.x, to.x - 1), y: t.y };
       mv.push([p, inField(stepToward(p, t, spd * E))]);
     }
     mv.push(...this.scrumFollow('h', to, E, -1).filter(([p]) => !ord.has(p.id)));
     return mv;
+  }
+
+  /**
+   * Angriff in Bewegung: Während der Pass fliegt, laufen Passgeber, Empfänger und die freien Mitspieler
+   * Richtung gegnerisches Malfeld (bis 4 m, höchstens bis 2,5 m vor einen Gegner). Niemand läuft dabei vor den Ball,
+   * niemand weicht zurück. Der Pass bleibt relativ zum Passgeber seitlich oder nach hinten (Law 11).
+   */
+  passRun(from: PlayerState, r: PlayerState, at: Vec, ms: number, skip: ReadonlySet<string> = new Set()): { moves: [PlayerState, Vec][]; at: Vec } {
+    const t = from.team, dir = t === 'h' ? 1 : -1;
+    const opp = this.team(t === 'h' ? 'g' : 'h').filter(p => !p.off);
+    const room = (q: Vec) => opp.reduce((m, g) => { const ahead = (g.x - q.x) * dir; return ahead > -1 && Math.abs(g.y - q.y) < 4 ? Math.min(m, Math.max(0, ahead - 2.5)) : m; }, 99);
+    const sec = ms / 1000, step = (p: PlayerState, q: Vec) => Math.max(0, Math.min(p.spd * sec * 0.55, PASS_RUN_MAX, room(q)));
+    const adv = step(r, at);
+    const nat = inField({ x: at.x + dir * adv, y: at.y });
+    const moves: [PlayerState, Vec][] = [[r, nat]];
+    const fa = Math.min(adv, step(from, from));
+    if (!this.bound.has(from.id)) moves.push([from, inField({ x: from.x + dir * fa, y: from.y })]);
+    for (const p of this.team(t)) {
+      if (p === from || p === r || p.off || this.bound.has(p.id) || skip.has(p.id)) continue;
+      // Wer vor dem Ball steht, wartet; alle anderen laufen mit, bleiben aber hinter dem Ball
+      const behind = (nat.x - p.x) * dir;
+      if (behind < 1) continue;
+      const a = Math.min(step(p, p), behind - 1);
+      if (a > 0.2) moves.push([p, inField({ x: p.x + dir * a, y: p.y })]);
+    }
+    return { moves, at: nat };
   }
 
   /** Vorpass (Law 11): Der Pass geht versehentlich nach vorn. Dann Scrum für den Gegner am Ort des Passes. */
@@ -2043,7 +2075,12 @@ export class MatchEngine {
         b: { who: near ? 'Gegnerdruck' : 'Passschwierigkeit', stat: inRun ? 'Distanz/Druck/Lauf' : 'Distanz/Druck', bonus: passDifficulty(dd) + (near ? 1 : 0) + (inRun ? 1 : 0) },
         tie: 'a', win: 'Pass kommt an!', lose: 'Fallen gelassen: Knock-on!',
       });
-      this.anim(300 + dd * 22, inRun ? [[r, cp]] : [], { to: { x: cp.x + 0.9, y: cp.y - 0.9 }, h: 0.12 }, inRun ? 'lin' : undefined);
+      if (inRun) this.anim(300 + dd * 22, [[r, cp]], { to: { x: cp.x + 0.9, y: cp.y - 0.9 }, h: 0.12 }, 'lin');
+      else {
+        // Auch der Pass „im Stand“ wird im Vorwärtslaufen gespielt: Die ganze Linie läuft mit (Spieler mit eigenem Befehl ausgenommen)
+        const pr = this.passRun(c, r, cp, 300 + dd * 22, new Set(ord.keys()));
+        this.anim(300 + dd * 22, pr.moves, { to: { x: pr.at.x + 0.9, y: pr.at.y - 0.9 }, h: 0.12 }, 'lin');
+      }
       if (!res.win) { this.log(`Pass von Nr. ${c.n} auf Nr. ${r.n} misslingt.`, 'bad'); return this.scrum(r.x, r.y, 'g', `Knock-on: Nr. ${r.n} ${r.name} lässt den Pass von Nr. ${c.n} fallen.`); }
       this.hold(r.id);
       this.s.carrier = r.id;
@@ -2682,7 +2719,7 @@ export class MatchEngine {
     for (const to of path) {
       if (this.forwardPass(from, to, to, to === run)) return;
       const pd = dist(from, to), pr = this.d6(), need = 1 + passDifficulty(pd) - shortPassBonus(pd);
-      this.anim(Math.max(300, 250 + pd * 20), [], { to: { x: to.x + 0.9, y: to.y - 0.9 }, h: 0.1 }, 'lin');
+      { const pr = this.passRun(from, to, to, Math.max(300, 250 + pd * 20)); this.anim(Math.max(300, 250 + pd * 20), pr.moves, { to: { x: pr.at.x + 0.9, y: pr.at.y - 0.9 }, h: 0.1 }, 'lin'); }
       this.stat('g', 'passes'); this.ps(from, 'passes', 1, to);
       if (pr !== 6 && pr + from.pas + to.bsi + this.morale('g') + this.trait(from, 'pass').bonus + this.trait(to, 'receive').bonus < need) {
         this.stat('g', 'handlingErrors'); this.ps(from, 'errors');

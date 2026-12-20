@@ -12,7 +12,7 @@ import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 import { kitVars, kitsOf, useKitText } from './kits.ts';
-import { LiveTicker, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
+import { ICON, LiveTicker, SpeedButtons, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
 
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'pickgo' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
 
@@ -56,6 +56,12 @@ const picking = (m: Mode) => m === 'pass' || m === 'offload' || m === 'pickgo' |
 
 const aiming = (m: Mode) => m === 'crossKickAim' || m === 'grub' || m === 'restart' || m === 'run' || m === 'step' || m === 'kick' || m === 'mark' || m === 'touch';
 const kicking = (m: Mode) => m === 'kick' || m === 'mark' || m === 'touch' || m === 'grub';
+/** Grafik-Ticker: Diese Kommentare sind Highlights (Textzeile unter dem Feld) */
+const HIGHLIGHT = new Set<TickerLine['kind']>(['try', 'score', 'miss', 'card', 'pen', 'big', 'sub', 'whistle']);
+/** Grafik-Ticker: Standardsituationen und große Szenen erscheinen als Einblendung auf dem Spielfeld */
+const CALLOUT = new Set<TickerLine['kind']>(['set', 'pen', 'card', 'try', 'score', 'miss', 'whistle', 'kick']);
+/** Ergebnisse (Versuch, Punkte, Fehlschuss) erst nach der Animation einblenden */
+const LATE = new Set<TickerLine['kind']>(['try', 'score', 'miss']);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? ms * 0.4 : ms));
 
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
@@ -110,6 +116,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const played = useRef(0), animAt = useRef(0), animLen = useRef(0);
   const [commitHover, setCommitHover] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+  const [callout, setCallout] = useState<{ line: TickerLine; key: number } | null>(null);
   const duelDone = useRef<() => void>(() => {});
   const queue = useRef(Promise.resolve());
   const logKey = useRef(0);
@@ -142,7 +149,12 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const lines = commentate(u.events, tickPrev.current, u.state, tickQuiet.current, 'text');
     tickQuiet.current = lines.some(l => l.kind !== 'play' && l.kind !== 'form') ? 0 : tickQuiet.current + 1;
     tickPrev.current = u.state;
-    if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
+    // Grafik-Ticker: Kommentar und Einblendung erst nach den Animationen (sonst verrät der Text die Szene vorab),
+    // Standardsituationen (Scrum, Lineout, Penalty, Kick, Karte) schon zu Beginn, damit man sie auf dem Feld verfolgt
+    const watchNow = tickerRef.current && gfxRef.current;
+    if (lines.length && !watchNow) setTickLines(l => [...l, ...lines].slice(-400));
+    const early = watchNow ? lines.find(l => CALLOUT.has(l.kind) && !LATE.has(l.kind)) : undefined;
+    if (early) setCallout({ line: early, key: Math.random() });
     // Grafik-Ticker: Tempo „Schnell“ spielt die Animationen doppelt so schnell ab
     const mins = u.state.clock?.minutes ?? OFFICIAL_MINUTES, rate = playRate(mins) * (watching && tickSpeedRef.current === 'fast' ? 2 : 1);
     for (const ev of u.events) {
@@ -160,6 +172,11 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
         case 'score': setScore({ h: ev.h, g: ev.g }); break;
         case 'duel': await new Promise<void>(res => { duelDone.current = () => { setDuel(null); res(); }; setDuel(ev); }); break;
       }
+    }
+    if (watchNow) {
+      if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
+      const late = lines.find(l => LATE.has(l.kind));
+      if (late) setCallout({ line: late, key: Math.random() });
     }
     r.setFlip(screenFlip(u.state));
     r.sync(u.state);
@@ -649,6 +666,9 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     ? [`Phase ${state.flags.phaseNo ?? 1}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => p.off! >= RED_OFF ? `Rote Karte Nr. ${p.n}` : `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
+  /** Grafik-Ticker: nur Highlights als Text (keine Spielzug-Beschreibungen), die neuesten zuerst */
+  const highlights = tickLines.filter(l => HIGHLIGHT.has(l.kind)).slice(-3).reverse();
+
   /** Liveticker als Grafik: Feld auf den aktuellen Stand bringen, Autopilot läuft weiter */
   function watchGfx() { setTickPaused(false); setTickGfx(true); setTicker(true); setMode('idle'); setSel([]); setOrders([]); if (state) rendRef.current?.sync(state); }
   /** Erst „Selbst spielen“ gibt die Steuerung frei */
@@ -704,16 +724,17 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
             )}
             {toast && <div key={toast.key} className="toast" onAnimationEnd={() => setToast(null)}>{toast.text}</div>}
             {banner && <div key={banner.key} className="banner" onAnimationEnd={() => setBanner(null)}>{banner.text}</div>}
+            {callout && ticker && tickGfx && <div key={callout.key} className={`callout ${callout.line.kind}${callout.line.team ? ' ' + callout.line.team : ''}`} onAnimationEnd={() => setCallout(null)}><span aria-hidden="true">{ICON[callout.line.kind]}</span> {callout.line.text}</div>}
             {duel && <DuelOverlay duel={duel} onDone={duelDone.current} />}
           </div>
           {ticker && tickGfx && state ? <div className="acts watch" aria-live="polite">
             <b>Grafik-Ticker</b>
-            <span className="mt wline">{tickLines.length ? `${tickLines[tickLines.length - 1].min}' ${tickLines[tickLines.length - 1].text}` : 'Der Autopilot spielt, du schaust zu. Taktik und Wechsel gehen jederzeit.'}</span>
+            <ol className="whl" aria-label="Highlights">
+              {highlights.length ? highlights.map((l, i) => <li key={tickLines.length - i} className={l.team ?? ''}><span className="min">{l.min}'</span><span aria-hidden="true">{ICON[l.kind]}</span> {l.text}</li>)
+                : <li className="mt">Der Autopilot spielt, du schaust zu. Hier stehen nur die Highlights, Standardsituationen erscheinen auf dem Feld.</li>}
+            </ol>
             {!state.clock?.over && <button className="go-inline" onClick={() => setTickPaused(p => !p)}>{tickPaused ? '▶ Weiter' : '❚❚ Pause'}</button>}
-            {!state.clock?.over && <div className="seg" role="group" aria-label="Tempo">
-              {([['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Schnell']] as [TickSpeed, string][]).map(([k, l]) =>
-                <button key={k} className={tickSpeed === k ? 'on' : ''} aria-pressed={tickSpeed === k} onClick={() => setTickSpeed(k)}>{l}</button>)}
-            </div>}
+            {!state.clock?.over && <SpeedButtons speed={tickSpeed} onSpeed={setTickSpeed} />}
             <button className="ghost" onClick={() => setTickGfx(false)}>Textansicht</button>
             {!state.clock?.over && <button className="ghost" onClick={() => setTacticsOpen(true)}>Taktik & Wechsel</button>}
             {!state.clock?.over && <button className="play" onClick={takeOver}>Selbst spielen ▸</button>}
