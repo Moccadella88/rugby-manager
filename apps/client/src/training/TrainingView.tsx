@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  AREAS, AREA_DEF, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
+  AREAS, AREA_DEF, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
   naturalPos, scheduleOf, sessionLabel, sessionsPerWeek, talentHint, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
@@ -141,7 +141,11 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                               {TRAIN_KEYS.map(k => <option key={k} value={`f:${k}`}>{TRAIN_LABEL[k]}</option>)}
                             </optgroup>
                             <optgroup label="Positionsprogramm">
-                              {(Object.keys(PROGRAMS) as ProgramId[]).map(k => <option key={k} value={`p:${k}`}>{PROGRAMS[k].label}</option>)}
+                              {(Object.keys(PROGRAMS) as ProgramId[]).filter(k => !('weak' in PROGRAMS[k])).map(k => <option key={k} value={`p:${k}`}>{PROGRAMS[k].label}</option>)}
+                            </optgroup>
+                            <optgroup label="Schwache Seite angleichen">
+                              <option value="p:weakhand" disabled={handOf(p) === 'B'}>Schwache Hand ({handText(p)})</option>
+                              <option value="p:weakfoot" disabled={footOf(p) === 'B'}>Schwacher Fuß ({footText(p)})</option>
                             </optgroup>
                             <option value="rest">Ruhe</option>
                           </select>

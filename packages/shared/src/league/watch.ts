@@ -40,6 +40,9 @@ const STAT: Record<RatingKey, ((v: number) => string)[]> = {
   tec: [v => `seine präzisen Kicks (Technik ${v}) entscheiden enge Spiele`, v => `Kicktechnik ${v}: Er legt den Ball auf den Punkt`],
   bsi: [v => `verliert so gut wie nie den Ball (Ballsicherheit ${v})`, v => `der Ball klebt an ihm (Ballsicherheit ${v}), auch im dicksten Gewühl`],
   fng: [v => `holt jeden hohen Ball aus der Luft (Fangen ${v})`, v => `sichere Hände (Fangen ${v}) unter dem höchsten Kick`],
+  dis: [v => `der Schiedsrichter hat mit ihm nie Ärger (Disziplin ${v})`, v => `diszipliniert bis in die Haarspitzen (${v}), Straftritte verursacht er kaum`],
+  vis: [v => `sieht Lücken, bevor sie entstehen (Spielübersicht ${v})`, v => `Spielübersicht ${v}: Er findet immer den freien Mann`],
+  cre: [v => `macht aus dem Nichts eine Chance (Kreativität ${v})`, v => `seine Laufwege (Kreativität ${v}) lesen nicht einmal die Mitspieler vorher`],
 };
 
 /** Besonderheiten als Nachsatz (Stärken und Schwächen) */

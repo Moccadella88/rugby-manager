@@ -38,6 +38,12 @@ export interface PlayerStats {
   hand?: 'L' | 'R' | 'B';
   /** Starker Fuß (fehlt: aus dem Namen abgeleitet) */
   foot?: 'L' | 'R' | 'B';
+  /** Ausgleich der schwachen Seite in % (Training): 0 = voller Malus, 100 = beidseitig gleich gut */
+  weak?: { hand?: number; foot?: number };
+  /** Disziplin, Spielübersicht, Kreativität als Würfelbonus 0–3 (Quelle sind die Bewertungen in rt; fehlt in alten Spielständen) */
+  dis?: number;
+  vis?: number;
+  cre?: number;
 }
 
 export interface PlayerDef extends PlayerStats {
@@ -71,7 +77,11 @@ export interface PlayerState extends PlayerDef, Vec {
 
 /* ---------- Bewertungen 1–100 ---------- */
 
-export const RATING_KEYS = ['spd', 'str', 'sst', 'tck', 'pas', 'kck', 'tec', 'bsi', 'fng'] as const;
+export const RATING_KEYS = ['spd', 'str', 'sst', 'tck', 'pas', 'kck', 'tec', 'bsi', 'fng', 'dis', 'vis', 'cre'] as const;
+/** Mentale Werte: Disziplin, Spielübersicht, Kreativität (fehlen sie in alten Spielständen, gilt 50) */
+export const MENTAL_KEYS = ['dis', 'vis', 'cre'] as const;
+export type MentalKey = (typeof MENTAL_KEYS)[number];
+export const isMental = (k: string): k is MentalKey => (MENTAL_KEYS as readonly string[]).includes(k);
 export type RatingKey = (typeof RATING_KEYS)[number];
 export type Ratings = Record<RatingKey, number>;
 
@@ -90,10 +100,12 @@ const KMH_BASE = 24, KMH_PER_M = 2;
 export const speedOf = (r: number): number => Math.round(Math.max(3, 5 + (kmhOf(r) - KMH_BASE) / KMH_PER_M) * 10) / 10;
 
 /** Engine-Werte aus den Bewertungen */
-export function fromRatings(rt: Ratings): Pick<PlayerStats, 'spd' | 'str' | 'tck' | 'pas' | 'kck' | 'sst' | 'bsi' | 'fng' | 'tec' | 'rt'> {
+export function fromRatings(rt: Ratings): Pick<PlayerStats, 'spd' | 'str' | 'tck' | 'pas' | 'kck' | 'sst' | 'bsi' | 'fng' | 'tec' | 'rt' | 'dis' | 'vis' | 'cre'> {
+  for (const k of MENTAL_KEYS) if (rt[k] === undefined) rt = { ...rt, [k]: 50 };
   return {
     rt, spd: speedOf(rt.spd), str: skillOf(rt.str), tck: skillOf(rt.tck), pas: skillOf(rt.pas), kck: skillOf(rt.kck),
     sst: skillOf(rt.sst), bsi: skillOf(rt.bsi), fng: skillOf(rt.fng), tec: skillOf(rt.tec),
+    dis: skillOf(rt.dis), vis: skillOf(rt.vis), cre: skillOf(rt.cre),
   };
 }
 
@@ -108,9 +120,11 @@ export function jitter(name: string, key: string, span = 7): number {
  * Bewertungen 1–100 aus groben Grundwerten (Tempo in m, Fertigkeiten 0–3) mit fester Streuung je Spieler.
  * Grundwert 0 → etwa 1–13, 1 → 30–42, 2 → 59–71, 3 → 88–100; Tempo 6 m → etwa 19, 10 m → etwa 95.
  */
-export function ratingsFrom(name: string, v: { spd: number; str: number; tck: number; pas: number; kck: number; sst: number; bsi: number; fng: number; tec: number }): Ratings {
+export function ratingsFrom(name: string, v: { spd: number; str: number; tck: number; pas: number; kck: number; sst: number; bsi: number; fng: number; tec: number; dis?: number; vis?: number; cre?: number }): Ratings {
   const rt = {} as Ratings;
   for (const k of RATING_KEYS) {
+    // Mentale Werte streuen stärker: Auch auf derselben Position gibt es Hitzköpfe und Spielmacher
+    if (isMental(k)) { rt[k] = clampR(SKILL_BASE + (v[k] ?? 1.3) * SKILL_STEP + jitter(name, k, 9)); continue; }
     // Tempo: Engine-Tempo → realistische Höchstgeschwindigkeit (Props um 25 km/h, Wings bis 35 km/h), kleine Streuung
     rt[k] = k === 'spd'
       ? clampR(((KMH_BASE + (v.spd - 5) * KMH_PER_M) * 100) / KMH_MAX + jitter(name, k, 2))
@@ -123,6 +137,7 @@ export function ratingsFrom(name: string, v: { spd: number; str: number; tck: nu
 export function ratingOf(p: PlayerStats, k: RatingKey): number {
   const r = p.rt?.[k];
   if (r !== undefined) return r;
+  if (isMental(k)) return p[k] !== undefined ? clampR(SKILL_BASE + p[k]! * SKILL_STEP) : 50;
   return k === 'spd' ? clampR(((KMH_BASE + (p.spd - 5) * KMH_PER_M) * 100) / KMH_MAX) : clampR(SKILL_BASE + (p[k] ?? 0) * SKILL_STEP);
 }
 
@@ -149,7 +164,7 @@ export function physique(natural: number, name: string): { ht: number; wt: numbe
 /** Kicktechnik je Stammposition: Back Three und Fly-half kicken im Training viel, Stürmer kaum. */
 const KICK_TECH: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 2, 10: 3, 11: 2, 12: 2, 13: 2, 14: 2, 15: 3 };
 
-export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits' | 'hand' | 'foot'>, string> = {
+export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits' | 'hand' | 'foot' | 'weak'>, string> = {
   spd: 'Tempo',
   str: 'Kraft',
   tck: 'Tackletechnik',
@@ -161,6 +176,26 @@ export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits' | 'h
   ht: 'Größe',
   wt: 'Gewicht',
   tec: 'Kicktechnik',
+  dis: 'Disziplin',
+  vis: 'Spielübersicht',
+  cre: 'Kreativität',
+};
+
+/** Bezeichnungen der mentalen Werte */
+export const MENTAL_LABELS: Record<MentalKey, string> = { dis: 'Disziplin', vis: 'Spielübersicht', cre: 'Kreativität' };
+
+/**
+ * Typische mentale Werte je Rückennummer (0–3): [Disziplin, Spielübersicht, Kreativität].
+ * Flanker und Erste Reihe kassieren die meisten Straftritte, Halbspieler und Schlussmann sehen das Spiel am besten.
+ */
+export const MENTAL_BASE: Record<number, [number, number, number]> = {
+  1: [1.2, 0.9, 0.7], 2: [1.3, 1.1, 0.8], 3: [1.2, 0.9, 0.7], 4: [1.4, 1.1, 0.8], 5: [1.4, 1.1, 0.8], 6: [1.1, 1.2, 1.0],
+  7: [1.1, 1.5, 1.2], 8: [1.4, 1.6, 1.4], 9: [1.5, 2.2, 1.9], 10: [1.8, 2.6, 2.5], 11: [1.6, 1.5, 2.0], 12: [1.6, 2.0, 1.7],
+  13: [1.6, 2.0, 2.0], 14: [1.6, 1.5, 2.0], 15: [1.7, 2.3, 2.2],
+};
+export const mentalBase = (n: number): { dis: number; vis: number; cre: number } => {
+  const [dis, vis, cre] = MENTAL_BASE[n] ?? [1.3, 1.3, 1.3];
+  return { dis, vis, cre };
 };
 
 /** Typische Werte je Rückennummer: [Tempo, Kraft, Tackletechnik, Passen, Kicken, Side-Step, Ballsicherheit, Fangen] */
@@ -177,7 +212,7 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
     const n = i + 1;
     const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[n];
     const ph = physique(n, name);
-    return { id: team + n, team, n, name, pos: POSITIONS[i], ht: ph.ht, wt: ph.wt, ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec })), traits: [...(SAMPLE_TRAITS[name] ?? [])] };
+    return { id: team + n, team, n, name, pos: POSITIONS[i], ht: ph.ht, wt: ph.wt, ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(n) })), traits: [...(SAMPLE_TRAITS[name] ?? [])] };
   });
 }
 

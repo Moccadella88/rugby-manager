@@ -1,4 +1,4 @@
-import { FOOT_LABEL, HAND_LABEL, footOf, handOf, RATING_KEYS, STAT_LABELS, passRange, ratingOf, type PlayerState, type PlayerStats, type RatingKey, type TeamId } from '@rugby/shared';
+import { footText, handText, RATING_KEYS, STAT_LABELS, passRange, ratingOf, type PlayerState, type PlayerStats, type RatingKey, type TeamId } from '@rugby/shared';
 import type { JSX } from 'react';
 import { TraitList } from '../ui/TraitChips';
 
@@ -23,7 +23,7 @@ export function PlayerCard({ p, carrier, teamNames, receiver }: { p: PlayerState
           <small>{p.pos} · {p.ht} cm · {p.wt} kg · {teamNames?.[p.team]}{p.id === carrier ? ' · Ballträger' : ''}{receiver ? ' · erhält den Pass' : ''}</small>
         </div>
       </div>
-      <p className="sides" title="Pässe und schräge Kicks zur schwachen Seite bekommen einen Malus, der mit der Weite wächst">✋ {HAND_LABEL[handOf(p)]} · 🦶 {FOOT_LABEL[footOf(p)]}</p>
+      <p className="sides" title="Pässe und schräge Kicks zur schwachen Seite bekommen einen Malus, der mit der Weite wächst">✋ {handText(p)} · 🦶 {footText(p)}</p>
       <TraitList traits={p.traits} />
       {bar('Frische', p.fr ?? 100, 100, `${Math.round(p.fr ?? 100)} %`)}
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}

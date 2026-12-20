@@ -3,7 +3,7 @@
  * Teamtraining, Einzeltraining, Abbau ohne Training, Spiel-Nachbereitung und Verletzungen.
  * Reine Funktionen: Sie geben einen neuen Vereinsstand zurück und verändern den übergebenen nicht.
  */
-import { RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, type PlayerDef, TEAM_NEUTRAL } from './players.ts';
+import { MENTAL_KEYS, RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, type PlayerDef, TEAM_NEUTRAL } from './players.ts';
 import { Rng } from './rng.ts';
 import { STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
@@ -20,7 +20,7 @@ export const AREA_LABEL: Record<Area, string> = {
 /** Trainierbare Einzelwerte: die neun Bewertungen und die Kondition */
 export type TrainKey = RatingKey | 'cond';
 export const TRAIN_LABEL: Record<TrainKey, string> = {
-  spd: 'Tempo', str: 'Kraft', sst: 'Side-Step', tck: 'Tackletechnik', pas: 'Passen', kck: 'Kicken', tec: 'Kicktechnik', bsi: 'Ballsicherheit', fng: 'Fangen', cond: 'Kondition',
+  spd: 'Tempo', str: 'Kraft', sst: 'Side-Step', tck: 'Tackletechnik', pas: 'Passen', kck: 'Kicken', tec: 'Kicktechnik', bsi: 'Ballsicherheit', fng: 'Fangen', dis: 'Disziplin', vis: 'Spielübersicht', cre: 'Kreativität', cond: 'Kondition',
 };
 
 /** Haupt- und Nebenwerte je Bereich, Frische-Kosten je Einheit (%) und ob die Einheit hart ist (Konstitution, Verletzungsrisiko) */
@@ -31,8 +31,8 @@ export const AREA_DEF: Record<Area, { main: TrainKey[]; side: TrainKey[]; cost: 
   contact: { main: ['tck', 'str'], side: ['bsi'], cost: 12, hard: true },
   ball: { main: ['pas', 'fng', 'bsi'], side: ['sst'], cost: 4, hard: false },
   kick: { main: ['kck', 'tec'], side: ['fng'], cost: 4, hard: false },
-  set: { main: [], side: ['str'], cost: 6, hard: false },
-  setplay: { main: [], side: ['pas', 'sst'], cost: 6, hard: false },
+  set: { main: [], side: ['str', 'dis'], cost: 6, hard: false },
+  setplay: { main: [], side: ['pas', 'sst', 'vis', 'cre'], cost: 6, hard: false },
   pod: { main: [], side: ['pas', 'str'], cost: 8, hard: false },
 };
 
@@ -68,6 +68,8 @@ export interface PlayerDev {
   /** Wochen seit der letzten Einheit je Bereich */
   since: Record<Area, number>;
   injury: Injury | null;
+  /** Ausgleich der schwachen Hand bzw. des schwachen Fußes in % (Einzeltraining), fehlt in alten Spielständen */
+  weak?: { hand: number; foot: number };
 }
 
 export type PlanId = 'balanced' | 'preseason' | 'matchprep' | 'regen' | 'custom';
@@ -86,7 +88,16 @@ export const PROGRAMS = {
   kicker: { label: 'Kicker', keys: ['kck', 'tec'] },
   half: { label: 'Gedrängehalb', keys: ['pas', 'spd'] },
   wing: { label: 'Außen', keys: ['spd', 'sst'] },
-} as const satisfies Record<string, { label: string; keys: TrainKey[] }>;
+  weakhand: { label: 'Schwache Hand', keys: [], weak: 'hand' },
+  weakfoot: { label: 'Schwacher Fuß', keys: [], weak: 'foot' },
+} as const satisfies Record<string, { label: string; keys: readonly TrainKey[]; weak?: 'hand' | 'foot' }>;
+
+/**
+ * Training der schwachen Seite: Prozentpunkte Ausgleich je voller Einzeleinheit (vor Alter und Frische).
+ * Ein junger Spieler braucht so etwa eine Saison mit zwei Einheiten pro Woche, um beidseitig zu werden.
+ */
+export const WEAK_GAIN = 2;
+export const WEAK_LABEL = { hand: 'Schwache Hand', foot: 'Schwacher Fuß' } as const;
 export type ProgramId = keyof typeof PROGRAMS;
 
 export type Individual = { kind: 'focus'; key: TrainKey } | { kind: 'program'; id: ProgramId } | { kind: 'rest' };
@@ -321,6 +332,17 @@ export function trainDay(club: Club, dow: number): Club {
         const def = AREA_DEF[x.unit];
         doUnit([...def.main.map(k => [k, 1] as [TrainKey, number]), ...def.side.map(k => [k, SIDE_SHARE] as [TrainKey, number])], def.cost, def.hard, x.unit);
         if ((x.unit === 'set' || x.unit === 'pod') ? p.natural <= 8 : x.unit === 'setplay') wk.teamUnits[x.unit] = (wk.teamUnits[x.unit] ?? 0) + SESSION_FACTOR;
+      } else if (x.ind.kind === 'program' && 'weak' in PROGRAMS[x.ind.id]) {
+        // Schwache Seite: Passen bzw. Kicken mit der anderen Hand / dem anderen Fuß, kostet Frische wie Ballarbeit
+        const side = (PROGRAMS[x.ind.id] as { weak: 'hand' | 'foot' }).weak, area: Area = side === 'hand' ? 'ball' : 'kick';
+        const w = d.weak ??= { hand: 0, foot: 0 };
+        const gain = WEAK_GAIN * SESSION_FACTOR * ageFactor(d.age) * freshFactor(d.fresh) * (tired ? 0.3 : 1);
+        const before = w[side];
+        w[side] = r2(clamp(w[side] + gain, 0, 100));
+        if (w[side] > before) line.note ??= `${WEAK_LABEL[side]}: ${Math.round(w[side])} % angeglichen`;
+        d.fresh = clamp(d.fresh - AREA_DEF[area].cost * (tired ? 0.3 : 1) * SESSION_FACTOR + SESSION_RECOVER, 0, 100);
+        if (!trained.includes(area)) trained.push(area);
+        units++;
       } else if (x.ind.kind !== 'rest') {
         const keys: TrainKey[] = x.ind.kind === 'focus' ? [x.ind.key] : [...PROGRAMS[x.ind.id].keys];
         const share = x.ind.kind === 'focus' ? FOCUS_SHARE : 1, area = areaOf(keys[0]);
@@ -403,6 +425,8 @@ function areaOf(k: TrainKey): Area {
   if (k === 'spd' || k === 'sst') return 'speed';
   if (k === 'tck') return 'contact';
   if (k === 'kck' || k === 'tec') return 'kick';
+  if (k === 'dis') return 'set';
+  if (k === 'vis' || k === 'cre') return 'setplay';
   return 'ball';
 }
 
@@ -462,9 +486,19 @@ export function afterMatch(club: Club, minutes: Record<string, number>): Club {
 
 /** Kaderspieler aus den aktuellen Bewertungen neu berechnen (ohne Frische-Malus, für Anzeige und Aufstellung) */
 export function syncSquad(c: Club): Club {
+  // Alte Spielstände ohne mentale Werte: aus dem Kader übernehmen (sonst 50), Talent und Höchststand ergänzen
+  for (const p of c.squad.players) {
+    const r = c.rt[p.id], d = c.dev[p.id];
+    if (!r || !d) continue;
+    for (const k of MENTAL_KEYS) {
+      if (typeof r[k] !== 'number') r[k] = p.rt?.[k] ?? 50;
+      if (typeof d.peak[k] !== 'number') d.peak[k] = r[k];
+      if (typeof d.talent[k] !== 'number') d.talent[k] = Math.min(100, Math.round(r[k] + 8));
+    }
+  }
   c.squad = {
     ...c.squad,
-    players: c.squad.players.map(p => ({ ...p, ...fromRatings(roundRatings(c.rt[p.id])) })),
+    players: c.squad.players.map(p => ({ ...p, ...fromRatings(roundRatings(c.rt[p.id])), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
   };
   return c;
 }
@@ -502,6 +536,8 @@ export interface ClubMatchData {
   pod: number;
   /** Wirkung von Ereignissen je Kader-ID: Moral und Konzentration */
   mods?: Record<string, { morale: number; focus: number }>;
+  /** Ausgleich der schwachen Seite je Kader-ID (%) */
+  weak?: Record<string, { hand: number; foot: number }>;
 }
 
 export function clubMatchData(c: Club): ClubMatchData {
@@ -510,6 +546,7 @@ export function clubMatchData(c: Club): ClubMatchData {
     fresh: Object.fromEntries(Object.entries(c.dev).map(([id, d]) => [id, d.fresh])),
     injured: Object.entries(c.dev).filter(([, d]) => d.injury).map(([id]) => id),
     sync: c.sync, setplay: c.setplay, pod: c.pod,
+    weak: Object.fromEntries(Object.entries(c.dev).filter(([, d]) => d.weak).map(([id, d]) => [id, d.weak!])),
   };
 }
 
@@ -525,7 +562,8 @@ export function clubTeam(base: Squad, lineup: Lineup, data?: ClubMatchData | nul
   const players = base.players.map(p => {
     const src = data.rt?.[p.id];
     const rt = Object.fromEntries(RATING_KEYS.map(k => [k, clamp(Math.round(Number(src?.[k] ?? p.rt?.[k] ?? 50)) || 1, 1, 100)])) as Ratings;
-    const sp: SquadPlayer = { ...p, ...fromRatings(applyMods(rt, data.mods?.[p.id])) };
+    const w = data.weak?.[p.id], pct = (v: unknown) => clamp(Number(v) || 0, 0, 100);
+    const sp: SquadPlayer = { ...p, ...fromRatings(applyMods(rt, data.mods?.[p.id])), ...(w ? { weak: { hand: pct(w.hand), foot: pct(w.foot) } } : {}) };
     return withFresh(sp, clamp(Number(data.fresh?.[p.id] ?? 100) || 0, 0, 100));
   });
   const n = (v: unknown) => clamp(Number(v) || TEAM_NEUTRAL, 1, 100);

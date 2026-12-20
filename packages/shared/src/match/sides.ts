@@ -21,10 +21,19 @@ export const HAND_SHARE: [Side, number][] = [['R', 0.55], ['L', 0.25], ['B', 0.2
 /** Verteilung: 65 % rechter Fuß, 25 % linker Fuß, 10 % beidfüßig */
 export const FOOT_SHARE: [Side, number][] = [['R', 0.65], ['L', 0.25], ['B', 0.1]];
 
-interface Sided { name: string; hand?: Side; foot?: Side }
+interface Sided { name: string; hand?: Side; foot?: Side; weak?: { hand?: number; foot?: number } }
 /** Starke Hand (fest gespeichert oder aus dem Namen abgeleitet, damit jeder Spieler immer gleich ist) */
-export const handOf = (p: Sided): Side => p.hand ?? bySeed(p.name + '#hand', HAND_SHARE);
-export const footOf = (p: Sided): Side => p.foot ?? bySeed(p.name + '#foot', FOOT_SHARE);
+const natHand = (p: Sided): Side => p.hand ?? bySeed(p.name + '#hand', HAND_SHARE);
+const natFoot = (p: Sided): Side => p.foot ?? bySeed(p.name + '#foot', FOOT_SHARE);
+/** Ausgleich der schwachen Seite durch Training (0–100 %) */
+export const weakHandOf = (p: Sided): number => clamp(p.weak?.hand ?? 0, 0, 100);
+export const weakFootOf = (p: Sided): number => clamp(p.weak?.foot ?? 0, 0, 100);
+/** Wer die schwache Seite ganz angeglichen hat (100 %), gilt als beidhändig bzw. beidfüßig */
+export const handOf = (p: Sided): Side => (weakHandOf(p) >= 100 ? 'B' : natHand(p));
+export const footOf = (p: Sided): Side => (weakFootOf(p) >= 100 ? 'B' : natFoot(p));
+/** Angeborene Seite (vor dem Training), etwa für die Anzeige „Rechtshänder, linke Hand zu 40 % angeglichen“ */
+export const naturalHand = natHand;
+export const naturalFoot = natFoot;
 
 export const HAND_LABEL: Record<Side, string> = { R: 'Rechtshänder', L: 'Linkshänder', B: 'beidhändig' };
 export const FOOT_LABEL: Record<Side, string> = { R: 'rechter Fuß', L: 'linker Fuß', B: 'beidfüßig' };
@@ -51,7 +60,7 @@ export function passSideMalus(p: Sided, team: TeamId, from: Vec, to: Vec): numbe
   const h = handOf(p), side = playSide(team, from, to);
   if (h === 'B' || !side) return 0;
   const needs: Side = side === 'L' ? 'R' : 'L';
-  return needs === h ? 0 : r2(WEAK_PASS_MAX * clamp(dist(from, to) / WEAK_PASS_FULL, 0, 1));
+  return needs === h ? 0 : r2(WEAK_PASS_MAX * clamp(dist(from, to) / WEAK_PASS_FULL, 0, 1) * (1 - weakHandOf(p) / 100));
 }
 
 /** Malus für einen schrägen Kick in die Richtung, die den schwachen Fuß braucht (0 bis 1, wächst mit der Weite) */
@@ -61,5 +70,17 @@ export function kickSideMalus(p: Sided, team: TeamId, from: Vec, to: Vec): numbe
   const side = playSide(team, from, to, d * KICK_ANGLE);
   if (!side) return 0;
   const needs: Side = side === 'L' ? 'R' : 'L';
-  return needs === f ? 0 : r2(WEAK_KICK_MAX * clamp(d / WEAK_KICK_FULL, 0, 1));
+  return needs === f ? 0 : r2(WEAK_KICK_MAX * clamp(d / WEAK_KICK_FULL, 0, 1) * (1 - weakFootOf(p) / 100));
+}
+
+const other = (s: Side): string => (s === 'R' ? 'links' : 'rechts');
+/** Anzeige der Hand mit Trainingsfortschritt, z. B. „Rechtshänder (links 40 %)“ */
+export function handText(p: Sided): string {
+  const h = handOf(p), w = weakHandOf(p);
+  return h === 'B' || w <= 0 ? HAND_LABEL[h] : `${HAND_LABEL[h]} (${other(h)} ${Math.round(w)} %)`;
+}
+/** Anzeige des Fußes mit Trainingsfortschritt, z. B. „rechter Fuß (links 25 %)“ */
+export function footText(p: Sided): string {
+  const f = footOf(p), w = weakFootOf(p);
+  return f === 'B' || w <= 0 ? FOOT_LABEL[f] : `${FOOT_LABEL[f]} (${other(f)} ${Math.round(w)} %)`;
 }

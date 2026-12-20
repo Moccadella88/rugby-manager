@@ -714,3 +714,25 @@ Verfügbare Länder und Ligen:
 Jede Liga spielt Hin- und Rückrunde, die letzten zwei Plätze sind Abstiegsplätze. Auf- und Abstieg zwischen den Ligen folgen in einer späteren Ausbaustufe.
 
 Solange die Demo läuft, startet das Spiel wie gewohnt direkt mit RC Rheintal. Der Startbildschirm lässt sich in der Demo mit dem Zusatz `?start` an der Adresse aufrufen.
+
+## Mentale Werte: Disziplin, Spielübersicht, Kreativität
+
+Jeder Spieler hat drei zusätzliche Bewertungen (1–100). Sie erscheinen in der Spielerkarte, im Spielervergleich und fließen in die Gesamtstärke ein.
+
+**Disziplin** bestimmt, wie oft ein Spieler technische Verstöße begeht. Bei Disziplin 59 (Profi-Durchschnitt) gilt die bisherige Grundchance, bei 99 halbiert sie sich, bei 19 steigt sie um die Hälfte. Das wirkt auf:
+
+- Hände im Ruck und Abseits am Ruck (Law 15): zählt der Schnitt der Spieler bis 6 m am Ruck, und der Schuldige ist meist der Undisziplinierteste von ihnen.
+- Erschöpfte Stürmer, die nicht hinter die Abseitslinie zurückkommen.
+- Hohe Tacklings und die Karte dafür (Law 9).
+- Die 10-m-Regel beim Kick-off und beim Kick im offenen Spiel (Law 10.4).
+- Flanker, die sich zu früh aus dem Scrum lösen (Law 19).
+
+**Spielübersicht** entscheidet, ob ein Spieler freie Räume und offene Lücken überhaupt sieht. Wer das Spiel gut liest, bezieht Verteidiger weiter voraus in seinen Laufweg ein (6 bis 24 m) und sucht breiter nach einer Lücke (2,5 bis 9 m seitlich). Stürmer mit Spielübersicht ab 70 laufen in eine offene Lücke, statt den Kontakt zu suchen. Im Autopiloten findet ein Passgeber mit viel Übersicht öfter den Mitspieler mit dem meisten Raum.
+
+**Kreativität** bestimmt, was der Spieler aus der gesehenen Chance macht. Kreative Spieler laufen schräg in die Lücke, statt gerade in den nächsten Verteidiger, und versuchen im Kontakt öfter einen Offload. Mit wenig Kreativität trifft der Laufweg die Lücke nur ungenau.
+
+Trainiert werden die mentalen Werte nebenbei: Disziplin im Standardtraining, Spielübersicht und Kreativität im Set-Play-Training, gezielt auch als Schwerpunkt im Einzeltraining.
+
+## Schwache Hand und schwacher Fuß trainieren
+
+Im Einzeltraining gibt es die Programme **Schwache Hand** und **Schwacher Fuß**. Jede Einheit gleicht die schwache Seite um bis zu 1 Prozentpunkt an (junge, frische Spieler schneller, ältere langsamer). Der Malus für Pässe und Kicks zur schwachen Seite sinkt im gleichen Verhältnis; bei 100 % gilt der Spieler als beidhändig bzw. beidfüßig. Der Fortschritt steht in der Aufstellung und in der Spielerkarte, z. B. „Rechtshänder (links 40 %)“.

@@ -8,6 +8,7 @@ import { commitOptions } from './plays.ts';
 import { RuleError, canOffload, canPass, findPlayer } from './rules.ts';
 import { BACK_STEP, FWD_STEP, isBack, runLine, runStyle } from './runlines.ts';
 import type { Command, MatchState, Order } from './types.ts';
+import { findsSpace, offloadTry, visionOf } from './mental.ts';
 
 /**
  * Autopilot für Heim („Spiel verlassen und den Rest simulieren“): einfache, regelkonforme Entscheidungen
@@ -45,7 +46,8 @@ export function autoCommand(s: MatchState, r: Rng): Command {
     const u = r.next();
     // Tendenz wie im echten Spiel: Backs weichen eher aus (Side-Step), Stürmer gehen eher mit Kraft in den Kontakt
     const how = r.next() < (isBack(c) ? BACK_STEP : FWD_STEP) ? 'step' : 'power';
-    const o: Order = off && u < 0.15 ? { player: c.id, type: 'contact', how: 'offload', to: off.id } : { player: c.id, type: 'contact', how: u < 0.85 ? how : 'ground' };
+    // Kreative Ballträger versuchen öfter den Offload
+    const o: Order = off && u < offloadTry(c) ? { player: c.id, type: 'contact', how: 'offload', to: off.id } : { player: c.id, type: 'contact', how: u < 0.85 ? how : 'ground' };
     return { type: 'turn', orders: [o] };
   }
   const u = r.next();
@@ -53,9 +55,15 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (c.x < 35 && u < 0.6) return { type: 'turn', orders: [{ player: c.id, type: 'kick', x: c.x + kickRange(c) * 0.85, y: c.y + (r.next() - 0.5) * 20 }] };
   // Kurze, sichere Pässe wie im echten Spiel (die meisten Pässe gehen über 3 bis 10 m)
   const recs = s.players.filter(p => canPass(c, p) && dist(c, p) >= 2).sort((a, b) => dist(c, a) - dist(c, b));
-  if (recs.length && u < 0.72) return { type: 'turn', orders: [{ player: c.id, type: 'pass', to: recs[Math.floor(r.next() * Math.min(2, recs.length))].id }] };
   const defs = s.players.filter(p => p.team !== 'h' && !p.off && !(f.bound ?? []).includes(p.id));
-  const e = runLine(c, 1, c.spd, defs, runStyle(c), c.y + (r.next() - 0.5) * 4);
+  if (recs.length && u < 0.72) {
+    // Spielübersicht: Wer das Feld liest, findet den Mitspieler mit dem meisten Raum (Abstand zum nächsten Verteidiger)
+    const room = (p: { x: number; y: number }) => Math.min(99, ...defs.map(d => dist(d, p)));
+    const free = recs.reduce((a, p) => (room(p) > room(a) ? p : a));
+    const to = room(free) >= room(recs[0]) + 4 && r.next() < findsSpace(c) ? free : recs[Math.floor(r.next() * Math.min(2, recs.length))];
+    return { type: 'turn', orders: [{ player: c.id, type: 'pass', to: to.id }] };
+  }
+  const e = runLine(c, 1, c.spd, defs, runStyle(c), c.y + (r.next() - 0.5) * 4, visionOf(c), () => r.next());
   return { type: 'turn', orders: [{ player: c.id, type: 'run', x: e.x, y: e.y }] };
 }
 

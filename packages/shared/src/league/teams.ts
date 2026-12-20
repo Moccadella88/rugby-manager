@@ -2,7 +2,7 @@
  * Erfundene Liga mit 14 Vereinen (Größe wie die französische Top 14). Kader mit 40 Spielern werden
  * aus dem Vereinsnamen erzeugt: gleiche Liga ergibt immer dieselben Spieler.
  */
-import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
+import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
 import { MAX_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
 import { TRAITS, type TraitId } from '../traits.ts';
 import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
@@ -178,7 +178,7 @@ export function leagueSquad(id: string, side: TeamId = 'g'): Squad {
     const name = playerName(t, i, used);
     const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural];
     const ph = physique(natural, name);
-    const base = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec });
+    const base = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
     // Stärkeunterschiede halb so groß wie die Angabe: Schon wenige Bewertungspunkte machen im Spiel viel aus
     const shift = Math.round(t.level * LEVEL_SCALE) + q;
     const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(99, Math.round(v + shift + jitter(name, 'lv' + k, 2))))])) as Ratings;

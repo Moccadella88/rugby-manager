@@ -26,6 +26,7 @@ import {
 import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, PASS_BASE, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
 import { prefersStep, runLine, runStyle } from './runlines.ts';
+import { culpritWeight, disOf, foulFactor, groupFoulFactor, visionOf } from './mental.ts';
 import { emptyStats, type MatchStats, type StatKey, type TickerItem } from './stats.ts';
 import { emptyPStats, type PStatKey } from './ratings.ts';
 import { BIP_FACTOR, MAX_SUBS, engineMs, officialMinute, screenFlip, type BenchPlayer, type Command, type CommandResult, type CrossOption, type DuelSide, type Ease, type KickoffStyle, type LineoutSetup, type MatchEvent, type MatchState, type MaulState, type Order, type PodOption, type RuckDefense, type TossChoice } from './types.ts';
@@ -1031,11 +1032,13 @@ export class MatchEngine {
     fl.seq = (fl.seq ?? 0) + 1;
     fl.offside = null;
     const chance = clamp((fl.seq - TIRED_FROM + 1) * TIRED_STEP, 0, TIRED_MAX);
-    if (chance <= 0 || this.rnd() >= chance) return;
+    if (chance <= 0) return;
     const at = { x: bx, y: by };
     const cand = this.team(def).filter(p => !p.off && p.n <= 8 && !exclude.has(p.id) && dist(p, at) <= 12);
     if (!cand.length) return;
     const p = nearest(cand, at), s = p.y >= by ? 1 : -1, dir = def === 'g' ? 1 : -1;
+    // Disziplin: Ein disziplinierter Spieler schleppt sich auch erschöpft noch hinter die Abseitslinie
+    if (this.rnd() >= chance * foulFactor(disOf(p))) return;
     // Vor der Abseitslinie, seitlich neben dem Ruck
     f[p.id] = inField({ x: bx + dir * 1.2, y: by + s * (3 + this.rnd() * 2) });
     fl.offside = { id: p.id, n: 3 };
@@ -1085,7 +1088,22 @@ export class MatchEngine {
     // Hitzkopf: Steht er in der Nähe (unter den nächsten vier), ist er meist der Schuldige
     const hot = cand.slice(0, 4).find(p => p.traits?.includes('hothead'));
     if (hot && this.rnd() < 0.6) return hot;
-    return cand[aside ? Math.min(3, cand.length - 1) : 0] ?? this.team(team)[0];
+    // Disziplin: Unter den Spielern am Ruck (bzw. daneben) ist meist der Undisziplinierteste der Täter
+    const pool = aside ? cand.slice(2, 6) : cand.slice(0, 3);
+    if (!pool.length) return cand[0] ?? this.team(team)[0];
+    const w = pool.map(p => culpritWeight(p) * (aside ? 1 : 1 / (1 + dist(p, at) / 3)));
+    let u = this.rnd() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < pool.length; i++) { u -= w[i]; if (u <= 0) return pool[i]; }
+    return pool[pool.length - 1];
+  }
+
+  /**
+   * Fouls am Ruck (Hände im Ruck, Abseits, Hineinfallen): Grundchance je Team mal Disziplin-Faktor
+   * der Spieler bis 6 m am Ruck (ohne den Ballträger am Boden). Liefert [Foul Heim, Foul Gast].
+   */
+  ruckFouls(c: PlayerState): [boolean, boolean] {
+    const near = (t: TeamId) => this.team(t).filter(p => !p.off && p.id !== c.id && dist(p, c) <= 6);
+    return [this.rnd() < RUCK_FOUL_CHANCE * groupFoulFactor(near('h')), this.rnd() < RUCK_FOUL_CHANCE * groupFoulFactor(near('g'))];
   }
 
   /** Vorteil für Heim (Law 7): Das Spiel läuft weiter, solange Heim daraus etwas machen kann. */
@@ -1257,11 +1275,11 @@ export class MatchEngine {
 
   /** Hohes Tackling (Law 9/14): natürliche 1 des Verteidigers, dann prüft der Schiedsrichter. */
   tackleFoul(r: DuelResult, d: PlayerState, c: PlayerState): 'pen' | 'adv' | null {
-    if (r.rb !== 1 || this.rnd() >= HIGH_TACKLE_CHANCE) return null;
+    if (r.rb !== 1 || this.rnd() >= HIGH_TACKLE_CHANCE * foulFactor(disOf(d))) return null;
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
     // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 7: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
     const why = FOUL.high(d, c);
-    if (this.rnd() < YELLOW_CHANCE * (d.traits?.includes('hothead') ? 1.6 : 1)) {
+    if (this.rnd() < YELLOW_CHANCE * (d.traits?.includes('hothead') ? 1.6 : 1) * foulFactor(disOf(d))) {
       // Hoher Grad an Gefahr (direkter, harter Kontakt zum Kopf): Rot statt Gelb
       const red = this.rnd() < RED_SHARE;
       this.s.flags.card = red
@@ -1421,9 +1439,12 @@ export class MatchEngine {
     this.log(`Der Ball kommt hinten bei Nr. ${n8.n} ${n8.name} heraus, Nr. 9 ${w9.name} nimmt auf.`);
     const scrumPack = this.s.players.filter(p => p.n <= 8 && !p.off).map(p => p.id);
     // Ein Flanker löst sich zu früh (Law 19): Freitritt für den Gegner
-    if (this.rnd() < SCRUM_EARLY_BREAK) {
-      const t: TeamId = this.rnd() < 0.5 ? 'h' : 'g';
-      const fl = this.team(t).filter(p => (p.n === 6 || p.n === 7) && !p.off);
+    const flank = (t: TeamId) => this.team(t).filter(p => (p.n === 6 || p.n === 7) && !p.off);
+    const fH = groupFoulFactor(flank('h')), fG = groupFoulFactor(flank('g'));
+    if (this.rnd() < SCRUM_EARLY_BREAK * (fH + fG) / 2) {
+      // Disziplin: Die Flanker mit weniger Disziplin lösen sich öfter zu früh
+      const t: TeamId = this.rnd() < fH / (fH + fG) ? 'h' : 'g';
+      const fl = flank(t);
       if (fl.length) {
         const p = fl[Math.floor(this.rnd() * fl.length)];
         this.anim(400, [[p, inField({ x: p.x - (t === 'h' ? -2 : 2), y: p.y + (p.y < y ? -1.5 : 1.5) })]]);
@@ -1536,7 +1557,7 @@ export class MatchEngine {
     // Law 18: Nach einem Tackling oder Ruck in der eigenen 22 (Hälfte) zählt der Raumgewinn wieder
     if (c.x <= MARK_LINE) this.s.flags.taken22 = false;
     if (c.x <= HALFWAY) this.s.flags.takenHalf = false;
-    const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
+    const [fh, fg] = this.ruckFouls(c);
     // Foul des Gasts am Heim-Ruck: Heim hat den Ball, das Spiel läuft mit Vorteil weiter
     if (fg && !fh) this.advHome(c, FOUL.hands('Gast', this.culprit('g', c)));
     if (fh && !fg) return this.penaltyAway(c.x, c.y, FOUL.ruckOffside('Heim', this.culprit('h', c, true)));
@@ -2309,7 +2330,7 @@ export class MatchEngine {
       const s = { x: c.x, y: c.y };
       let e = inField({ x: Math.min(c.x + hx * c.spd, 116), y: c.y + hy * c.spd });
       // Backs weichen beim Weiterlaufen den Verteidigern aus und suchen die Lücke (Richtung bleibt nach vorn)
-      if (runStyle(c) === 'evade') e = inField(runLine(c, 1, c.spd, this.team('g').filter(g => !g.off && !beaten.has(g.id) && !this.bound.has(g.id)), 'evade', e.y));
+      if (runStyle(c) === 'evade') e = inField(runLine(c, 1, c.spd, this.team('g').filter(g => !g.off && !beaten.has(g.id) && !this.bound.has(g.id)), 'evade', e.y, visionOf(c), () => this.rnd()));
       e = { x: Math.min(e.x, 116), y: e.y };
       const { plans, tk, E, stop } = this.defend(s, e, c.spd, g => beaten.has(g.id));
       const mv: [PlayerState, Vec][] = [[c, stop]];
@@ -2876,7 +2897,8 @@ export class MatchEngine {
       // Backs laufen in die Lücke, Stürmer auf den nächsten Verteidiger zu
       const center = clamp(run.y + (this.rnd() - 0.5) * 3, 3, 67);
       const defs = this.team('h').filter(h => !h.off && !this.bound.has(h.id) && !beaten.has(h.id));
-      const e = inField(runLine(run, -1, run.spd, defs, style, center));
+      // Spielübersicht und Kreativität des Ballträgers bestimmen, ob er die Lücke sieht und wie er sie anläuft
+      const e = inField(runLine(run, -1, run.spd, defs, style, center, visionOf(run), () => this.rnd()));
       const { plans, tk, E, stop } = this.defend(s0, e, run.spd, g => beaten.has(g.id), 'h');
       const mv: [PlayerState, Vec][] = [[run, stop]];
       for (const h of this.team('h')) mv.push([h, plans.get(h.id)!]);
@@ -3024,7 +3046,7 @@ export class MatchEngine {
   aiRuck(c: PlayerState, helpers: PlayerState[], tk: PlayerState, bonus: { home: number; guest: number }, race0?: ReturnType<MatchEngine['supportRace']>): Vec | null {
     this.addTime(STOP.ruck);
     this.s.flags.phaseNo = (this.s.flags.phaseNo ?? 1) + 1;
-    const fh = this.rnd() < RUCK_FOUL_CHANCE, fg = this.rnd() < RUCK_FOUL_CHANCE;
+    const [fh, fg] = this.ruckFouls(c);
     if (fg && !fh) return this.penaltyHome(c.x, c.y, FOUL.ruckOffside('Gast', this.culprit('g', c, true))), null;
     // Foul von Heim am Gast-Ruck: der Gast hat den Ball, Vorteil Gast
     if (fh && !fg) this.advGuest(c, FOUL.hands('Heim', this.culprit('h', c)));
@@ -3431,7 +3453,7 @@ export class MatchEngine {
     const ko = this.s.flags.kickOff;
     if (ko && best && best.team !== kt) {
       const in10 = ko.ids.map(id => this.P(id)).filter(p => dist(p, L) < 10).sort((a, b) => dist(a, L) - dist(b, L))[0];
-      if (in10 && this.rnd() < TEN_M_FOUL) {
+      if (in10 && this.rnd() < TEN_M_FOUL * foulFactor(disOf(in10))) {
         const why = FOUL.tenMetre(kt === 'g' ? 'Gast' : 'Heim', in10);
         if (kt === 'g') this.advHome(L, why); else this.advGuest(L, why);
       }
