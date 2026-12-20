@@ -109,6 +109,10 @@ export interface Club {
   setplay: number;
   pod: number;
   report: WeekReport | null;
+  /** Trainingszeiten je Wochentag und Tageszeit (fehlt in alten Ständen: Standard) */
+  schedule?: Schedule;
+  /** Laufende Trainingswoche */
+  wk?: WeekProgress | null;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -142,7 +146,7 @@ export function createClub(squad: Squad, seed = 1): Club {
   return {
     week: 1, rng: seed | 0, squad, rt, dev, plan: 'balanced',
     custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, setplay: 0, pod: 0 },
-    individual: {}, sync: 50, setplay: 50, pod: 50, report: null,
+    individual: {}, sync: 50, setplay: 50, pod: 50, report: null, schedule: defaultSchedule(), wk: null,
   };
 }
 
@@ -226,75 +230,147 @@ export function validateCustom(custom: Record<Area, number>): Record<Area, numbe
  * Eine Trainingswoche: Einheiten mit Zuwachs und Frische-Kosten, Ruhetage, Verletzungen im Training,
  * Abbau ohne Training und Alterung. Liefert den neuen Vereinsstand mit Wochenbericht.
  */
-export function trainWeek(club: Club): Club {
+/* ---------- Trainingsplan im Kalender ---------- */
+
+/** Tageszeiten einer Trainingseinheit */
+export const SLOTS = ['morgens', 'mittags', 'abends'] as const;
+export type Slot = 0 | 1 | 2;
+/** Trainingszeiten je Wochentag (0 = Montag) und Tageszeit */
+export type Schedule = boolean[][];
+/** Standard: Montag bis Freitag morgens und abends */
+export const defaultSchedule = (): Schedule => Array.from({ length: 7 }, (_, d) => [d < 5, false, d < 5]);
+/** Anteil einer Einheit am bisherigen Wochenpensum (10 Einheiten pro Woche entsprechen den 5 Wochenblöcken des Plans) */
+export const SESSION_FACTOR = 0.5;
+/** Erholung zwischen zwei Einheiten (Prozentpunkte Frische) */
+export const SESSION_RECOVER = 3;
+/** An Trainingstagen erholt sich ein Spieler über Nacht zu diesem Anteil eines Ruhetags */
+export const TRAINDAY_REST = 0.3;
+
+export const scheduleOf = (c: Club): Schedule => (Array.isArray(c.schedule) && c.schedule.length === 7 ? c.schedule : defaultSchedule());
+export const sessionsPerWeek = (c: Club): number => scheduleOf(c).reduce((a, d) => a + d.filter(Boolean).length, 0);
+
+/** Laufende Trainingswoche: Einheiten-Zähler, Wochenbericht im Aufbau, trainierte Bereiche je Spieler */
+export interface WeekProgress {
+  session: number;
+  teamUnits: Partial<Record<Area, number>>;
+  trained: Record<string, Area[]>;
+  lines: Record<string, WeekLine>;
+}
+
+/** Inhalt der i-ten Einheit der Woche (von S): Block des Plans, Einzeltraining oder frei */
+export function sessionContent(c: Club, i: number, id?: string): { kind: 'team'; unit: Area | 'light' } | { kind: 'ind'; ind: Individual } | { kind: 'free' } {
+  const S = Math.max(1, sessionsPerWeek(c));
+  const units: (Area | 'light')[] = c.plan === 'custom' ? AREAS.flatMap(a => Array.from({ length: c.custom[a] ?? 0 }, () => a)) : [...PLANS[c.plan].units];
+  const u = Math.floor((i * UNITS_PER_WEEK) / S);
+  const ind = id ? c.individual[id] : undefined;
+  if (ind && u >= UNITS_PER_WEEK - INDIVIDUAL_UNITS) return { kind: 'ind', ind };
+  if (u >= units.length) return { kind: 'free' };
+  return { kind: 'team', unit: units[u] };
+}
+
+/** Bezeichnung einer Einheit für Kalender und Plan */
+export function sessionLabel(c: Club, i: number): string {
+  const x = sessionContent(c, i);
+  return x.kind === 'free' ? 'frei' : x.kind === 'ind' ? 'Einzeltraining' : x.unit === 'light' ? 'leichte Einheit' : AREA_LABEL[x.unit];
+}
+
+/** Nummern der Einheiten an einem Wochentag (in der Reihenfolge der Woche) */
+export function daySessions(c: Club, dow: number): { slot: Slot; index: number }[] {
+  const sch = scheduleOf(c), out: { slot: Slot; index: number }[] = [];
+  let k = 0;
+  for (let d = 0; d < 7; d++) for (let t = 0; t < 3; t++) if (sch[d][t]) { if (d === dow) out.push({ slot: t as Slot, index: k }); k++; }
+  return out;
+}
+
+/**
+ * Ein Trainingstag (dow: 0 = Montag): die eingeplanten Einheiten (morgens, mittags, abends) laufen nacheinander.
+ * Ohne Einheit erholen sich die Spieler voll, an Trainingstagen zum Teil. Montags beginnt eine neue Trainingswoche.
+ * Wochenabschluss (Abbau ohne Training, Teamwerte, Verletzungen, Bericht) mit endWeek am Sonntag.
+ */
+export function trainDay(club: Club, dow: number): Club {
   const c: Club = structuredClone(club);
   if (c.plan === 'custom') c.custom = validateCustom(c.custom);
+  if (dow === 0 || !c.wk) c.wk = { session: 0, teamUnits: {}, trained: {}, lines: {} };
+  const wk = c.wk;
   const rng = new Rng(c.rng);
-  const report: WeekReport = { week: c.week, title: `Trainingswoche ${c.week}: ${PLAN_LABEL[c.plan]}`, lines: [], team: [] };
-  /** Teameinheiten je Bereich, gezählt über die beteiligten Spieler (Standards und Pods nur Forwards) */
-  const teamUnits: Partial<Record<Area, number>> = {};
+  const sessions = daySessions(c, dow);
   for (const p of c.squad.players) {
     const id = p.id, d = c.dev[id];
-    const line: WeekLine = { id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
-    const trained = new Set<Area>();
-    if (d.injury) {
-      // Verletzt: kein Training, Kondition baut ab
+    const line = wk.lines[id] ??= { id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
+    const trained = wk.trained[id] ??= [];
+    let units = 0;
+    if (!d.injury) for (const s of sessions) {
+      if (d.injury) break;
+      const x = sessionContent(c, s.index, id);
+      if (x.kind === 'free') continue;
+      // Sehr müde Spieler trainieren automatisch nur leicht
+      const tired = d.fresh < 40;
+      const doUnit = (keys: [TrainKey, number][], cost: number, hard: boolean, area?: Area) => {
+        const h = hard && !tired;
+        for (const [k, share] of keys) addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR, h), line);
+        d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) * SESSION_FACTOR + SESSION_RECOVER, 0, 100);
+        if (area && !trained.includes(area)) trained.push(area);
+        units++;
+        if (h && rng.next() < injuryRisk(d, TRAIN_INJURY * SESSION_FACTOR)) {
+          d.injury = rollInjury(rng);
+          line.note = `im Training verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
+        }
+      };
+      if (x.kind === 'team') {
+        if (x.unit === 'light') { doUnit([['cond', 0.3]], 2, false); continue; }
+        const def = AREA_DEF[x.unit];
+        doUnit([...def.main.map(k => [k, 1] as [TrainKey, number]), ...def.side.map(k => [k, SIDE_SHARE] as [TrainKey, number])], def.cost, def.hard, x.unit);
+        if ((x.unit === 'set' || x.unit === 'pod') ? p.natural <= 8 : x.unit === 'setplay') wk.teamUnits[x.unit] = (wk.teamUnits[x.unit] ?? 0) + SESSION_FACTOR;
+      } else if (x.ind.kind !== 'rest') {
+        const keys: TrainKey[] = x.ind.kind === 'focus' ? [x.ind.key] : [...PROGRAMS[x.ind.id].keys];
+        const share = x.ind.kind === 'focus' ? FOCUS_SHARE : 1, area = areaOf(keys[0]);
+        doUnit(keys.map(k => [k, share] as [TrainKey, number]), AREA_DEF[area].cost, AREA_DEF[area].hard, area);
+      }
+    }
+    // Erholung über Nacht: voll an freien Tagen, zum Teil nach Training
+    d.fresh = clamp(d.fresh + restGain(d) * (units ? TRAINDAY_REST : 1), 0, 100);
+    line.fresh = r1(d.fresh);
+  }
+  wk.session += sessions.length;
+  c.rng = rng.state;
+  return syncSquad(c);
+}
+
+/** Kurzfassung eines Trainingstags für den Kalender, z. B. „morgens Kraft, abends Ballhandling“ */
+export function dayPlanText(c: Club, dow: number): string {
+  return daySessions(c, dow).map(s => `${SLOTS[s.slot]} ${sessionLabel(c, s.index)}`).join(', ');
+}
+
+/**
+ * Wochenabschluss (Sonntag): Verletzte heilen eine Woche weiter, ungenutzte Bereiche bauen ab,
+ * Teamwerte steigen mit dem Training der Woche oder sinken ohne, danach der Wochenbericht.
+ */
+export function endWeek(club: Club): Club {
+  const c: Club = structuredClone(club);
+  const wk = c.wk ?? { session: 0, teamUnits: {}, trained: {}, lines: {} };
+  const report: WeekReport = { week: c.week, title: `Trainingswoche ${c.week}: ${PLAN_LABEL[c.plan]}`, lines: [], team: [] };
+  for (const p of c.squad.players) {
+    const id = p.id, d = c.dev[id];
+    const line = wk.lines[id] ?? { id, name: p.name, gains: {}, fresh: r1(d.fresh), freshBefore: r1(d.fresh) };
+    const trained = new Set(wk.trained[id] ?? []);
+    if (d.injury && !line.note?.startsWith('im Training verletzt')) {
       d.injury.weeks -= 1;
       addValue(c, id, 'cond', -1, line);
       if (d.injury.weeks <= 0) { line.note = `wieder fit nach ${d.injury.what}`; d.injury = null; d.fresh = 70; }
       else line.note = `verletzt (${d.injury.what}), noch ${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'}`;
-      for (const a of AREAS) d.since[a] += 1;
-      line.fresh = r1(d.fresh);
-      report.lines.push(line);
-      continue;
     }
-    // Sehr müde Spieler trainieren automatisch nur leicht
-    const tired = d.fresh < 40;
-    const { team, ind } = weekUnits(c, id);
-    let units = 0, rest = 7;
-    const doUnit = (keys: [TrainKey, number][], cost: number, hard: boolean, area?: Area) => {
-      const h = hard && !tired;
-      for (const [k, share] of keys) addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, tired ? share * 0.3 : share, h), line);
-      d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) + 6, 0, 100);
-      if (area) trained.add(area);
-      units++; rest--;
-      if (h && rng.next() < injuryRisk(d, TRAIN_INJURY)) {
-        d.injury = rollInjury(rng);
-        line.note = `im Training verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
-      }
-    };
-    for (const u of team) {
-      if (d.injury) break;
-      if (u === 'light') { doUnit([['cond', 0.3]], 2, false); continue; }
-      const def = AREA_DEF[u];
-      doUnit([...def.main.map(k => [k, 1] as [TrainKey, number]), ...def.side.map(k => [k, SIDE_SHARE] as [TrainKey, number])], def.cost, def.hard, u);
-      if ((u === 'set' || u === 'pod') ? p.natural <= 8 : u === 'setplay') teamUnits[u] = (teamUnits[u] ?? 0) + 1;
-    }
-    if (ind && !d.injury) {
-      if (ind.kind === 'rest') line.note = line.note ?? 'Ruhe statt Einzeltraining';
-      else for (let i = 0; i < INDIVIDUAL_UNITS && !d.injury; i++) {
-        const keys: TrainKey[] = ind.kind === 'focus' ? [ind.key] : [...PROGRAMS[ind.id].keys];
-        const share = ind.kind === 'focus' ? FOCUS_SHARE : 1;
-        const area = areaOf(keys[0]);
-        const hard = AREA_DEF[area].hard;
-        doUnit(keys.map(k => [k, share] as [TrainKey, number]), AREA_DEF[area].cost, hard, area);
-      }
-    }
-    // Ruhetage
-    for (let i = 0; i < rest; i++) d.fresh = clamp(d.fresh + restGain(d), 0, 100);
-    // Abbau ohne Training
     for (const a of AREAS) d.since[a] = trained.has(a) ? 0 : d.since[a] + 1;
     decay(c, id, line);
     line.fresh = r1(d.fresh);
-    if (!units && !line.note) line.note = 'nur Ruhe';
+    if (!trained.size && !line.note) line.note = 'nur Ruhe';
     report.lines.push(line);
   }
   // Teamwerte: Standards (Forwards) → Lineout-Abstimmung, Set-Plays (alle) → Set-Plays, Pod-Play (Forwards) → Pod-Play.
-  // Zuwachs je Einheit mit ganzer Gruppe: 6 Punkte bei 50, weniger je höher der Wert. Ohne Training ab der 2. Woche −2 je Woche.
+  // Zuwachs je Wochenblock mit ganzer Gruppe: 6 Punkte bei 50, weniger je höher der Wert. Ohne Training ab der 2. Woche −2 je Woche.
   const fw = c.squad.players.filter(p => p.natural <= 8);
   const groups: [TeamKey, Area, SquadPlayer[]][] = [['sync', 'set', fw], ['setplay', 'setplay', c.squad.players], ['pod', 'pod', fw]];
   for (const [key, area, who] of groups) {
-    const n = Math.max(1, who.length), u = teamUnits[area] ?? 0;
+    const n = Math.max(1, who.length), u = wk.teamUnits[area] ?? 0;
     if (u) {
       const g = Math.max(1, Math.round(6 * (u / n) * ((100 - c[key]) / 50)));
       c[key] = clamp(Math.round(c[key]) + g, 1, 100);
@@ -309,9 +385,16 @@ export function trainWeek(club: Club): Club {
     for (const p of c.squad.players) { const d = c.dev[p.id]; d.age += 1; for (const k of [...RATING_KEYS, 'cond'] as TrainKey[]) d.peak[k] = valueOf(c, p.id, k); }
     report.team.push('Neue Saison: Alle Spieler sind ein Jahr älter.');
   }
-  c.rng = rng.state;
+  c.wk = null;
   c.report = report;
   return syncSquad(c);
+}
+
+/** Eine ganze Trainingswoche am Stück (Montag bis Sonntag nach dem Trainingsplan), etwa für Tests */
+export function trainWeek(club: Club): Club {
+  let c = club;
+  for (let d = 0; d < 7; d++) c = trainDay(c, d);
+  return endWeek(c);
 }
 
 function areaOf(k: TrainKey): Area {

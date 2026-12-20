@@ -15,9 +15,9 @@ const ICON: Record<TickerLine['kind'], string> = {
  * Liveticker im Textmodus: Das Spiel läuft mit dem Autopiloten, Szene für Szene kommentiert.
  * Taktik und Wechsel gehen jederzeit, du kannst pausieren, das Tempo ändern oder selbst übernehmen.
  */
-export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onPause, onTactics, onTakeOver, onEnd }: {
+export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onPause, onTactics, onTakeOver, onEnd, onGraphic }: {
   s: MatchState; lines: TickerLine[]; speed: TickSpeed; paused: boolean; view: TickView; onView: (v: TickView) => void;
-  onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void;
+  onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void; /** Zur grafischen Ansicht wechseln (Autopilot läuft weiter) */ onGraphic?: () => void;
 }) {
   // Aufklappbare Abschnitte: Es ist immer genau einer offen, die anderen klappen automatisch ein
   const [open, setOpen] = useState<SectionId>('feed');
@@ -57,6 +57,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
                 {([['text', 'Text'], ['highlights', 'Highlights']] as [TickView, string][]).map(([k, l]) =>
                   <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}
               </div>
+              {!over && onGraphic && <button className="ghost" onClick={onGraphic}>Grafik ansehen</button>}
               {!over && <button className="ghost" onClick={onTactics}>Taktik & Wechsel</button>}
               {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
               <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>

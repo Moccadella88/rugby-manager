@@ -313,7 +313,7 @@ export class MatchEngine {
         const sk = f.shortKo;
         if (!sk) throw new RuleError('Gerade gibt es keinen zu kurzen Kick-off.');
         if (!['play', 'scrum', 'rekick'].includes(cmd.pick)) throw new RuleError('Unbekannte Wahl.');
-        if (cmd.pick === 'play' && !sk.catcher) throw new RuleError('Kein roter Spieler kann den Ball spielen.');
+        if (cmd.pick === 'play' && !sk.catcher) throw new RuleError('Kein eigener Spieler kann den Ball spielen.');
         f.shortKo = null;
         this.act(() => this.shortKoPick('h', sk, cmd.pick));
         return;
@@ -2749,7 +2749,7 @@ export class MatchEngine {
     this.banner('BLITZ');
     this.anim(450, line.map(p => [p, inField({ x: Math.min(p.x + 4, Math.max(p.x, run.x - 1.5)), y: p.y })] as [PlayerState, Vec]));
     this.blitzPress = 0.5;
-    this.log('Blitz (Raum): Die rote Linie schießt vor und macht den Raum eng.', 'ok');
+    this.log('Blitz (Raum): Die Linie von Rot schießt vor und macht den Raum eng.', 'ok');
     if (path.length > 1) {
       const side = Math.sign(run.y - nine.y) || 1;
       const outer = line.filter(p => (p.y - nine.y) * side > 0).sort((a, b) => (b.y - a.y) * side)[0];
@@ -3627,7 +3627,7 @@ export class MatchEngine {
     if (rec === 'h') {
       this.s.ball = { x: B.x, y: B.y, held: null };
       this.s.flags.shortKo = { x: B.x, y: B.y, catcher: catcher?.id ?? null, kicker: k.id, why };
-      this.log(catcher ? `Nr. ${catcher.n} ${catcher.name} könnte den Ball spielen. Deine Entscheidung: spielen, Scrum oder neuer Kick-off?` : 'Kein roter Spieler kommt vor den Jägern an den Ball. Wähle: Scrum oder neuer Kick-off.', 'ok');
+      this.log(catcher ? `Nr. ${catcher.n} ${catcher.name} könnte den Ball spielen. Deine Entscheidung: spielen, Scrum oder neuer Kick-off?` : 'Kein eigener Spieler kommt vor den Jägern an den Ball. Wähle: Scrum oder neuer Kick-off.', 'ok');
       return;
     }
     // Gast entscheidet: spielt den Ball, wenn er ihn sicher vor den Jägern bekommt, sonst Scrum

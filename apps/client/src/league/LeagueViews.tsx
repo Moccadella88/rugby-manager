@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  STAGE_LABEL, WEEKDAYS, addDays, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
+  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, sessionLabel, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
 } from '@rugby/shared';
 
@@ -67,7 +67,9 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
   const mon = weekStart(weekday(season.date) === 6 && !running ? addDays(season.date, 1) : season.date);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
   const tbl = table(season), myPos = tbl.findIndex(r => r.team === season.user) + 1;
-  const news = [...season.events].reverse().slice(0, 14);
+  // Tägliches Training steht schon im Kalender; in den Nachrichten nur Wochenberichte und Verletzungen
+  const daily = (e: { kind: string; title: string }) => e.kind === 'training' && e.title === 'Training';
+  const news = [...season.events].filter(e => !daily(e)).reverse().slice(0, 14);
   const injured = Object.values(club.dev).filter(d => d.injury).length;
   return (
     <>
@@ -103,20 +105,20 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
             <h2>Woche vom {shortDate(mon)} bis {shortDate(days[6])}</h2>
             <ol className="week">
               {days.map(d => {
-                const ev = season.events.filter(e => e.date === d && e.kind !== 'results');
+                const ev = season.events.filter(e => e.date === d && e.kind !== 'results' && !daily(e));
                 const fx = season.fixtures.find(f => f.date === d && isUserFixture(season, f));
                 const past = d < season.date, today = d === season.date;
                 return (
                   <li key={d} className={`day${today ? ' today' : ''}${past ? ' past' : ''}`}>
                     <span className="day-h">{WEEKDAYS[weekday(d)].slice(0, 2)} <small>{shortDate(d).split(' ')[1]}</small></span>
-                    {weekday(d) === 0 && <span className="tag">Training</span>}
+                    {daySessions(club, weekday(d)).map(x => <span key={x.slot} className="tag train" title={`Training ${SLOTS[x.slot]}`}>{SLOTS[x.slot].slice(0, 3)}. {sessionLabel(club, x.index)}</span>)}
                     {fx && <span className="tag match">{fx.home === season.user ? 'H' : 'A'} · {teamById(fx.home === season.user ? fx.away : fx.home).short}{fx.result ? ` ${resultText(fx)}` : ''}</span>}
                     {ev.filter(e => e.kind === 'player').map(e => <span key={e.id} className="tag ev-tag" title={e.text}>{e.title}</span>)}
                   </li>
                 );
               })}
             </ol>
-            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand.</p>
+            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Trainiert wird nur an den Tagen und zu den Zeiten aus dem Trainingsplan. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand.</p>
           </div>
           <div className="panel">
             <h2>Nachrichten</h2>
@@ -149,7 +151,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
         </aside>
       </main>
       {popup.length > 0 && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Ereignis">
+        <div className="ev-modal" role="dialog" aria-modal="true" aria-label="Ereignis">
           <div className="modal-box">
             <h2>{popup.some(e => e.kind === 'match') ? 'Spieltag' : 'Der Kalender hält an'}</h2>
             {popup.map(e => <EventCard key={e.id} e={e} />)}
@@ -256,6 +258,8 @@ interface PreviewProps {
   onLineup: () => void;
   onStart: () => void;
   onTicker: () => void;
+  /** Liveticker in der grafischen Ansicht */
+  onWatch?: () => void;
   onSimulate: () => void;
   /** Problem mit der Aufstellung (z. B. Verletzte in der Startformation) */
   lineupIssue?: string | null;
@@ -266,7 +270,7 @@ interface PreviewProps {
  * Spielvorschau vor dem Anstoß (wie die Match-Center großer Ligen): Tabellenplatz, Form, Mannschaftsstärke,
  * Saisonwerte, Spieler im Blick, bisherige Duelle, Prognose und kurze Fakten.
  */
-export function PreviewView({ season, club, busy, error, onLineup, onStart, onTicker, onSimulate, lineupIssue, onFix }: PreviewProps) {
+export function PreviewView({ season, club, busy, error, onLineup, onStart, onTicker, onWatch, onSimulate, lineupIssue, onFix }: PreviewProps) {
   const f = dueFixture(season) ?? nextUserFixture(season);
   if (!f) return <main className="game single"><div className="panel"><p>Kein Spiel angesetzt.</p></div></main>;
   const pv: MatchPreview = matchPreview(season, club, f.id);
@@ -279,7 +283,8 @@ export function PreviewView({ season, club, busy, error, onLineup, onStart, onTi
           <button className="ghost" onClick={onLineup}>Aufstellung</button>
           {due && <>
             <button className="ghost" onClick={onSimulate} disabled={!!busy} title="Das Spiel wird komplett mit dem Autopiloten berechnet, nur das Ergebnis zählt.">Simulieren</button>
-            <button className="ghost" onClick={onTicker} disabled={!!busy}>Liveticker</button>
+            <button className="ghost" onClick={onTicker} disabled={!!busy} title="Der Autopilot spielt, jede Szene wird im Text kommentiert">Liveticker</button>
+            {onWatch && <button className="ghost" onClick={onWatch} disabled={!!busy} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
             <button className="go" onClick={onStart} disabled={!!busy}>Zum Kick-off ▸</button>
           </>}
         </div>

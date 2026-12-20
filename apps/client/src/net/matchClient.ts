@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, leagueCrowd, opponentTeam, type ClubMatchData, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
+  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, leagueCrowd, leagueKits, opponentTeam, type ClubMatchData, type ClientToServer, type Lineup, type Command, type MatchEvent, type MatchState, type ServerToClient,
 } from '@rugby/shared';
 
 /** Ligaspiel: Gegner (Team-ID), Auswärtsspiel, Finale */
@@ -75,7 +75,7 @@ export class LocalMatchClient implements MatchClient {
     this.onError = onError;
     const seed = Number(new URLSearchParams(location.search).get('seed')) || Math.floor(Math.random() * 2 ** 31);
     try {
-      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, scrumNotice: true, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: opponentTeam(this.league?.opp) }, crowd: leagueCrowd(this.league?.opp, this.league?.away, this.league?.final) });
+      this.state = createMatch({ id: 'lokal', seed, minutes: this.minutes, scrumNotice: true, teams: { h: clubTeam(SAMPLE_SQUADS.h, this.lineup ?? defaultLineup(SAMPLE_SQUADS.h), this.club), g: opponentTeam(this.league?.opp) }, crowd: leagueCrowd(this.league?.opp, this.league?.away, this.league?.final), kits: leagueKits(this.league?.opp, this.league?.away) });
     } catch (err) { onError(err instanceof Error ? err.message : 'Fehler'); return; }
     this.lastAt = performance.now();
     // Vor dem Anstoß: Coin Toss, der Spieler entscheidet im Match-Bildschirm

@@ -89,7 +89,7 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
       } else if (b.startsWith('TRY')) {
         const team = b === 'TRY!' ? 'h' : 'g';
         const t = find(/legt ab/);
-        const n = t ? name(t, team === 'h' ? 'ein roter Spieler' : 'ein weißer Spieler') : (team === 'h' ? 'ein roter Spieler' : 'ein weißer Spieler');
+        const n = t ? name(t, team === 'h' ? 'ein Spieler von Rot' : 'ein Spieler von Weiß') : (team === 'h' ? 'ein Spieler von Rot' : 'ein Spieler von Weiß');
         add('try', pick([
           `VERSUUUCH! ${n} legt den Ball hinter der Linie ab! ${fmtScore(after)}.`,
           `TRY! Was für ein Abschluss von ${n}! Die Fans von ${N[team]} springen auf. ${fmtScore(after)}.`,

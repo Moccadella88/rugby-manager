@@ -1,3 +1,4 @@
+import type { Kit } from '../colors.ts';
 import type { Crowd } from '../fans.ts';
 import type { Vec } from '../geometry.ts';
 import type { PlayerDef, PlayerState, TeamId } from '../players.ts';
@@ -164,6 +165,8 @@ export interface Tactics {
 }
 
 export interface MatchState {
+  /** Trikots beider Teams (fehlt: Heim Rot, Gast Weiß). Die Engine-Texte nennen Rot/Weiß, die Anzeige ersetzt sie mit kitText */
+  kits?: { h: Kit; g: Kit };
   /** Teamwerte aus dem Training: Lineout-Abstimmung (Bonus der Gruppen) und eingespielte Spielzüge (Bonus im Pass-Duell) */
   team?: Record<TeamId, { sync: number; setplay: number; pod: number }>;
   id: string;

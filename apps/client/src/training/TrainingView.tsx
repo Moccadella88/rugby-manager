@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
-  AREAS, AREA_DEF, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, RuleError,
-  naturalPos, talentHint, teamBonus, trainWeek, weekUnits,
+  AREAS, AREA_DEF, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
+  naturalPos, scheduleOf, sessionLabel, sessionsPerWeek, talentHint, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
 
@@ -26,7 +26,7 @@ const indFrom = (v: string): Individual | null =>
  * Kader mit Alter, Kondition, Frische, Konstitution, Talent-Hinweis und Verletzungen, Wochenbericht.
  */
 export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
-  const [err, setErr] = useState<string | null>(null);
+  const [err] = useState<string | null>(null);
   const customSum = AREAS.reduce((a, k) => a + (club.custom[k] ?? 0), 0);
   const indCount = Object.keys(club.individual).length;
 
@@ -37,11 +37,12 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
     if (ind) individual[id] = ind; else delete individual[id];
     onChange({ ...club, individual });
   };
-  const train = () => {
-    try { setErr(null); onChange(trainWeek(club)); }
-    catch (e) { setErr(e instanceof RuleError ? e.message : 'Training nicht möglich.'); }
+  /** Einheit an einem Wochentag und zu einer Tageszeit an- oder abwählen */
+  const toggleSlot = (d: number, t: number) => {
+    const sch = scheduleOf(club).map(r => [...r]);
+    sch[d][t] = !sch[d][t];
+    onChange({ ...club, schedule: sch });
   };
-
   const unitsText = club.plan === 'custom'
     ? AREAS.filter(a => club.custom[a]).map(a => `${club.custom[a]}× ${AREA_LABEL[a]}`).join(', ')
     : PLANS[club.plan].units.map(u => (u === 'light' ? 'leichte Einheit' : AREA_LABEL[u])).join(', ');
@@ -49,10 +50,10 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>Training</h1><p>{club.squad.name} · Woche {club.week} · Saisonwoche {((club.week - 1) % 40) + 1} von 40</p></div>
+        <div className="ttl"><h1>Training</h1><p>{club.squad.name} · Trainingswoche {club.week} · {sessionsPerWeek(club)} Einheiten pro Woche · Das Training läuft über den Kalender</p></div>
         <div className="btns lu-top">
           <button className="ghost" onClick={onLineup}>Aufstellung</button>
-          <button className="go" onClick={train} disabled={club.plan === 'custom' && customSum !== UNITS_PER_WEEK}>Woche trainieren ▸</button>
+
         </div>
       </header>
       <main className="game lu">
@@ -83,7 +84,35 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                 <p className={customSum === UNITS_PER_WEEK ? 'muted' : 'tr-err'}>{customSum} von {UNITS_PER_WEEK} Einheiten verteilt.</p>
               </div>
             )}
-            <p className="muted tr-units">Diese Woche: {unitsText || 'keine Einheit'}. Freie Tage sind Ruhetage und bringen Frische zurück.</p>
+            <p className="muted tr-units">Inhalt der Woche: {unitsText || 'keine Einheit'}. Die Blöcke verteilen sich gleichmäßig auf die Einheiten im Trainingsplan unten.</p>
+          </div>
+
+          <div className="panel">
+            <h2>Trainingszeiten</h2>
+            <p className="muted">Bis zu drei Einheiten pro Tag. Standard: Montag bis Freitag morgens und abends. Jede Einheit bringt halb so viel wie ein Wochenblock und kostet halb so viel Frische. Tage ohne Einheit sind Ruhetage und bringen die volle Erholung, Trainingstage nur 30 %.</p>
+            <div className="tr-sched-wrap">
+              <table className="tr-sched">
+                <thead><tr><th />{WEEKDAYS.map(d => <th key={d}>{d.slice(0, 2)}</th>)}</tr></thead>
+                <tbody>
+                  {SLOTS.map((slot, t) => (
+                    <tr key={slot}>
+                      <th scope="row">{slot}</th>
+                      {WEEKDAYS.map((d, di) => {
+                        const on = scheduleOf(club)[di][t];
+                        const idx = on ? scheduleOf(club).slice(0, di).reduce((a, r) => a + r.filter(Boolean).length, 0) + scheduleOf(club)[di].slice(0, t).filter(Boolean).length : -1;
+                        return (
+                          <td key={d}>
+                            <button className={`tr-slot${on ? ' on' : ''}`} aria-pressed={on} aria-label={`${d} ${slot}`} onClick={() => toggleSlot(di, t)}>
+                              {on ? sessionLabel(club, idx) : '–'}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="panel">
@@ -133,7 +162,7 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
             <TeamBar label={TEAM_LABEL.setplay} v={club.setplay} hint="Training: Set-Plays. Wirkt auf Loop, Crosslauf und Dummy (Lesen der Abwehr und Pässe)." />
             <TeamBar label={TEAM_LABEL.pod} v={club.pod} hint="Training: Pod-Play (Forwards). Wirkt auf Pass auf den Pod, Pop-Pass, Pass hinter den Pod und die Täuschung." />
           </div>
-          {club.report ? <Report r={club.report} /> : <div className="panel"><h2>Wochenbericht</h2><p className="muted">Noch keine Trainingswoche. Wähle einen Plan und klicke „Woche trainieren“.</p></div>}
+          {club.report ? <Report r={club.report} /> : <div className="panel"><h2>Wochenbericht</h2><p className="muted">Noch keine abgeschlossene Trainingswoche. Der Bericht erscheint jeden Sonntag, wenn der Kalender weiterläuft.</p></div>}
           <div className="panel how">
             <h2>So funktioniert es</h2>
             <p className="muted">Jede Einheit steigert die trainierten Werte, je jünger der Spieler und je mehr Luft bis zu seinem Talent, desto mehr. Training kostet Frische, Ruhetage bringen sie zurück. Unter 70 % Frische spielen Spieler schwächer und verletzen sich leichter. Ein Spiel kostet umso mehr Frische, je niedriger die Kondition ist. Was nicht trainiert wird, baut langsam ab. Verletzte trainieren nicht und dürfen nicht starten.</p>

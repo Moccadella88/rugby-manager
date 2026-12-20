@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, leagueCrowd, opponentTeam, type ClubMatchData, type Command, type CommandResult, type MatchState,
+  RuleError, SAMPLE_SQUADS, applyCommand, clubTeam, createMatch, defaultLineup, leagueCrowd, leagueKits, opponentTeam, type ClubMatchData, type Command, type CommandResult, type MatchState,
 } from '@rugby/shared';
 
 /**
@@ -17,7 +17,7 @@ export class MatchStore {
       h: clubTeam(SAMPLE_SQUADS.h, lineup === undefined ? defaultLineup(SAMPLE_SQUADS.h) : (lineup as string[]), club && typeof club === 'object' ? (club as ClubMatchData) : null),
       g: opponentTeam(league?.opp),
     };
-    const initial = createMatch({ id, seed, teams, scrumNotice: true, crowd: leagueCrowd(league?.opp, league?.away, league?.final), minutes: minutes === undefined ? undefined : Number(minutes) });
+    const initial = createMatch({ id, seed, teams, scrumNotice: true, crowd: leagueCrowd(league?.opp, league?.away, league?.final), kits: leagueKits(league?.opp, league?.away), minutes: minutes === undefined ? undefined : Number(minutes) });
     // Vor dem Anstoß steht der Coin Toss: Der Client schickt den Kick-off mit der Entscheidung
     this.matches.set(id, { state: initial, commands: [], lastAt: Date.now() });
     return { state: initial, events: [] };

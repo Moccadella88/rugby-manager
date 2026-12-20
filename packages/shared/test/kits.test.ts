@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_KITS, KIT_CLASH, colorDistance, kitFor, kitText, matchKits, leagueKits, LEAGUE_TEAMS,
+  createClub, SAMPLE_SQUADS, defaultSchedule, sessionsPerWeek, trainDay, daySessions, createMatch,
+  watchText, createSeason, matchPreview, nextUserFixture,
+} from '../src/index.ts';
+
+test('Trikots: Vereinsfarben, bei ähnlichen Farben weicht die Gastmannschaft aus', () => {
+  const rot = kitFor('#c0392b', 'Rot'), bordeaux = kitFor('#7b1e3a', 'Bordeaux'), blau = kitFor('#2c6fb7', 'Blau');
+  assert.ok(colorDistance(rot.color, bordeaux.color) < KIT_CLASH);
+  assert.deepEqual(matchKits(rot, blau, 'g'), { h: rot, g: blau });
+  assert.equal(matchKits(rot, bordeaux, 'g').g.name, 'Weiß');
+  assert.equal(matchKits(rot, bordeaux, 'h').h.name, 'Weiß');
+  assert.equal(matchKits(rot, bordeaux, 'h').g.name, 'Bordeaux');
+  // Jedes Ligaspiel hat zwei klar unterscheidbare Trikots
+  for (const t of LEAGUE_TEAMS.filter(x => x.id !== 'rhe')) for (const away of [false, true]) {
+    const k = leagueKits(t.id, away)!;
+    assert.ok(colorDistance(k.h.color, k.g.color) >= KIT_CLASH, `${t.kit} ${away}`);
+    assert.notEqual(k.h.name, k.g.name);
+  }
+});
+
+test('Trikots: Texte nennen die Teams nach ihren Farben, auch beim Tausch Rot/Weiß', () => {
+  const k = { h: DEFAULT_KITS.g, g: kitFor('#7b1e3a', 'Bordeaux') };
+  assert.equal(kitText('Rot greift an, Weiß verteidigt. ROT gegen WEISS. Rote Karte für Weiß-Spieler.', k),
+    'Weiß greift an, Bordeaux verteidigt. WEISS gegen BORDEAUX. Rote Karte für Bordeaux-Spieler.');
+  assert.equal(kitText('Rot', DEFAULT_KITS), 'Rot');
+  const m = createMatch({ id: 't', seed: 1, kits: k });
+  assert.equal(m.kits?.g.name, 'Bordeaux');
+});
+
+test('Trainingsplan: Standard zweimal täglich Montag bis Freitag, am Wochenende kein Training', () => {
+  const sch = defaultSchedule();
+  assert.equal(sch.flat().filter(Boolean).length, 10);
+  const c = createClub(SAMPLE_SQUADS.h, 3);
+  assert.equal(sessionsPerWeek(c), 10);
+  assert.equal(daySessions(c, 0).length, 2);
+  assert.equal(daySessions(c, 5).length, 0);
+  const before = JSON.stringify(c.rt);
+  trainDay(c, 5);
+  assert.equal(JSON.stringify(c.rt), before, 'Samstag: keine Einheit, keine Werte-Änderung');
+  c.schedule = sch.map(() => [true, true, true]);
+  assert.equal(sessionsPerWeek(c), 21);
+  assert.equal(daySessions(c, 6).length, 3);
+});
+
+test('Players to watch: abwechslungsreiche Beschreibungen statt Standardtext', () => {
+  const s = createSeason(5), club = createClub(SAMPLE_SQUADS.h, 5);
+  const texts = new Set<string>();
+  for (const f of s.fixtures.filter(x => x.home === s.user || x.away === s.user).slice(0, 6)) {
+    const pv = matchPreview(s, club, f.id);
+    for (const w of [...pv.home.watch, ...pv.away.watch]) { assert.ok(!/einer der Besten/.test(w.why)); assert.ok(w.why.length > 25); texts.add(w.why); }
+  }
+  assert.ok(texts.size >= 20, `nur ${texts.size} verschiedene Texte`);
+  const p = SAMPLE_SQUADS.h.players[9];
+  assert.match(watchText(p, { rank: 1, overall: 80, tries: 0, points: 0, seed: 'x' }, 'best'), /^Der Star des Teams/);
+  assert.match(watchText(p, { rank: 3, overall: 70, tries: 4, points: 20, seed: 'x' }, 'tries'), /4/);
+  void nextUserFixture;
+});

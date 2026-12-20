@@ -11,10 +11,12 @@ import { SAMPLE_SQUADS, STARTERS, lineupToTeam, overall, type Squad, type SquadP
 import type { TeamId, TeamInfo } from '../players.ts';
 import type { MatchState } from '../match/types.ts';
 import type { Crowd } from '../fans.ts';
-import { trainWeek, type Club } from '../club.ts';
+import { dayPlanText, endWeek, trainDay, type Club } from '../club.ts';
 import { RuleError } from '../match/rules.ts';
+import { kitFor, matchKits, type Kit } from '../colors.ts';
 import { LEAGUE_TEAMS, USER_TEAM, autoLineup, leagueSquad, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
 import { effectText, rollPlayerEvent } from './events.ts';
+import { watchText, type WatchInfo } from './watch.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final';
 export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale' };
@@ -322,12 +324,18 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   const r = new Rng(s.rng), first = s.nextId;
   s.date = addDays(s.date, 1);
   s.mods = s.mods.filter(m => m.until >= s.date);
-  // Montag: Trainingswoche nach dem eingestellten Plan
-  if (weekday(s.date) === 0) {
-    club = trainWeek(club);
-    const hurt = club.report?.lines.filter(l => l.note?.startsWith('im Training verletzt')) ?? [];
-    push(s, { date: s.date, kind: 'training', title: club.report?.title ?? 'Trainingswoche', text: club.report?.team.length ? club.report.team.join(' · ') : 'Die Mannschaft trainiert nach Plan.', pause: false });
-    for (const l of hurt) push(s, { date: s.date, kind: 'player', title: 'Verletzung im Training', text: `${l.name}: ${l.note}.`, pause: true, players: [l.id] });
+  // Training nach dem Wochenplan (nur an Tagen mit eingeplanten Einheiten), sonntags Wochenabschluss
+  const dow = weekday(s.date), plan = dayPlanText(club, dow);
+  const fitBefore = new Set(club.squad.players.filter(p => !club.dev[p.id]?.injury).map(p => p.id));
+  club = trainDay(club, dow);
+  if (plan) push(s, { date: s.date, kind: 'training', title: 'Training', text: plan[0].toUpperCase() + plan.slice(1) + '.', pause: false });
+  for (const p of club.squad.players) {
+    const d = club.dev[p.id];
+    if (fitBefore.has(p.id) && d.injury) push(s, { date: s.date, kind: 'player', title: 'Verletzung im Training', text: `${p.name} hat sich im Training verletzt: ${d.injury.what}, ${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'} Pause.`, pause: true, players: [p.id] });
+  }
+  if (dow === 6) {
+    club = endWeek(club);
+    push(s, { date: s.date, kind: 'training', title: club.report?.title ?? 'Trainingswoche', text: club.report?.team.length ? club.report.team.join(' · ') : 'Wochenbericht im Training.', pause: false });
   }
   // Besonderes Ereignis bei einem eigenen Spieler
   if (r.next() < EVENT_CHANCE) club = playerEvent(s, club, r);
@@ -487,18 +495,24 @@ export function matchPreview(s: Season, club: Club, fixtureId: string): MatchPre
     const avail = squad.players.filter(p => !out.has(p.id));
     const watch: Watch[] = [];
     const used = new Set<string>();
-    const add = (p: SquadPlayer | undefined, why: string, note?: string) => { if (p && !used.has(p.id)) { used.add(p.id); watch.push({ name: p.name, pos: posLabel(p), why, note }); } };
+    const ranked = [...avail].sort((a, b) => ratingOf(b) - ratingOf(a));
+    const info = (p: SquadPlayer): WatchInfo => ({ rt: user ? club.rt[p.id] : p.rt, age: user ? club.dev[p.id]?.age : p.age, rank: ranked.indexOf(p) + 1, overall: ratingOf(p), tries: sc(p).tries, points: sc(p).points, seed: f.id });
+    const add = (p: SquadPlayer | undefined, reason: 'tries' | 'kick' | 'best') => {
+      if (!p || used.has(p.id)) return;
+      used.add(p.id);
+      watch.push({ name: p.name, pos: posLabel(p), why: watchText(p, info(p), reason), note: `Stärke ${ratingOf(p)} · Form ${p.form}` });
+    };
     const tries = [...avail].sort((a, b) => sc(b).tries - sc(a).tries)[0];
-    if (tries && sc(tries).tries) add(tries, `${sc(tries).tries} Versuch${sc(tries).tries === 1 ? '' : 'e'} in dieser Saison`);
+    if (tries && sc(tries).tries) add(tries, 'tries');
     const kick = [...avail].sort((a, b) => sc(b).points - sc(b).tries * 5 - (sc(a).points - sc(a).tries * 5))[0];
-    if (kick && sc(kick).points - sc(kick).tries * 5 > 0) add(kick, `${sc(kick).points} Punkte, Kicker vom Dienst`);
+    if (kick && sc(kick).points - sc(kick).tries * 5 > 0) add(kick, 'kick');
     // Die Besten im Kader, je Position nur einer (aus verschiedenen Mannschaftsteilen)
     const seenPos = new Set<number>();
-    for (const p of [...avail].sort((a, b) => ratingOf(b) - ratingOf(a))) {
+    for (const p of ranked) {
       if (watch.length >= 3) break;
       if (seenPos.has(p.natural)) continue;
       seenPos.add(p.natural);
-      add(p, `Bewertung ${ratingOf(p)}, einer der Besten im Kader`);
+      add(p, 'best');
     }
     if (user) for (const m of s.mods) { const p = squad.players.find(x => x.id === m.player); if (p) watch.push({ name: p.name, pos: posLabel(p), why: m.label, note: [m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konzentration −${Math.abs(m.focus)}` : ''].filter(Boolean).join(', ') }); }
     return {
@@ -557,6 +571,16 @@ export function leagueCrowd(opp: unknown, away: unknown, final: unknown): Crowd 
   const venue = teamById(away ? opp : USER_TEAM), cap = venue.capacity;
   const homeFans = Math.round(cap * 0.85), awayFans = Math.round(cap * 0.07);
   return away ? { capacity: cap, home: 'g', fans: { h: awayFans, g: homeFans } } : { capacity: cap, home: 'h', fans: { h: homeFans, g: awayFans } };
+}
+
+/**
+ * Trikots eines Ligaspiels: beide Teams in ihrer Vereinsfarbe (wie in der Tabelle).
+ * Sind die Farben zu ähnlich, spielt die Gastmannschaft der Ansetzung im weißen Ausweichtrikot.
+ */
+export function leagueKits(opp: unknown, away: unknown): { h: Kit; g: Kit } | undefined {
+  if (typeof opp !== 'string' || opp === USER_TEAM || !LEAGUE_TEAMS.some(t => t.id === opp)) return undefined;
+  const me = teamById(USER_TEAM), op = teamById(opp);
+  return matchKits(kitFor(me.color, me.kit), kitFor(op.color, op.kit), away ? 'h' : 'g');
 }
 
 /** Versuche und Punkte der eigenen Spieler aus einem Engine-Spiel (nach Kader-ID) */

@@ -18,6 +18,8 @@ export interface LeagueTeam {
   level: number;
   /** Vereinsfarbe für Wappen und Tabellen */
   color: string;
+  /** Name der Vereinsfarbe: so heißt das Team im Spiel (Ticker, Kommentar) */
+  kit: string;
   /** Herkunft der Spielernamen */
   names: NamePool;
 }
@@ -28,20 +30,20 @@ type NamePool = 'de' | 'fr' | 'en' | 'mix';
 export const USER_TEAM = 'rhe';
 
 export const LEAGUE_TEAMS: LeagueTeam[] = [
-  { id: 'rhe', name: 'RC Rheintal', short: 'RHE', city: 'Rheinau', stadium: 'Rheinwiesen-Stadion', capacity: 14000, level: 0, color: '#c0392b', names: 'de' },
-  { id: 'haf', name: 'Hafen Wanderers', short: 'HAF', city: 'Hafenstadt', stadium: 'Kaiarena', capacity: 16000, level: 1, color: '#2c6fb7', names: 'mix' },
-  { id: 'mon', name: 'Stade Montclair', short: 'MON', city: 'Montclair', stadium: 'Stade des Tilleuls', capacity: 24000, level: 7, color: '#d4a017', names: 'fr' },
-  { id: 'nor', name: 'Nordsee Mariners', short: 'NOR', city: 'Nordhafen', stadium: 'Deichpark', capacity: 12000, level: -3, color: '#1b4f72', names: 'de' },
-  { id: 'cot', name: 'Côte Sauvage RC', short: 'CSR', city: 'Port-Sauvage', stadium: 'Stade de la Falaise', capacity: 18000, level: 4, color: '#16a085', names: 'fr' },
-  { id: 'eis', name: 'Eisenstadt Titans', short: 'EIS', city: 'Eisenstadt', stadium: 'Hüttenarena', capacity: 15000, level: 2, color: '#5d6d7e', names: 'de' },
-  { id: 'alb', name: 'Racing Saint-Albrecht', short: 'RSA', city: 'Saint-Albrecht', stadium: 'Parc des Vignes', capacity: 30000, level: 8, color: '#7d3c98', names: 'mix' },
-  { id: 'ber', name: 'Union Bergland', short: 'UBE', city: 'Bergen am See', stadium: 'Alpenblick-Stadion', capacity: 11000, level: -2, color: '#27ae60', names: 'de' },
-  { id: 'lun', name: 'AS Port-Lune', short: 'APL', city: 'Port-Lune', stadium: 'Stade de la Marée', capacity: 17000, level: 3, color: '#2e86c1', names: 'fr' },
-  { id: 'arc', name: 'Ardennes XV', short: 'ARD', city: 'Ardenville', stadium: 'Forêt-Arena', capacity: 13000, level: -1, color: '#6e2c00', names: 'fr' },
-  { id: 'wal', name: 'SC Waldeck', short: 'SCW', city: 'Waldeck', stadium: 'Tannenpark', capacity: 10000, level: -5, color: '#1e8449', names: 'de' },
-  { id: 'bla', name: 'Blauwasser Pirates', short: 'BWP', city: 'Blauwasser', stadium: 'Lagunen-Stadion', capacity: 12500, level: -4, color: '#154360', names: 'en' },
-  { id: 'riv', name: 'Olympique Rivière', short: 'OLR', city: 'Rivière-Haute', stadium: 'Stade du Pont', capacity: 20000, level: 5, color: '#b03a2e', names: 'fr' },
-  { id: 'hig', name: 'Highland Thistles', short: 'HTH', city: 'Glenmoor', stadium: 'Moorside Park', capacity: 9000, level: -6, color: '#4a235a', names: 'en' },
+  { id: 'rhe', name: 'RC Rheintal', short: 'RHE', city: 'Rheinau', stadium: 'Rheinwiesen-Stadion', capacity: 14000, level: 0, color: '#c0392b', kit: 'Rot', names: 'de' },
+  { id: 'haf', name: 'Hafen Wanderers', short: 'HAF', city: 'Hafenstadt', stadium: 'Kaiarena', capacity: 16000, level: 1, color: '#2c6fb7', kit: 'Blau', names: 'mix' },
+  { id: 'mon', name: 'Stade Montclair', short: 'MON', city: 'Montclair', stadium: 'Stade des Tilleuls', capacity: 24000, level: 7, color: '#d4a017', kit: 'Gold', names: 'fr' },
+  { id: 'nor', name: 'Nordsee Mariners', short: 'NOR', city: 'Nordhafen', stadium: 'Deichpark', capacity: 12000, level: -3, color: '#1b2f5c', kit: 'Marine', names: 'de' },
+  { id: 'cot', name: 'Côte Sauvage RC', short: 'CSR', city: 'Port-Sauvage', stadium: 'Stade de la Falaise', capacity: 18000, level: 4, color: '#16a085', kit: 'Türkis', names: 'fr' },
+  { id: 'eis', name: 'Eisenstadt Titans', short: 'EIS', city: 'Eisenstadt', stadium: 'Hüttenarena', capacity: 15000, level: 2, color: '#6c7a89', kit: 'Grau', names: 'de' },
+  { id: 'alb', name: 'Racing Saint-Albrecht', short: 'RSA', city: 'Saint-Albrecht', stadium: 'Parc des Vignes', capacity: 30000, level: 8, color: '#7d3c98', kit: 'Lila', names: 'mix' },
+  { id: 'ber', name: 'Union Bergland', short: 'UBE', city: 'Bergen am See', stadium: 'Alpenblick-Stadion', capacity: 11000, level: -2, color: '#27ae60', kit: 'Grün', names: 'de' },
+  { id: 'lun', name: 'AS Port-Lune', short: 'APL', city: 'Port-Lune', stadium: 'Stade de la Marée', capacity: 17000, level: 3, color: '#5dade2', kit: 'Himmelblau', names: 'fr' },
+  { id: 'arc', name: 'Ardennes XV', short: 'ARD', city: 'Ardenville', stadium: 'Forêt-Arena', capacity: 13000, level: -1, color: '#8e5a2b', kit: 'Braun', names: 'fr' },
+  { id: 'wal', name: 'SC Waldeck', short: 'SCW', city: 'Waldeck', stadium: 'Tannenpark', capacity: 10000, level: -5, color: '#145a32', kit: 'Tannengrün', names: 'de' },
+  { id: 'bla', name: 'Blauwasser Pirates', short: 'BWP', city: 'Blauwasser', stadium: 'Lagunen-Stadion', capacity: 12500, level: -4, color: '#e67e22', kit: 'Orange', names: 'en' },
+  { id: 'riv', name: 'Olympique Rivière', short: 'OLR', city: 'Rivière-Haute', stadium: 'Stade du Pont', capacity: 20000, level: 5, color: '#7b1e3a', kit: 'Bordeaux', names: 'fr' },
+  { id: 'hig', name: 'Highland Thistles', short: 'HTH', city: 'Glenmoor', stadium: 'Moorside Park', capacity: 9000, level: -6, color: '#c2185b', kit: 'Pink', names: 'en' },
 ];
 
 export const teamById = (id: string): LeagueTeam => {

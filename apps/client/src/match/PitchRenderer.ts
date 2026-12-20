@@ -1,7 +1,7 @@
 import * as PIXI from 'pixi.js';
 // Ohne eval/new Function: Pixi läuft auch unter strenger Content Security Policy (z. B. als gehostete Demo)
 import '@pixi/unsafe-eval';
-import { H, W, clamp, type MatchEvent, type MatchState, type Vec } from '@rugby/shared';
+import { DEFAULT_KITS, H, W, clamp, type Kit, type MatchEvent, type MatchState, type TeamId, type Vec } from '@rugby/shared';
 
 /** Was über dem Spielfeld eingezeichnet wird (Befehle, Reichweiten, Markierungen). */
 export interface Overlay {
@@ -177,6 +177,16 @@ export class PitchRenderer {
 
   /** Zweite Halbzeit: Seitenwechsel, das Feld wird gespiegelt dargestellt (Heim spielt nach links) */
   private flip = false;
+
+  /** Trikotfarben beider Teams (Vereinsfarben, bei Gleichheit Ausweichtrikot) */
+  private kits: { h: Kit; g: Kit } = DEFAULT_KITS;
+  private fansOf: TeamId = 'h';
+  setKits(k: { h: Kit; g: Kit }, home: TeamId = 'h'): void {
+    if (k === this.kits && home === this.fansOf) return;
+    this.kits = k; this.fansOf = home;
+    if (this.fans) this.fans.text = `HEIMFANS ${k[home].name.toUpperCase()}`;
+    for (const id of this.pos.keys()) this.drawPlayer(id);
+  }
 
   setFlip(f: boolean): void {
     if (this.flip === f) return;
@@ -361,7 +371,7 @@ export class PitchRenderer {
     const g = this.pitch, S = this.S, OX = this.OX, OY = this.OY;
     g.clear();
     if (!this.fans) {
-      this.fans = new PIXI.Text('HEIMFANS ROT', { fontFamily: 'Barlow Condensed, Arial Narrow, Arial', fontWeight: '700', fontSize: 13, fill: 0xffd0d4, letterSpacing: 2 });
+      this.fans = new PIXI.Text(`HEIMFANS ${this.kits[this.fansOf].name.toUpperCase()}`, { fontFamily: 'Barlow Condensed, Arial Narrow, Arial', fontWeight: '700', fontSize: 13, fill: 0xffd0d4, letterSpacing: 2 });
       this.fans.anchor.set(0.5); this.fans.rotation = -Math.PI / 2; this.fans.alpha = 0.75;
       this.app.stage.addChildAt(this.fans, 1);
     }
@@ -416,10 +426,11 @@ export class PitchRenderer {
     const R = this.R, home = p.team === 'h', b = sp.body;
     b.clear();
     b.beginFill(0x000000, 0.28); b.drawEllipse(R * 0.15, R * 0.3, R, R * 0.85); b.endFill();
-    b.lineStyle(2, home ? 0x7a0c18 : 0x1d3b7a, 1); b.beginFill(home ? 0xd62839 : 0xf3f5f8); b.drawCircle(0, 0, R); b.endFill();
+    const kit = this.kits[home ? 'h' : 'g'], hex = (c: string) => parseInt(c.slice(1), 16);
+    b.lineStyle(2, hex(kit.edge), 1); b.beginFill(hex(kit.color)); b.drawCircle(0, 0, R); b.endFill();
     sp.ring.clear(); sp.ring.lineStyle(3, 0xffd23f, 1); sp.ring.drawCircle(0, 0, R + 4.5);
     sp.txt.style.fontSize = Math.round(R * 1.25);
-    sp.txt.style.fill = home ? 0xffffff : 0x1d3b7a;
+    sp.txt.style.fill = hex(kit.ink);
     sp.c.hitArea = new PIXI.Circle(0, 0, R + 6);
   }
 

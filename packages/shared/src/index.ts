@@ -24,3 +24,4 @@ export * from './traits.ts';
 export * from './league/teams.ts';
 export * from './league/events.ts';
 export * from './league/season.ts';
+export * from './league/watch.ts';

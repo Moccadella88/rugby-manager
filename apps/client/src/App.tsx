@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SAMPLE_SQUADS, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
-  createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
+  createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
   type Club, type Lineup, type Season, type SeasonEvent, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
@@ -70,7 +70,7 @@ export function App() {
     try { const v = Number(localStorage.getItem(MIN_KEY)); return (MATCH_MINUTES as readonly number[]).includes(v) ? v : 20; } catch { return 20; }
   });
   const pickMinutes = (m: number) => { setMinutes(m); store(MIN_KEY, String(m)); };
-  const [match, setMatch] = useState<{ no: number; client: MatchClient; ticker: boolean; fixture: string | null } | null>(null);
+  const [match, setMatch] = useState<{ no: number; client: MatchClient; ticker: boolean; watch?: boolean; fixture: string | null } | null>(null);
 
   const setClub = (c: Club) => { setClubState(c); store(CLUB_KEY, c); };
   const setSeason = (s: Season) => { setSeasonState(s); store(SEASON_KEY, s); };
@@ -109,12 +109,12 @@ export function App() {
   const matchData = () => ({ ...clubMatchData(club), mods: activeMods(season) });
 
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung und dem Trainingsstand
-  const start = (ticker = false) => {
+  const start = (ticker = false, watch = false) => {
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); setPage('lineup'); return; }
     setError(null);
     const data = matchData(), league = leagueOf();
     const client = import.meta.env.VITE_DEMO || new URLSearchParams(location.search).has('lokal') ? new LocalMatchClient(lineup, minutes, data, league) : new SocketMatchClient(lineup, minutes, data, league);
-    setMatch(m => ({ no: (m?.no ?? 0) + 1, client, ticker, fixture: due?.id ?? null }));
+    setMatch(m => ({ no: (m?.no ?? 0) + 1, client, ticker, watch, fixture: due?.id ?? null }));
   };
 
   /** Ligaspiel eintragen und Frische, Verletzungen nach gespielten Minuten berechnen */
@@ -145,7 +145,7 @@ export function App() {
     setTimeout(() => {
       try {
         const lg = leagueOf()!;
-        const s0 = createMatch({ id: 'sim', seed: Math.floor(Math.random() * 2 ** 31), minutes, teams: { h: clubTeam(squad, lineup, matchData()), g: opponentTeam(lg.opp) }, crowd: leagueCrowd(lg.opp, lg.away, lg.final) });
+        const s0 = createMatch({ id: 'sim', seed: Math.floor(Math.random() * 2 ** 31), minutes, teams: { h: clubTeam(squad, lineup, matchData()), g: opponentTeam(lg.opp) }, crowd: leagueCrowd(lg.opp, lg.away, lg.final), kits: leagueKits(lg.opp, lg.away) });
         const fin = simulateToEnd(s0);
         finish(due.id, fin, playedMinutes(fin, minutes), minutes);
       } catch (e) { setError(e instanceof Error ? e.message : 'Simulation fehlgeschlagen.'); console.error(e); }
@@ -153,7 +153,7 @@ export function App() {
     }, 30);
   };
 
-  if (match) return <MatchView key={match.no} client={match.client} onExit={exit} ticker={match.ticker} />;
+  if (match) return <MatchView key={match.no} client={match.client} onExit={exit} ticker={match.ticker} watch={match.watch} />;
 
   const nav = <ManagerNav page={page} onPage={p => { setError(null); setPage(p); }} season={season} />;
   const best = () => save(autoLineup(squad, injuredOf(club), clubRating(club)));
@@ -165,7 +165,7 @@ export function App() {
   else if (page === 'preview') {
     let issue: string | null = null;
     try { checkFit(club, lineup); } catch (e) { issue = e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'; }
-    body = <PreviewView season={season} club={club} busy={busy} error={error} lineupIssue={issue} onFix={best} onLineup={() => setPage('lineup')} onStart={() => start(false)} onTicker={() => start(true)} onSimulate={simulate} />;
+    body = <PreviewView season={season} club={club} busy={busy} error={error} lineupIssue={issue} onFix={best} onLineup={() => setPage('lineup')} onStart={() => start(false)} onTicker={() => start(true)} onWatch={() => start(true, true)} onSimulate={simulate} />;
   } else if (page === 'lineup') {
     const opp = due ? (due.home === season.user ? due.away : due.home) : null;
     body = (
@@ -181,6 +181,7 @@ export function App() {
         onReset={best}
         onStart={() => start(false)}
         onTicker={() => start(true)}
+        onWatch={() => start(true, true)}
         onTraining={() => setPage('training')}
         minutes={minutes}
         onMinutes={pickMinutes}

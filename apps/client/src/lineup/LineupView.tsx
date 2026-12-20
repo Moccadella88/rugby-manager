@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { ampelStyle } from '../ui/ampel';
 import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
-  BENCH, LEADER_CROWD, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, LEADER_CROWD, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
@@ -13,11 +13,18 @@ const ratingBar = (p: PlayerStats, k: RatingKey, bar: (label: string, v: number,
   return bar(STAT_LABELS[k], r, 100, String(r));
 };
 
-const GROUPS = [
-  { title: 'Forwards', from: 0, to: 8 },
-  { title: 'Backs', from: 8, to: STARTERS },
-  { title: `Bench (${BENCH})`, from: STARTERS, to: STARTERS + BENCH },
+type SectionId = 'start' | 'bench' | 'res';
+/** Einklappbare Bereiche: Startformation, Bank (Spieltagskader) und Tribüne (nicht im Kader) */
+const SECTIONS: { id: SectionId; title: string; from: number; to: number }[] = [
+  { id: 'start', title: 'Aufstellung', from: 0, to: STARTERS },
+  { id: 'bench', title: `Bank (${BENCH})`, from: STARTERS, to: STARTERS + BENCH },
+  { id: 'res', title: 'Tribüne', from: 0, to: 0 },
 ];
+
+/** Gesamtspielstärke als Ampel (etwa 40 schwach bis 70 Spitze) */
+function OvrChip({ v }: { v: number }) {
+  return <span className="ovr" style={ampelStyle(Math.max(1, Math.min(100, (v - 40) * 3.3)))} title={`Gesamtspielstärke: ${v} von 100 (Durchschnitt aller Werte mit Trainingsstand)`}><small>Stärke</small> {v}</span>;
+}
 
 /** Balkenbreite in Prozent, optional mit Untergrenze (Größe, Gewicht) */
 const pct = (v: number, r: { min?: number; max: number }) => Math.max(4, Math.min(100, ((v - (r.min ?? 0)) / (r.max - (r.min ?? 0))) * 100));
@@ -40,6 +47,8 @@ interface Props {
   onStart: () => void;
   /** Spiel im Liveticker verfolgen (Autopilot mit Kommentar) */
   onTicker?: () => void;
+  /** Liveticker in der grafischen Ansicht */
+  onWatch?: () => void;
   /** Spieldauer in Minuten */
   minutes: number;
   onMinutes: (m: number) => void;
@@ -66,8 +75,9 @@ function ModChip({ m }: { m?: { morale: number; focus: number } }) {
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mods, lineup, onChange, onReset, onStart, onTicker, minutes, onMinutes, club, error, onTraining }: Props) {
+export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mods, lineup, onChange, onReset, onStart, onTicker, onWatch, minutes, onMinutes, club, error, onTraining }: Props) {
   const [sel, setSel] = useState<string[]>([]);
+  const [open, setOpen] = useState<Record<SectionId, boolean>>({ start: true, bench: true, res: false });
   /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
   const byId = new Map(squad.players.map(p => [p.id, p]));
@@ -100,6 +110,44 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
   const leaders = lineup.slice(0, STARTERS).filter(id => byId.get(id)?.traits?.includes('leader')).length;
   const jumper = [3, 4, 5, 7].map(i => byId.get(lineup[i])!).reduce((a, b) => (b.fng + jumpBonus(b) > a.fng + jumpBonus(a) ? b : a));
 
+  /** Gesamtspielstärke mit Trainingsstand (Durchschnitt aller Werte, 1–100) */
+  const strength = (p: SquadPlayer) => {
+    const r = club?.rt[p.id];
+    return r ? Math.round(RATING_KEYS.reduce((a, k) => a + r[k], 0) / RATING_KEYS.length) : overall(p);
+  };
+
+  /** Eine Spielerzeile; i = Kaderplatz (−1: Tribüne) */
+  const row = (id: string, i: number) => {
+    const p = byId.get(id)!, res = i < 0, off = !res && outOfPosition(p, i), on = sel.includes(id);
+    return (
+      <li key={id} className="lu-li">
+        <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
+          <span className={`num h${res || i >= STARTERS ? ' bench' : ''}${res ? ' res' : ''}`}>{res ? '–' : i + 1}</span>
+          <span className="lu-name">
+            <strong>{p.name}</strong>
+            <small>
+              {res ? naturalPos(p) : slotLabel(i)}
+              {off && <em className="warn"> · Stammposition {naturalPos(p)}</em>}
+              {!res && i >= STARTERS && <> · {naturalPos(p)}</>}
+              {p.age ? <> · {p.age} J.</> : null}
+            </small>
+            <TraitChips traits={p.traits} small />
+          </span>
+          <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
+          <ModChip m={mods?.[id]} />
+          <FitChip club={club} id={id} />
+          <span className="lu-rate">
+            <OvrChip v={strength(p)} />
+            <FormChip form={p.form} />
+          </span>
+        </button>
+        {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>{res ? 'Einwechseln' : 'Tauschen'}</button>}
+        {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
+        {on && sel.length === 1 && <PlayerDetails p={p} ovr={strength(p)} />}
+      </li>
+    );
+  };
+
   return (
     <>
       <header className="top">
@@ -113,6 +161,7 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
           {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
           <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }} title="Je Position der stärkste fitte Spieler, dazu eine ausgewogene Bank">Beste Aufstellung</button>
           {onTicker && <button className="ghost" onClick={onTicker} title="Das Spiel läuft mit dem Autopiloten, jede Szene wird kommentiert. Taktik und Wechsel gehen jederzeit.">Liveticker</button>}
+          {onWatch && <button className="ghost" onClick={onWatch} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
           <button className="go" onClick={onStart}>Zum Kick-off ▸</button>
         </div>
       </header>
@@ -132,64 +181,24 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
             <span>{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
             <span className={leaders >= LEADER_CROWD ? 'warn' : ''} title="1 bis 2 Führungsspieler in der Startformation: +0,25 Moral. Ab 3 gibt es Reibereien: −0,25.">Führungsspieler: <b>{leaders}</b>{leaders === 0 ? ' (kein Bonus)' : leaders >= LEADER_CROWD ? ' · zu viele, Reibereien (−0,25 Moral)' : ' · +0,25 Moral'}</span>
           </div>
-          {GROUPS.map(g => (
-            <div className="panel lu-group" key={g.title}>
-              <h2>{g.title}</h2>
-              <ul className="lu-list">
-                {lineup.slice(g.from, g.to).map((id, k) => {
-                  const i = g.from + k, p = byId.get(id)!, off = outOfPosition(p, i), on = sel.includes(id);
-                  return (
-                    <li key={id} className="lu-li">
-                      <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
-                        <span className={`num h${i >= STARTERS ? ' bench' : ''}`}>{i + 1}</span>
-                        <span className="lu-name">
-                          <strong>{p.name}</strong>
-                          <small>
-                            {slotLabel(i)}
-                            {off && <em className="warn"> · Stammposition {naturalPos(p)}</em>}
-                            {i >= STARTERS && <> · {naturalPos(p)}</>}
-                          </small>
-                          <TraitChips traits={p.traits} small />
-                        </span>
-                        <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
-                        <ModChip m={mods?.[id]} />
-                        <FitChip club={club} id={id} />
-                        <FormChip form={p.form} />
-                      </button>
-                      {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Tauschen</button>}
-                      {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
-                      {on && sel.length === 1 && <PlayerDetails p={p} />}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-          {reserves.length > 0 && (
-            <div className="panel lu-group">
-              <h2>Nicht im Spieltagskader ({reserves.length})</h2>
-              <ul className="lu-list">
-                {reserves.map(p => {
-                  const id = p.id, on = sel.includes(id);
-                  return (
-                    <li key={id} className="lu-li">
-                      <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
-                        <span className="num h bench res">–</span>
-                        <span className="lu-name"><strong>{p.name}</strong><small>{naturalPos(p)}</small><TraitChips traits={p.traits} small /></span>
-                        <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')}</span>
-                        <ModChip m={mods?.[id]} />
-                        <FitChip club={club} id={id} />
-                        <FormChip form={p.form} />
-                      </button>
-                      {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>Einwechseln</button>}
-                      {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
-                      {on && sel.length === 1 && <PlayerDetails p={p} />}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
+          {SECTIONS.map(sec => {
+            const ids = sec.id === 'res' ? reserves.map(p => p.id) : lineup.slice(sec.from, sec.to);
+            if (!ids.length) return null;
+            const on = open[sec.id], avg = Math.round(ids.reduce((a, id) => a + strength(byId.get(id)!), 0) / ids.length);
+            return (
+              <div className={`panel lu-group${on ? '' : ' shut'}`} key={sec.id}>
+                <button className="lu-sec" aria-expanded={on} onClick={() => setOpen(o => ({ ...o, [sec.id]: !o[sec.id] }))}>
+                  <span className="chev" aria-hidden="true">{on ? '▾' : '▸'}</span>
+                  <h2>{sec.title}</h2>
+                  <small>{ids.length} Spieler · Ø Stärke {avg}</small>
+                </button>
+                {on && (sec.id === 'start'
+                  ? <><h3 className="lu-sub">Forwards</h3><ul className="lu-list">{lineup.slice(0, 8).map((id, k) => row(id, k))}</ul>
+                      <h3 className="lu-sub">Backs</h3><ul className="lu-list">{lineup.slice(8, STARTERS).map((id, k) => row(id, 8 + k))}</ul></>
+                  : <ul className="lu-list">{ids.map((id, k) => row(id, sec.id === 'res' ? -1 : sec.from + k))}</ul>)}
+              </div>
+            );
+          })}
         </section>
         <aside>
           {chosen.length === 2
@@ -206,13 +215,13 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
 }
 
 /** Aufgeklappte Werte direkt unter dem angeklickten Spieler */
-function PlayerDetails({ p }: { p: SquadPlayer }) {
+function PlayerDetails({ p, ovr }: { p: SquadPlayer; ovr: number }) {
   const bar = (label: string, v: number, max: number, txt?: string) => (
     <div className="st" key={label}><span>{label}</span><i><em style={{ width: `${(v / max) * 100}%` }} /></i><b>{txt ?? v}</b></div>
   );
   return (
     <div className="lu-detail">
-      <p className="lu-form">Stammposition {naturalPos(p)} · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg{p.salary ? ` · Gehalt ${p.salary.toLocaleString('de-DE')} T€ pro Jahr` : ''}</p>
+      <p className="lu-form">Stammposition {naturalPos(p)} · <OvrChip v={ovr} /> · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg{p.salary ? ` · Gehalt ${p.salary.toLocaleString('de-DE')} T€ pro Jahr` : ''}</p>
       <TraitList traits={p.traits} />
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}

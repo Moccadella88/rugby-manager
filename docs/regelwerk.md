@@ -369,11 +369,13 @@ Die Regeltexte sind sinngemäß zusammengefasst. Maßgeblich ist der Originaltex
 
 Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 
-- **Woche:** 5 Einheiten aus dem Teamplan, freie Tage sind Ruhetage. Einzeltraining ersetzt 2 Teameinheiten (Schwerpunkt 1,5-fach oder Positionsprogramm, alternativ Ruhe).
+- **Trainingszeiten:** Bis zu drei Einheiten am Tag (morgens, mittags, abends). Standard sind zwei Einheiten von Montag bis Freitag, morgens und abends (10 pro Woche). Im Training lassen sich die Zeiten für jeden Wochentag frei an- und abschalten. Die Einheiten stehen im Kalender.
+- **Ablauf über den Kalender:** Es gibt keinen eigenen Knopf „Trainingswoche starten“ mehr. Trainiert wird nur, wenn der Kalender einen Tag weitergeht („Woche starten“ oder „Nächster Tag“), und nur an Tagen mit eingetragenen Einheiten. Am Sonntag wird die Woche abgeschlossen: Wochenbericht, Teamwerte, Verletzungs-Countdown, Alterung.
+- **Inhalt:** Die Einheiten der Woche verteilen sich der Reihe nach auf die 5 Bausteine des Teamplans. Die ersten drei Fünftel sind Teamtraining, die letzten zwei Fünftel Einzeltraining (Schwerpunkt 1,5-fach oder Positionsprogramm, alternativ Ruhe). Jede Einheit zählt halb so viel wie ein früherer Trainingstag (Faktor 0,5), zwei Einheiten am Tag entsprechen also dem alten Umfang. Jede Einheit gibt 3 % Frische zurück; über Nacht erholen sich Spieler, die trainiert haben, zu 30 % eines Ruhetags, an freien Tagen voll.
 - **Zuwachs je Einheit:** 0,6 × Altersfaktor (bis 21: 1,3, bis 25: 1,1, bis 29: 1,0, bis 32: 0,7, danach 0,4) × Konstitution (harte Einheiten 0,8 + Kon/250) × Frische (0,4 + 0,6 × Frische) × Talent-Deckel ((Talent − Wert)/20, höchstens 1,2). Nebenwerte erhalten ein Drittel.
 - **Frische:** Jede Einheit kostet je nach Bereich 4 bis 12 %, an Trainingstagen kommen 6 % zurück, ein Ruhetag bringt 8 + Kon/25 % (ab 30 Jahren 20 % weniger). Ein Spiel kostet Minuten/80 × (35 − 0,25 × Kondition) %. Unter 40 % trainieren Spieler automatisch nur leicht.
 - **Im Spiel:** Unter 70 % Frische sinken alle Würfelboni um 0,1 je 10 % und das Tempo bis 15 %.
-- **Verletzungen:** Risiko = Grundrisiko (Spiel 4 %, harte Einheit 0,5 %) × Einsatzanteil × (1,5 − Kon/100) × Frischefaktor (unter 70 % bis doppelt) × 1,2 ab 30 Jahren. 60 % leicht (1 Woche), 30 % mittel (2 bis 4), 10 % schwer (6 bis 12). Rückkehr mit 70 % Frische. Verletzte dürfen nicht in der Startformation stehen.
+- **Verletzungen:** Risiko = Grundrisiko (Spiel 4 %, harte Einheit 0,3 % × 0,5 je Einheit) × Einsatzanteil × (1,5 − Kon/100) × Frischefaktor (unter 70 % bis doppelt) × 1,2 ab 30 Jahren. 60 % leicht (1 Woche), 30 % mittel (2 bis 4), 10 % schwer (6 bis 12). Rückkehr mit 70 % Frische. Verletzte dürfen nicht in der Startformation stehen.
 - **Abbau:** Kondition ab der 2. Woche ohne Training −1 je Woche, ab der 5. −2 (Untergrenze 60 % des Saisonhöchststands). Andere Bereiche nach 8 Wochen −0,5 je Monat (Untergrenze 90 %). Tempo ab 30 Jahren −0,3, ab 33 −0,6 je Monat.
 - **Teamwerte (1 bis 100, 50 neutral):** Bonus oder Malus im Spiel = (Wert − 50)/50, also −1 bis +1. Lineout-Abstimmung (Training: Standards der Forwards) wirkt auf die Abstimmungsprobe von Fänger und Liftern. Set-Plays (Training: Set-Plays) wirkt auf Loop, Crosslauf und Dummy, sowohl auf das Lesen der Abwehr als auch auf die Pässe. Pod-Play (Training: Pod-Play der Forwards) wirkt auf Pass auf den Pod, Pop-Pass, Pass hinter den Pod und die Täuschung. Zuwachs je Einheit mit ganzer Gruppe 6 Punkte bei 50, weniger je höher der Wert; ohne Training ab der 2. Woche −2 je Woche bis 20.
 - **Ballwechsel nach Kick:** Nimmt der Gegner einen Kick auf, ist das ein normaler Ballwechsel und kein Turnover; es gibt keine Turnover-Meldung.
@@ -605,6 +607,18 @@ Die Eigenschaften gelten für beide Teams. Im Beispielkader hat Rot zwei Führun
 - **Durchbrechen** (auch nach einem Crash-Ball, dann +0,5): Chance auf einen Durchbruch, aber ein kleines Risiko. Wird der Ballträger gestoppt, verliert er den Ball in 6 % der Fälle im Tackling, bei einem klar verlorenen Duell (3 oder mehr Punkte Unterschied) in 14 %. Dann gibt es je zur Hälfte einen Knock-on (Scrum für den Gegner) oder der Tackler reißt ihm den Ball aus den Händen (Turnover).
 - **Kontrolliert zu Boden:** keine Chance auf einen Durchbruch, dafür kein Risiko, den Ball im Tackling zu verlieren. Der Ball wird sauber präsentiert (+1 im Ruck).
 
+## Grafik-Ticker
+
+- Der Liveticker hat neben der Textansicht eine eigene grafische Ansicht: über „Grafik-Ticker“ in der Spielvorschau, in der Aufstellung oder oben im Spiel, oder im Liveticker über „Grafik ansehen“.
+- Der Autopilot spielt weiter wie im Textmodus, aber auf dem Spielfeld mit allen Animationen. Würfelfenster werden übersprungen. Die Leiste unter dem Feld zeigt den letzten Kommentar, Pause, Tempo, „Textansicht“, „Taktik & Wechsel“ und „Zum Abpfiff simulieren“.
+- Die Aktionsknöpfe für Spielzüge erscheinen erst nach einem Klick auf „Selbst spielen“. Bis dahin lassen sich keine Spieler anklicken.
+
+## Trikots und Vereinsfarben
+
+- Im Ligaspiel tragen beide Teams ihre Vereinsfarbe aus der Tabelle (z. B. Rot, Blau, Gold, Marine). Spielfeld, Anzeigetafel, Ticker und Statistik zeigen diese Farben, und alle Texte nennen die Teams nach ihrem Trikot („Ballbesitz Blau“).
+- Sind die Farben zu ähnlich (gewichteter RGB-Abstand unter 200, etwa Rot gegen Bordeaux, Braun, Orange oder Pink), spielt die Gastmannschaft der Ansetzung im weißen Ausweichtrikot. So sind die Teams immer zu unterscheiden.
+- Freundschaftsspiele bleiben bei Rot gegen Weiß.
+
 ## Liga, Kalender und Spielplan
 
 Vorbild ist die französische Top 14.
@@ -612,11 +626,11 @@ Vorbild ist die französische Top 14.
 - **Teams:** 14 erfundene Vereine, jeder mit Stadion, Kapazität, Vereinsfarbe und einer Stärke von −6 bis +8. Im Spiel wirkt die Stärke mit dem Faktor 0,35 auf die Bewertungen, weil schon wenige Punkte viel ausmachen.
 - **Kader:** Jeder Verein hat bis zu 40 Spieler. Das sind 15 Starter, 8 Bankspieler (5 Stürmer, 3 Backs) und 17 Ergänzungsspieler, oft junge Talente.
 - **Gehalt:** Jeder Spieler hat ein Jahresgehalt in Tausend Euro. Es steigt quadratisch mit der Qualität, Stammspieler und erfahrene Spieler bekommen mehr. Die Gehaltssumme eines Kaders liegt bei etwa 8 bis 12 Mio. € und ist die Grundlage für die spätere Finanzplanung.
-- **Aufstellung:** 23 der 40 Spieler bilden den Spieltagskader. „Beste Aufstellung“ wählt je Position den stärksten fitten Spieler mit passender Stammposition.
+- **Aufstellung:** 23 der 40 Spieler bilden den Spieltagskader. „Beste Aufstellung“ wählt je Position den stärksten fitten Spieler mit passender Stammposition. Die Bereiche Aufstellung (Forwards und Backs), Bank und Tribüne lassen sich einzeln auf- und zuklappen, jeweils mit Anzahl und durchschnittlicher Stärke. Neben jedem Spieler stehen die Gesamtspielstärke (Durchschnitt aller Werte mit Trainingsstand, als Ampel) und daneben die Form.
 - **Spielplan:** Hin- und Rückrunde nach dem Kreisverfahren, 26 Spieltage, meist samstags. Sechs Wochenenden sind spielfrei (Europapokal, Länderspiele). Heim- und Auswärtsspiele wechseln sich ab, höchstens drei in Folge.
 - **Punkte:** Sieg 4, Remis 2, Niederlage 0. Offensivbonus (+1) für einen Sieg mit mindestens 3 Versuchen mehr als der Gegner, Defensivbonus (+1) für eine Niederlage mit höchstens 5 Punkten. Rangfolge nach Punkten, dann Punktdifferenz, dann Versuchen.
 - **Play-offs:** Barrage (3. gegen 6., 4. gegen 5., jeweils beim besser Platzierten), Halbfinale (1. und 2. gegen die Barrage-Sieger, Heimrecht für die Ersten) und Finale auf neutralem Platz. Bei Gleichstand gewinnt im K.-o.-Spiel das Team mit mehr Versuchen, sonst das Heimteam. Das ist eine vereinfachte Regel statt einer Verlängerung. Platz 13 geht in die Relegation, Platz 14 steigt ab.
-- **Kalender:** „Woche starten“ geht Tag für Tag bis Sonntag, mit etwa 0,65 s pro Tag. Montags wird nach dem eingestellten Plan trainiert. Bei besonderen Ereignissen und am Spieltag hält der Kalender an. „Stopp“ hält ihn jederzeit an, „Nächster Tag“ geht einen einzelnen Tag weiter.
+- **Kalender:** „Woche starten“ geht Tag für Tag bis Sonntag, mit etwa 0,65 s pro Tag. An jedem Tag mit eingetragenen Einheiten wird trainiert (Standard Montag bis Freitag, morgens und abends), sonntags kommt der Wochenbericht. Bei besonderen Ereignissen und am Spieltag hält der Kalender an. „Stopp“ hält ihn jederzeit an, „Nächster Tag“ geht einen einzelnen Tag weiter.
 - **Spieltag:** Das eigene Spiel wird gespielt, im Liveticker verfolgt oder komplett simuliert. Erst danach geht der Kalender weiter. Die übrigen Spiele des Tages werden dann kurz berechnet:
   - Die Versuche sind Poisson-verteilt nach dem Stärkeunterschied (+0,2 Versuche je Bewertungspunkt) und dem Heimvorteil (1,5 Punkte).
   - 72 % der Versuche werden erhöht, dazu kommen Straftritte.
@@ -630,7 +644,7 @@ Vor dem Spiel zeigt die Vorschau:
 - Tabellenplatz, Punkte und Form (die letzten 5 Spiele) beider Teams.
 - Mannschaftsstärke gesamt, für Sturm, Backs und Bank.
 - Saisonwerte: Punkte, Gegenpunkte und Versuche pro Spiel.
-- Players to watch: den besten Versuchesammler, den besten Kicker und die besten Spieler (je Position einer). Beim eigenen Team kommen Spieler mit besonderen Umständen dazu.
+- Players to watch: den besten Versuchesammler, den besten Kicker und die besten Spieler (je Position einer). Jeder bekommt eine eigene Beschreibung wie im Stadionheft, zusammengesetzt aus seiner Rolle („Turm in der Lineout“, „Dirigent mit der Nummer 10“), seinem auffälligsten Wert („sein Side-Step lässt Verteidiger ins Leere greifen“), dazu passend eine Besonderheit, das Alter oder die Form. Darunter stehen Stärke und Form. Beim eigenen Team kommen Spieler mit besonderen Umständen dazu.
 - Duelle in dieser Saison.
 - Kurze Fakten, etwa Serien oder Heimstärke.
 - Eine Prognose aus Stärke und Heimvorteil.
