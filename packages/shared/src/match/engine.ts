@@ -11,7 +11,7 @@ import {
 } from '../constants.ts';
 import { clamp, dist, inField, nearest, stepToward, type Vec } from '../geometry.ts';
 import { moraleBonus } from '../fans.ts';
-import { fatigueFactor, leaderMorale, traitBonus, type TraitCtx, type TraitSituation } from '../traits.ts';
+import { fatigueFactor, leaderMorale, scrumTraitBonus, traitBonus, type TraitCtx, type TraitSituation } from '../traits.ts';
 import { FATIGUE_KEYS, freshMalus, dropKickRange, jumpBonus, kickRange, packWeight, passRange, teamBonus, weightEdge, type PlayerState, type TeamId } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { colorText } from '../colors.ts';
@@ -115,7 +115,8 @@ const MAX_DROP = 1;
 function duelCtx(title: string): [TraitCtx | null, TraitCtx | 'jumpA' | null] {
   if (/^Offload/.test(title)) return ['offload', 'receive'];
   if (/Pass|Loop|Crosslauf|Dummy|Pod/.test(title)) return ['pass', 'receive'];
-  if (/Tackling|Crash-Ball|Side-Step/.test(title)) return ['carry', 'tackle'];
+  if (title === 'Side-Step') return ['step', 'tackle'];
+  if (/Tackling|Crash-Ball/.test(title)) return ['carry', 'tackle'];
   if (title === 'Box-Kick') return ['box', null];
   if (/Penalty aufs Tor|Drop-Goal|Conversion/.test(title)) return ['goal', null];
   if (/Kick|Grubber|Drop-out|Penalty zur Seitenlinie|Free Kick/.test(title)) return ['kick', null];
@@ -1329,7 +1330,7 @@ export class MatchEngine {
     this.log(`Hohes Tackling von Nr. ${d.n} ${d.name}!`, 'bad');
     // Die Karte zeigt der Schiedsrichter erst, wenn das Spiel ruht (Law 7: Vorteil, Law 9: Sanktion), nie während einer laufenden Aktion
     const why = FOUL.high(d, c);
-    if (this.rnd() < YELLOW_CHANCE * (d.traits?.includes('hothead') ? 1.6 : 1) * foulFactor(disOf(d))) {
+    if (this.rnd() < YELLOW_CHANCE * (d.traits?.includes('hothead') ? 1.6 : 1) * (d.traits?.includes('calm') ? 0.6 : 1) * foulFactor(disOf(d))) {
       // Hoher Grad an Gefahr (direkter, harter Kontakt zum Kopf): Rot statt Gelb
       const red = this.rnd() < RED_SHARE;
       this.s.flags.card = red
@@ -1596,8 +1597,8 @@ export class MatchEngine {
   scrumDuel(feed: TeamId, pack: (t: TeamId) => number): DuelResult {
     return this.duel({
       title: 'Scrum',
-      a: { who: 'Heim-Packung', stat: feed === 'h' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht', bonus: pack('h') + (feed === 'h' ? 1 : 0) },
-      b: { team: 'g', who: 'Gast-Packung', stat: feed === 'g' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht', bonus: pack('g') + (feed === 'g' ? 1 : 0) },
+      a: { who: 'Heim-Packung', stat: (feed === 'h' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht') + (scrumTraitBonus(this.s.players, 'h') ? '+Gedrängespezialist' : ''), bonus: pack('h') + (feed === 'h' ? 1 : 0) + scrumTraitBonus(this.s.players, 'h') },
+      b: { team: 'g', who: 'Gast-Packung', stat: (feed === 'g' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht') + (scrumTraitBonus(this.s.players, 'g') ? '+Gedrängespezialist' : ''), bonus: pack('g') + (feed === 'g' ? 1 : 0) + scrumTraitBonus(this.s.players, 'g') },
       tie: feed === 'h' ? 'a' : 'b', win: 'Heim gewinnt das Scrum!', lose: 'Gast gewinnt das Scrum!',
     });
   }

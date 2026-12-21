@@ -4,7 +4,7 @@
  */
 import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
 import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
-import { TRAITS, type TraitId } from '../traits.ts';
+import { TRAITS, cleanTraits, type TraitId } from '../traits.ts';
 import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
 import { CITIES, CLUBS, FOREIGN, NAMES, type NatId } from './nations.ts';
 
@@ -51,7 +51,7 @@ export const LEAGUE_TEAMS: LeagueTeam[] = [
 /** Selbst gegründete Vereine (Spielmodus „Eigener Verein“), werden mit dem Spielstand gespeichert */
 const CUSTOM = new Map<string, LeagueTeam>();
 /** Eigenen Verein bekannt machen (nach dem Laden eines Spielstands oder auf dem Server für ein Match) */
-export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); }
+export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); baseCache.clear(); }
 
 /** Erzeugte Vereine je Spielklasse: id „de3-04“ = Deutschland, 3. Liga, Verein 4 */
 const GEN_ID = /^([a-z]{2})([1-9])-(\d{2})$/;
@@ -209,9 +209,11 @@ export function makePlayer(o: { id: string; team: TeamId; name: string; nat: str
   if (o.leader) traits.push('leader');
   if (h % 4 === 0) traits.push(POSITIVE[(h >>> 4) % POSITIVE.length]);
   else if (h % 7 === 0) traits.push(NEGATIVE[(h >>> 4) % NEGATIVE.length]);
+  // Manche haben eine Stärke und eine Schwäche (nie widersprüchlich)
+  if (h % 4 === 0 && (h >>> 12) % 4 === 0) traits.push(NEGATIVE[(h >>> 14) % NEGATIVE.length]);
   return {
     id: o.id, team: o.team, name, natural, form: Math.max(1, Math.min(100, 50 + jitter(name, 'form', 25))),
-    ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits, age: o.age, nat: o.nat,
+    ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits: cleanTraits(traits), age: o.age, nat: o.nat,
   };
 }
 
@@ -221,8 +223,44 @@ export function nationName(nat: NatId, seed: string): string {
   return `${pool.first[(h >>> 5) % pool.first.length][0]}. ${pool.last[(h >>> 11) % pool.last.length]}`;
 }
 
-/** 40er-Kader eines Ligateams; side: Seite im Match ('g' für den Gegner des Managers). */
+/** Wechsel zwischen Vereinen: je Verein abgegebene Kaderplätze (Index im Grundkader) und Neuzugänge */
+export interface SquadMoves { out: Record<string, number[]>; add: Record<string, SquadPlayer[]> }
+let MOVES: SquadMoves = { out: {}, add: {} };
+let MOVE_VER = 0;
+/** Wechsel bekannt machen (Spielstand geladen, Transfer erfolgt); Kader aller Vereine richten sich danach */
+export function setSquadMoves(m: SquadMoves): void {
+  const key = JSON.stringify(m);
+  if (key === JSON.stringify(MOVES)) return;
+  MOVES = JSON.parse(key) as SquadMoves; MOVE_VER++;
+}
+export const moveVersion = (): number => MOVE_VER;
+
+/** 40er-Kader eines Ligateams mit allen Wechseln; side: Seite im Match ('g' für den Gegner des Managers). */
 export function leagueSquad(id: string, side: TeamId = 'g'): Squad {
+  const sq = baseSquad(id, side);
+  const out = MOVES.out[id], add = MOVES.add[id];
+  if (!out?.length && !add?.length) return sq;
+  // Abgänge nur, solange mindestens 30 Spieler bleiben
+  const gone = new Set((out ?? []).slice(0, Math.max(0, sq.players.length - 30)));
+  const players = sq.players.filter((_, i) => !gone.has(i));
+  (add ?? []).forEach((p, k) => players.push({ ...p, id: `${side}-m${k + 1}`, team: side }));
+  return { ...sq, players };
+}
+
+const baseCache = new Map<string, Squad>();
+/** Grundkader eines Vereins ohne Wechsel (immer gleich, zwischengespeichert) */
+export function baseSquad(id: string, side: TeamId = 'g'): Squad {
+  const k = `${id}:${side}`;
+  let q = baseCache.get(k);
+  if (!q) {
+    q = makeBaseSquad(id, side);
+    if (baseCache.size > 400) baseCache.clear();
+    baseCache.set(k, q);
+  }
+  return { ...q, players: q.players.map(p => ({ ...p, traits: [...(p.traits ?? [])] })) };
+}
+
+function makeBaseSquad(id: string, side: TeamId): Squad {
   if (id === USER_TEAM && side === 'h') return SAMPLE_SQUADS.h;
   const t = teamById(id), used = new Set<string>();
   let leaders = 0;

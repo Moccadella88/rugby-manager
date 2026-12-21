@@ -139,7 +139,7 @@ export function promoteYouth(club: Club, s: Season, id: string): { club: Club; t
     fin = { ...fin, contracts: { ...fin.contracts, [pid]: { salary, until: end + 2, since: end - 1 } } };
     fin = { ...fin, ledger: log(fin, s.date, `${y.name} aus der Jugend in den Profikader hochgezogen (bis 30.6.${end + 2})`) };
   }
-  const c = addPlayer({ ...club, fin }, p, y.age, n);
+  const c = addPlayer({ ...club, fin }, p, y.age, { rt: n.rt, dev: { ...n.dev, joined: s.date, morale: 70 } });
   return { club: { ...c, youth: { ...yt, nextId: yt.nextId + 1, players: yt.players.filter(x => x.id !== id) } }, text: `${y.name} bekommt seinen ersten Profivertrag (${fmtT(salary)} pro Jahr, bis 30.6.${end + 2}) und gehört ab sofort zum Kader.` };
 }
 

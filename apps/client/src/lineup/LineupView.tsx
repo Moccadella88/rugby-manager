@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { ampelStyle } from '../ui/ampel';
 import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
-  BENCH, LEADER_CROWD, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, handText, footText, handOf, footOf, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  BENCH, LEADER_CROWD, moraleLabel, MATCH_MINUTES, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, handText, footText, handOf, footOf, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
@@ -43,7 +43,8 @@ interface Props {
   mods?: Record<string, { morale: number; focus: number }>;
   lineup: Lineup;
   onChange: (l: Lineup) => void;
-  onReset: () => void;
+  /** Beste Aufstellung nach Stärke, Frische, Form oder Moral */
+  onReset: (by?: BestBy) => void;
   onStart: () => void;
   /** Spiel im Liveticker verfolgen (Autopilot mit Kommentar) */
   onTicker?: () => void;
@@ -60,6 +61,22 @@ interface Props {
   onPlayer?: (id: string, tab?: 'overview' | 'contract') => void;
   /** Finanzbereich öffnen */
   onFinance?: () => void;
+}
+
+export type BestBy = 'strength' | 'fresh' | 'form' | 'morale';
+const BEST: [BestBy, string, string][] = [
+  ['strength', 'Stärke', 'Je Position der stärkste fitte Spieler, dazu eine ausgewogene Bank'],
+  ['fresh', 'Frische', 'Je Position der frischeste fitte Spieler (bei gleicher Frische der stärkere)'],
+  ['form', 'Form', 'Je Position der Spieler in der besten Form (bei gleicher Form der stärkere)'],
+  ['morale', 'Moral', 'Je Position der Spieler mit der besten Moral (bei gleicher Moral der stärkere)'],
+];
+
+/** Moral als kleines Gesicht */
+function MoodChip({ club, id }: { club?: Club; id: string }) {
+  const d = club?.dev[id];
+  if (!d) return null;
+  const m = moraleLabel(d.morale ?? 60);
+  return <span className={`mood ${m.cls}${d.wants ? ' wants' : ''}`} title={`Moral: ${m.text} (${Math.round(d.morale ?? 60)})${d.wants ? ', will wechseln' : ''}`}>{m.icon}</span>;
 }
 
 /** Frische und Verletzung als kleiner Hinweis in der Zeile */
@@ -140,6 +157,7 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
           <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')} · <span title={`${handText(p)}, ${footText(p)}`}>✋{handOf(p) === 'B' ? 'R+L' : handOf(p)} 🦶{footOf(p) === 'B' ? 'R+L' : footOf(p)}</span></span>
           <ModChip m={mods?.[id]} />
           <FitChip club={club} id={id} />
+          <MoodChip club={club} id={id} />
           <span className="lu-rate">
             <OvrChip v={strength(p)} />
             <FormChip form={p.form} />
@@ -164,7 +182,10 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
             </select>
           </label>
           {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
-          <button className="ghost" onClick={() => { onReset(); setSel([]); setSwapFrom(null); }} title="Je Position der stärkste fitte Spieler, dazu eine ausgewogene Bank">Beste Aufstellung</button>
+          <span className="lu-best" role="group" aria-label="Beste Aufstellung nach">
+            <small>Beste Aufstellung nach</small>
+            {BEST.map(([k, l, t]) => <button key={k} className="ghost sm" title={t} onClick={() => { onReset(k); setSel([]); setSwapFrom(null); }}>{l}</button>)}
+          </span>
           {onTicker && <button className="ghost" onClick={onTicker} title="Das Spiel läuft mit dem Autopiloten, jede Szene wird kommentiert. Taktik und Wechsel gehen jederzeit.">Liveticker</button>}
           {onWatch && <button className="ghost" onClick={onWatch} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
           <button className="go" onClick={onStart}>Zum Kick-off ▸</button>

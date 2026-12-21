@@ -1,14 +1,14 @@
 import { useState, type JSX } from 'react';
 import {
-  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, STAT_LABELS, answerOffer, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
+  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, type TalkKind, STAT_LABELS, answerOffer, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
   marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentHint, teamById, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
 } from '@rugby/shared';
 import { FormChip, OvrChip } from '../lineup/LineupView.tsx';
 import { TraitList } from '../ui/TraitChips.tsx';
 
-export type PlayerTab = 'overview' | 'ratings' | 'form' | 'contract' | 'history';
-const TABS: [PlayerTab, string][] = [['overview', 'Übersicht'], ['ratings', 'Werte'], ['form', 'Form & Fitness'], ['contract', 'Vertrag'], ['history', 'Vereinshistorie']];
+export type PlayerTab = 'overview' | 'ratings' | 'form' | 'morale' | 'contract' | 'history';
+const TABS: [PlayerTab, string][] = [['overview', 'Übersicht'], ['ratings', 'Werte'], ['form', 'Form & Fitness'], ['morale', 'Moral'], ['contract', 'Vertrag'], ['history', 'Vereinshistorie']];
 
 const T = (v: number) => `${v.toLocaleString('de-DE')} T€`;
 const club$ = (c: Season) => { try { return teamById(c.user).name; } catch { return 'Eigener Verein'; } };
@@ -22,6 +22,7 @@ interface Props {
   onTab: (t: PlayerTab) => void;
   onPlayer: (id: string) => void;
   onFin: (f: Finances) => void;
+  onClub: (c: Club) => void;
   onBack: () => void;
   backLabel: string;
   onFinance: (tab: 'contracts' | 'market' | 'offers', id?: string) => void;
@@ -29,7 +30,7 @@ interface Props {
 }
 
 /** Spielerdetails mit Reitern: Übersicht, Werte, Form, Vertrag, Vereinshistorie. Querverweise zu Finanzen und Kader. */
-export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin, onBack, backLabel, onFinance, onLineup }: Props) {
+export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin, onClub, onBack, backLabel, onFinance, onLineup }: Props) {
   const players = club.squad.players;
   const idx = Math.max(0, players.findIndex(p => p.id === id));
   const p: SquadPlayer = players[idx];
@@ -65,6 +66,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
         <h2>Form & Fitness</h2>
         <div className="pd-facts">
           {fact('Form', <FormChip form={p.form} />)}
+          {fact('Moral', `${moraleLabel(d?.morale ?? 60).icon} ${moraleLabel(d?.morale ?? 60).text}`)}
           {fact('Frische', `${Math.round(d?.fresh ?? 100)} %`)}
           {fact('Kondition', Math.round(d?.cond ?? 50))}
           {fact('Konstitution', d?.kon ?? '–')}
@@ -79,7 +81,9 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
       </div>
     );
   } else if (tab === 'contract') {
-    body = <ContractTab season={season} fin={fin} p={p} age={age} onFin={onFin} onFinance={onFinance} />;
+    body = <ContractTab season={season} fin={fin} p={p} age={age} morale={d?.morale ?? 60} onFin={onFin} onFinance={onFinance} />;
+  } else if (tab === 'morale') {
+    body = <MoraleTab season={season} club={club} p={p} onClub={onClub} />;
   } else if (tab === 'history') {
     const car = careerOf(p, age, c, end, club$(season));
     body = (
@@ -109,6 +113,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
           {fact('Größe / Gewicht', `${p.ht} cm · ${p.wt} kg`)}
           {fact('Stärke', <OvrChip v={ovr} />)}
           {fact('Form', <FormChip form={p.form} />)}
+          {fact('Moral', `${moraleLabel(d?.morale ?? 60).icon} ${moraleLabel(d?.morale ?? 60).text}`)}
           {fact('Marktwert', T(value))}
           {fact('Gehalt', c ? `${T(c.salary)} / Jahr` : '–')}
           {fact('Vertrag bis', c ? `30.6.${c.until}` : '–')}
@@ -160,19 +165,19 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
 }
 
 /** Reiter Vertrag: Laufzeit, Gehalt, Verlängerung verhandeln, Transfer- und Leihliste */
-function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season; fin: Finances; p: SquadPlayer; age: number; onFin: (f: Finances) => void; onFinance: (tab: 'contracts' | 'market' | 'offers', id?: string) => void }) {
+function ContractTab({ season, fin, p, age, morale, onFin, onFinance }: { season: Season; fin: Finances; p: SquadPlayer; age: number; morale: number; onFin: (f: Finances) => void; onFinance: (tab: 'contracts' | 'market' | 'offers', id?: string) => void }) {
   const c = fin.contracts[p.id], end = seasonEnd(season);
   const [years, setYears] = useState(2);
-  const demand = salaryDemand(p, age, years);
+  const a0 = answerOffer(p, age, years, 0, morale), demand = a0.ok ? salaryDemand(p, age, years) : a0.demand;
   const [offer, setOffer] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!c) return <div className="panel"><p className="muted">Kein Vertrag gefunden.</p></div>;
   const sal = offer ?? demand;
-  const ans = answerOffer(p, age, years, sal);
+  const ans = answerOffer(p, age, years, sal, morale);
   const st = fin.market[p.id];
   const offers = (fin.offers ?? []).filter(o => o.player === p.id);
   const send = () => {
-    try { const r = extendContract(fin, p, age, years, sal, season); onFin(r.fin); setMsg({ ok: true, text: r.text }); setOffer(null); }
+    try { const r = extendContract(fin, p, age, years, sal, season, morale); onFin(r.fin); setMsg({ ok: true, text: r.text }); setOffer(null); }
     catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Verhandlung fehlgeschlagen.' }); }
   };
   const list = (s: MarketStatus | null) => { onFin(setMarket(fin, p, s, season)); setMsg(null); };
@@ -210,6 +215,33 @@ function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season
         <button className="ghost" onClick={() => onFinance('market', p.id)}>Transfer- und Leihliste ▸</button>
         <button className="ghost" onClick={() => onFinance('contracts', p.id)}>Alle Verträge ▸</button>
       </div>
+    </div>
+  );
+}
+
+/** Moral: Einflüsse, Zielwert, Gespräche mit dem Trainer */
+function MoraleTab({ season, club, p, onClub }: { season: Season; club: Club; p: SquadPlayer; onClub: (c: Club) => void }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const d = club.dev[p.id], m = d?.morale ?? 60, lab = moraleLabel(m);
+  const fs = moraleFactors(club, season, p.id).sort((a, b) => b.value - a.value), target = moraleTarget(club, season, p.id);
+  const talk = (k: TalkKind) => {
+    try { const r = talkTo(club, season, p.id, k); onClub(r.club); setMsg({ ok: true, text: r.text }); }
+    catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Das Gespräch kam nicht zustande.' }); }
+  };
+  return (
+    <div className="panel">
+      <h2>Moral</h2>
+      <p className="pd-big"><span className={`mood big ${lab.cls}`}>{lab.icon}</span> {lab.text} · {Math.round(m)} von 100</p>
+      <div className="st"><span>Moral</span><i><em style={{ width: `${Math.max(2, m)}%` }} /></i><b>{Math.round(m)}</b></div>
+      <p className="muted">Rolle: {ROLE_LABEL[roleOf(club, p)]}. Die Moral bewegt sich jede Woche Richtung {Math.round(target)}. Sie wirkt im Spiel auf alle Werte, im Training und bei Vertragsgesprächen.{d?.wants ? ' Er hat um einen Wechsel gebeten.' : ''}{d?.promise ? ` Versprochener Einsatz: noch ${d.promise} Spiel${d.promise === 1 ? '' : 'e'} Zeit.` : ''}</p>
+      <h3>Einflüsse</h3>
+      {fs.length ? <ul className="pd-list mo-list">{fs.map(f => <li key={f.label}><b className={f.value > 0 ? 'ok' : 'bad'}>{f.value > 0 ? '+' : '−'}{Math.abs(f.value)}</b> {f.label}</li>)}</ul> : <p className="muted">Nichts Besonderes, er ist ausgeglichen.</p>}
+      <h3>Gespräch</h3>
+      <div className="pd-links">
+        {(Object.keys(TALK_LABEL) as TalkKind[]).map(k => <button key={k} className="ghost" onClick={() => talk(k)}>{TALK_LABEL[k]}</button>)}
+      </div>
+      <p className="muted">Loben wirkt, wenn er in Form ist. Kritik stachelt Kämpfer und Musterprofis an, kränkt aber Diven. Ein Einsatzversprechen hilft sofort, muss aber in drei Spielen mit mindestens 40 Minuten eingelöst werden. Perspektive zeigen wirkt vor allem bei jungen Spielern.</p>
+      {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
     </div>
   );
 }

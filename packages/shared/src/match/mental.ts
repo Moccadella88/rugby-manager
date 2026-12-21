@@ -23,7 +23,7 @@ export function groupFoulFactor(ps: readonly PlayerStats[]): number {
 }
 
 /** Gewichte für die Wahl des Schuldigen: Undisziplinierte sind öfter die Täter */
-export const culpritWeight = (p: PlayerStats): number => foulFactor(disOf(p)) ** 2;
+export const culpritWeight = (p: PlayerStats): number => foulFactor(disOf(p)) ** 2 * (p.traits?.includes('calm') ? 0.5 : 1);
 
 /**
  * Sicht eines Spielers für die Laufweg-Wahl.

@@ -11,15 +11,16 @@ import { SAMPLE_SQUADS, STARTERS, lineupToTeam, overall, type Squad, type SquadP
 import type { TeamId, TeamInfo } from '../players.ts';
 import type { MatchState } from '../match/types.ts';
 import type { Crowd } from '../fans.ts';
-import { dayPlanText, endWeek, trainDay, type Club } from '../club.ts';
+import { dayPlanText, endWeek, sanitizeRoster, trainDay, type Club } from '../club.ts';
 import { RuleError } from '../match/rules.ts';
 import { kitFor, matchKits, type Kit } from '../colors.ts';
-import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLineup, leagueSquad, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
+import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLineup, leagueSquad, moveVersion, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
 import { effectText, rollPlayerEvent } from './events.ts';
 import { watchText, type WatchInfo } from './watch.ts';
 import type { CountryId } from './world.ts';
-import { marketDay } from './transfers.ts';
+import { marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
+import { moraleWeek } from './morale.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final';
 export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale' };
@@ -189,7 +190,7 @@ export const nextUserFixture = (s: Season): Fixture | null => s.fixtures.filter(
 /* ---------- Stärke und Kurzsimulation ---------- */
 
 const squadCache = new Map<string, Squad>();
-export const opponentSquad = (id: string): Squad => { let q = squadCache.get(id); if (!q) { q = leagueSquad(id, 'g'); squadCache.set(id, q); } return q; };
+export const opponentSquad = (id: string): Squad => { const k = `${id}:${moveVersion()}`; let q = squadCache.get(k); if (!q) { q = leagueSquad(id, 'g'); squadCache.set(k, q); } return q; };
 
 /** Durchschnitt der aktuellen Bewertungen eines eigenen Spielers (mit Trainingsstand) */
 const clubOverall = (club: Club) => (p: SquadPlayer): number => {
@@ -348,6 +349,7 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   if (dueFixture(season)) throw new RuleError('Heute ist Spieltag: Erst das Spiel bestreiten oder simulieren.');
   const s: Season = structuredClone(season);
   let club = club0;
+  if (club.fin) syncMoves(club.fin);
   const r = new Rng(s.rng), first = s.nextId;
   s.date = addDays(s.date, 1);
   s.mods = s.mods.filter(m => m.until >= s.date);
@@ -364,7 +366,12 @@ export function advanceDay(season: Season, club0: Club): DayResult {
     club = endWeek(club);
     push(s, { date: s.date, kind: 'training', title: club.report?.title ?? 'Trainingswoche', text: club.report?.team.length ? club.report.team.join(' · ') : 'Wochenbericht im Training.', pause: false });
   }
-  if (dow === 6) club = youthWeek(club);
+  if (dow === 6) {
+    club = youthWeek(club);
+    const mo = moraleWeek(club, s);
+    club = mo.club;
+    for (const e of mo.events) push(s, e);
+  }
   // Besonderes Ereignis bei einem eigenen Spieler
   if (r.next() < EVENT_CHANCE) club = playerEvent(s, club, r);
   // Transfermarkt: Angebote, Leihen, Vorverträge, Wechsel unter anderen Vereinen
@@ -588,8 +595,13 @@ export const posLabel = (p: { natural: number }): string => POS_SHORT[p.natural 
 /* ---------- Ligaspiel in der Engine ---------- */
 
 /** Matchteam des Gegners (Ligateam mit bester Aufstellung, sonst das Beispielteam für Freundschaftsspiele) */
-export function opponentTeam(opp?: unknown, user: unknown = USER_TEAM): TeamInfo {
-  if (isTeam(opp) && opp !== user) return leagueTeamInfo(opp, 'g');
+export function opponentTeam(opp?: unknown, user: unknown = USER_TEAM, roster?: unknown): TeamInfo {
+  if (isTeam(opp) && opp !== user) {
+    // Kader mit Wechseln vom Client (Server kennt die Wechsel des Spielstands nicht), geprüft
+    const ps = sanitizeRoster(roster, 'g');
+    if (ps) { const sq: Squad = { team: 'g', name: teamById(opp).name, players: ps }; return lineupToTeam(sq, autoLineup(sq)); }
+    return lineupToTeam(opponentSquad(opp), autoLineup(opponentSquad(opp)));
+  }
   return lineupToTeam(SAMPLE_SQUADS.g);
 }
 

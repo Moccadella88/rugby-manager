@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  COUNTRIES, KIT_COLORS, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, type CountryId, type NewGame,
+  COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, type CountryId, type NewGame,
 } from '@rugby/shared';
 import { CYCLE_LABEL, SLOTS, deleteSave, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
 
@@ -104,13 +104,20 @@ function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (n
   const choices = useMemo(() => tierChoices(country, tier).map(t => ({ t, str: Math.round(squadStrength(leagueSquad(t.id)).overall) })).sort((a, b) => b.str - a.str), [country, tier]);
   const warn = hasCurrent ? <p className="muted">Das laufende Spiel wird ersetzt. Speichere es vorher, wenn du es behalten willst.</p> : null;
   const countryPick = (
-    <div className="seg" role="group" aria-label="Land">
-      {COUNTRIES.map(x => <button key={x.id} className={country === x.id ? 'on' : ''} aria-pressed={country === x.id} onClick={() => { setCountry(x.id); setTier(mode === 'found' ? bottomTier(x) : 1); setTeam(null); }}>{x.name}</button>)}
+    <div className="ng-countries" role="group" aria-label="Land">
+      {COUNTRIES.map(x => (
+        <button key={x.id} className={country === x.id ? 'on' : ''} aria-pressed={country === x.id} aria-label={x.name} title={`${x.name}: ${x.tiers.length} Liga${x.tiers.length === 1 ? '' : 's'}, Weltranglistenplatz ${x.rank}`}
+          onClick={() => { setCountry(x.id); setTier(mode === 'found' ? bottomTier(x) : 1); setTeam(null); }}>
+          <span className="flag" aria-hidden="true">{natFlag(x.id)}</span>
+          <span className="cn">{x.name}</span>
+          <small>{x.tiers.length} Liga{x.tiers.length === 1 ? '' : 's'} · WR {x.rank}</small>
+        </button>
+      ))}
     </div>
   );
   if (!mode) return (
     <div className="ng-modes">
-      <button className="panel ng-mode" onClick={() => setMode('takeover')}><b>Verein übernehmen</b><span>Übernimm einen bestehenden Verein in einer der Ligen von Frankreich, Deutschland oder England.</span></button>
+      <button className="panel ng-mode" onClick={() => setMode('takeover')}><b>Verein übernehmen</b><span>Übernimm einen bestehenden Verein in einer von 31 Ligen in 16 Ländern: die Top 15 der Weltrangliste und Deutschland.</span></button>
       <button className="panel ng-mode" onClick={() => { setMode('found'); setTier(bottomTier(c)); }}><b>Eigenen Verein gründen</b><span>Name, Stadt und Vereinsfarbe wählst du selbst. Der Verein beginnt in der untersten Liga des gewählten Landes.</span></button>
     </div>
   );

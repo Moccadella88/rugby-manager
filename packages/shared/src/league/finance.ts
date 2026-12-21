@@ -62,7 +62,7 @@ export interface Loan {
 }
 
 /** Wechsel zwischen zwei anderen Vereinen (Transfernews) */
-export interface WorldMove { key: string; name: string; from: string; fromName: string; to: string; toName: string; fee: number; date: string }
+export interface WorldMove { key: string; name: string; from: string; fromName: string; to: string; toName: string; fee: number; date: string; /** Verkaufter eigener Spieler (Stand beim Wechsel) */ p?: SquadPlayer }
 
 /** Laufende Verhandlung um einen Spieler eines anderen Vereins */
 export interface Talk { rounds: number; counter?: number; closed?: boolean }
@@ -207,23 +207,26 @@ export function salaryDemand(p: SquadPlayer, age: number, years: number): number
 export type OfferAnswer = { ok: true; text: string } | { ok: false; text: string; demand: number };
 
 /** Antwort auf ein Angebot: ab der Forderung sicher, bis 10 % darunter nur bei loyalen Spielern */
-export function answerOffer(p: SquadPlayer, age: number, years: number, salary: number): OfferAnswer {
-  const demand = salaryDemand(p, age, years);
+export function answerOffer(p: SquadPlayer, age: number, years: number, salary: number, morale = 60): OfferAnswer {
+  // Unzufriedene Spieler wollen mehr Geld, frustrierte gar nicht verlängern; zufriedene kommen entgegen
+  const demand = Math.round(salaryDemand(p, age, years) * (1 + Math.max(0, 55 - morale) / 150) / 5) * 5;
+  if (morale < 25) return { ok: false, text: `${p.name} ist frustriert und will den Verein verlassen. Über eine Verlängerung redet er gerade nicht.`, demand };
   if (years < 1 || years > 5) return { ok: false, text: 'Verträge laufen 1 bis 5 Jahre.', demand };
   if (age >= 34 && years > 2) return { ok: false, text: `${p.name} will in seinem Alter höchstens noch zwei Jahre unterschreiben.`, demand };
   if (salary >= demand) return { ok: true, text: `${p.name} ist einverstanden und unterschreibt.` };
   const gap = salary / demand;
+  if (gap >= 0.95 && morale >= 75) return { ok: true, text: `${p.name} fühlt sich wohl im Verein und unterschreibt etwas unter seiner Forderung.` };
   if (gap >= 0.9 && loyaltyOf(p) >= 0.5) return { ok: true, text: `${p.name} fühlt sich dem Verein verbunden und unterschreibt etwas unter seiner Forderung.` };
   return { ok: false, text: `${p.name} lehnt ab. Er fordert ${demand.toLocaleString('de-DE')} T€ pro Jahr.`, demand };
 }
 
 /** Vertrag verlängern: prüft Antwort des Spielers und Gehaltsbudget, liefert die neuen Finanzen */
-export function extendContract(f: Finances, p: SquadPlayer, age: number, years: number, salary: number, season: Season): { fin: Finances; text: string } {
+export function extendContract(f: Finances, p: SquadPlayer, age: number, years: number, salary: number, season: Season, morale = 60): { fin: Finances; text: string } {
   const c = f.contracts[p.id];
   if (!c) throw new RuleError('Kein Vertrag gefunden.');
   if (c.loan) throw new RuleError(`${p.name} ist nur ausgeliehen. Über einen festen Vertrag entscheidet sein Verein.`);
   if (f.leaving?.[p.id]) throw new RuleError(`${p.name} hat schon einen Vorvertrag bei ${f.leaving[p.id]} unterschrieben und geht im Sommer.`);
-  const ans = answerOffer(p, age, years, salary);
+  const ans = answerOffer(p, age, years, salary, morale);
   if (!ans.ok) throw new RuleError(ans.text);
   const newSum = payroll(f) - c.salary + salary;
   if (newSum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${newSum.toLocaleString('de-DE')} von ${f.wageBudget.toLocaleString('de-DE')} T€ pro Jahr.`);

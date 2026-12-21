@@ -10,7 +10,7 @@ import { Rng } from './rng.ts';
 import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
-import { TRAITS, type TraitId } from './traits.ts';
+import { TRAITS, cleanTraits, injuryFactor, trainFactor, type TraitId } from './traits.ts';
 
 /* ---------- Werte ---------- */
 
@@ -73,7 +73,22 @@ export interface PlayerDev {
   injury: Injury | null;
   /** Ausgleich der schwachen Hand bzw. des schwachen Fußes in % (Einzeltraining), fehlt in alten Spielständen */
   weak?: { hand: number; foot: number };
+  /** Moral 0–100 (60 normal), fehlt in alten Spielständen */
+  morale?: number;
+  /** Spielminuten der letzten fünf Spiele (neueste zuerst) */
+  apps?: number[];
+  /** Im Verein seit (ISO-Datum, nur Neuzugänge) */
+  joined?: string;
+  /** Gespräch mit dem Trainer: Wirkung auf die Moral bis zum Datum */
+  talk?: { kind: TalkKind; value: number; until: string };
+  /** Einsatz versprochen: so viele Spiele hat der Trainer noch Zeit */
+  promise?: number;
+  /** Wechselwunsch geäußert */
+  wants?: boolean;
 }
+
+export type TalkKind = 'praise' | 'criticize' | 'promise' | 'calm';
+export const TALK_LABEL: Record<TalkKind, string> = { praise: 'Loben', criticize: 'Kritisieren', promise: 'Einsatz versprechen', calm: 'Perspektive aufzeigen' };
 
 export type PlanId = 'balanced' | 'preseason' | 'matchprep' | 'regen' | 'custom';
 export const PLANS: Record<Exclude<PlanId, 'custom'>, { label: string; units: (Area | 'light')[]; info: string }> = {
@@ -158,6 +173,9 @@ export function createClub(squad: Squad, seed = 1): Club {
     individual: {}, sync: 50, setplay: 50, pod: 50, report: null, schedule: defaultSchedule(), wk: null,
   };
 }
+
+/** Moral 0–100 (60 normal): gute Laune trainiert etwas besser, schlechte etwas schlechter */
+export const moraleTrain = (d: PlayerDev): number => 0.9 + clamp(d.morale ?? 60, 0, 100) / 500;
 
 /** Trainingsstand eines Spielers anlegen: Konstitution, Kondition und Talent entstehen fest aus dem Namen */
 export function newDev(p: SquadPlayer, age: number, extraRoom = 0): { rt: Ratings; dev: PlayerDev } {
@@ -349,11 +367,11 @@ export function trainDay(club: Club, dow: number): Club {
       const tired = d.fresh < 40;
       const doUnit = (keys: [TrainKey, number][], cost: number, hard: boolean, area?: Area) => {
         const h = hard && !tired;
-        for (const [k, share] of keys) addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR, h), line);
+        for (const [k, share] of keys) addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR * trainFactor(p) * moraleTrain(d), h), line);
         d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) * SESSION_FACTOR + SESSION_RECOVER, 0, 100);
         if (area && !trained.includes(area)) trained.push(area);
         units++;
-        if (h && rng.next() < injuryRisk(d, TRAIN_INJURY * SESSION_FACTOR)) {
+        if (h && rng.next() < injuryRisk(d, TRAIN_INJURY * SESSION_FACTOR) * injuryFactor(p)) {
           d.injury = rollInjury(rng);
           line.note = `im Training verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
         }
@@ -495,12 +513,18 @@ export function afterMatch(club: Club, minutes: Record<string, number>): Club {
   for (const p of c.squad.players) {
     const m = clamp(minutes[p.id] ?? 0, 0, 80);
     const d = c.dev[p.id];
+    // Einsätze für die Moral, Einsatzversprechen einlösen
+    d.apps = [Math.round(m), ...(d.apps ?? [])].slice(0, 5);
+    if (d.promise) {
+      if (m >= 40) { delete d.promise; d.morale = clamp((d.morale ?? 60) + 5, 0, 100); report.team.push(`${p.name}: Versprechen gehalten, er hat gespielt (+5 Moral)`); }
+      else if (--d.promise <= 0) { delete d.promise; d.morale = clamp((d.morale ?? 60) - 20, 0, 100); report.team.push(`${p.name} fühlt sich belogen: Der versprochene Einsatz kam nicht (−20 Moral)`); }
+    }
     if (!m || d.injury) continue;
     const line: WeekLine = { id: p.id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
     const loss = matchFreshLoss(m, d.cond);
     if (m >= 60) { addValue(c, p.id, 'cond', unitGain(d, d.cond, 'cond', 0.5, true), line); d.since.cond = 0; }
     d.fresh = clamp(d.fresh - loss, 0, 100);
-    if (rng.next() < injuryRisk(d, 0.04, m / 80)) {
+    if (rng.next() < injuryRisk(d, 0.04, m / 80) * injuryFactor(p)) {
       d.injury = rollInjury(rng);
       line.note = `im Spiel verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
     }
@@ -529,7 +553,7 @@ export function syncSquad(c: Club): Club {
   }
   c.squad = {
     ...c.squad,
-    players: c.squad.players.map(p => ({ ...p, ...fromRatings(roundRatings(c.rt[p.id])), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
+    players: c.squad.players.map(p => ({ ...p, traits: cleanTraits(p.traits), ...fromRatings(roundRatings(c.rt[p.id])), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
   };
   return c;
 }
@@ -612,18 +636,18 @@ export function clubTeam(base0: Squad, lineup: Lineup, data?: ClubMatchData | nu
 const TRAIT_IDS = new Set(Object.keys(TRAITS));
 
 /** Kader aus fremden Daten prüfen (der Server vertraut dem Client nicht blind): Namen, Positionen, Maße, Eigenschaften */
-function sanitizeRoster(x: unknown, team: SquadPlayer['team']): SquadPlayer[] | null {
+export function sanitizeRoster(x: unknown, team: SquadPlayer['team']): SquadPlayer[] | null {
   if (!Array.isArray(x) || x.length < SQUAD_SIZE || x.length > MAX_SQUAD + 10) return null;
   const seen = new Set<string>(), out: SquadPlayer[] = [];
   for (const q of x as Record<string, unknown>[]) {
     if (!q || typeof q !== 'object' || typeof q.id !== 'string' || q.id.length > 24 || seen.has(q.id)) return null;
     seen.add(q.id);
     const natural = clamp(Math.round(Number(q.natural)) || 8, 1, 15);
-    const traits = Array.isArray(q.traits) ? (q.traits as unknown[]).filter((t): t is TraitId => typeof t === 'string' && TRAIT_IDS.has(t)).slice(0, 4) : [];
+    const traits = cleanTraits(Array.isArray(q.traits) ? (q.traits as unknown[]).filter((t): t is TraitId => typeof t === 'string' && TRAIT_IDS.has(t)).slice(0, 4) : []);
     const rt = Object.fromEntries(RATING_KEYS.map(k => [k, clamp(Math.round(Number((q.rt as Record<string, unknown> | undefined)?.[k] ?? 50)) || 1, 1, 100)])) as Ratings;
     out.push({
       id: q.id, team, name: String(q.name ?? 'Spieler').slice(0, 40), natural, form: clamp(Number(q.form) || 50, 1, 100),
-      ht: clamp(Number(q.ht) || 185, 160, 215), wt: clamp(Number(q.wt) || 100, 60, 150), traits, ...fromRatings(rt),
+      ht: clamp(Number(q.ht) || 185, 160, 215), wt: clamp(Number(q.wt) || 100, 60, 150), traits, ...fromRatings(rt), ...(typeof q.nat === 'string' ? { nat: q.nat.slice(0, 3) } : {}),
     });
   }
   return out;

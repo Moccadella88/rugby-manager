@@ -566,3 +566,17 @@ button.sm{padding:4px 10px;font-size:13px}
 .stars{color:#f5c542;letter-spacing:1px;white-space:nowrap}
 .tr-filter select,.tr-filter input,.tr-counter input{padding:6px 8px;border-radius:6px;border:1px solid #3a4048;background:#1c2026;color:inherit;font:inherit}
 .tr-deal .pd-nego+.pd-nego{margin-top:8px}
+.mood{font-size:16px;line-height:1;align-self:center}
+.mood.wants{filter:drop-shadow(0 0 3px #ff6b6b)}
+.mood.big{font-size:28px;vertical-align:middle}
+.mo-list b{display:inline-block;min-width:34px}
+.mo-list .ok{color:#5fd08a}.mo-list .bad{color:#ff7a7a}
+.lu-best{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.lu-best small{color:var(--mu);margin-right:2px}
+.ng-countries{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin:6px 0 10px}
+.ng-countries button{display:grid;justify-items:center;gap:2px;padding:8px 4px;border:1px solid #3a4048;background:#1c2026;color:inherit;border-radius:8px;cursor:pointer;font:inherit;min-width:0}
+.ng-countries button.on{border-color:#ffd23f;background:#2e2a14;color:#ffd23f}
+.ng-countries .flag{font-size:28px;line-height:1.1}
+.ng-countries .cn{font-size:13px;font-weight:600;max-width:100%;overflow-wrap:anywhere;text-align:center}
+.ng-countries small{font-size:11px;color:var(--mu)}
+.ng .seg button{white-space:normal;min-width:0}

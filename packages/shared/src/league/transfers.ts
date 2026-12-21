@@ -12,8 +12,8 @@ import type { Ratings } from '../players.ts';
 import { MAX_SQUAD, SQUAD_SIZE, overall, type SquadPlayer } from '../squad.ts';
 import { addPlayer, removePlayer, type Club, type PlayerDev } from '../club.ts';
 import { incomeForecast, interestOf, loyaltyOf, marketValue, payroll, salaryDemand, seasonEnd, yearsLeft, type Finances, type Loan, type Offer, type WorldMove } from './finance.ts';
-import { addEvent, createSeason, teamsOf, weekStart, type Season, type SeasonEvent } from './season.ts';
-import { leagueSquad, makePlayer, nationName, squadStrength, teamById, tierTeamIds } from './teams.ts';
+import { addEvent, createSeason, weekStart, type Season, type SeasonEvent } from './season.ts';
+import { baseSquad, leagueSquad, makePlayer, setSquadMoves, type SquadMoves, nationName, squadStrength, teamById, tierTeamIds } from './teams.ts';
 import { COUNTRIES } from './world.ts';
 import { FOREIGN, type NatId } from './nations.ts';
 import { ensureSquad, youthSeason } from './youth.ts';
@@ -53,7 +53,7 @@ function worldClubs(user: string): string[] {
   return out;
 }
 /** Vereine außerhalb der eigenen Liga (ihre Kader ändern sich durch Transfers, ohne dass die Gegner im Spiel betroffen sind) */
-const outsideClubs = (s: Season): string[] => { const own = new Set(teamsOf(s)); return worldClubs(s.user).filter(id => !own.has(id)); };
+
 
 const strengthCache = new Map<string, number>();
 export function clubStrength(id: string): number {
@@ -105,7 +105,8 @@ export function marketDay(s: Season, club: Club, r: Rng): { club: Club; events: 
       const ct = f.contracts[p.id];
       if (!ct || ct.loan || f.offers!.some(o => o.player === p.id) || f.leaving![p.id]) continue;
       const st = f.market[p.id], age = c.dev[p.id]?.age ?? 26, value = marketValue(p, age, ct, end);
-      const chance = st ? 0.02 + interestOf(p, value) * 0.008 : value >= 450 ? 0.003 : 0;
+      const wants = c.dev[p.id]?.wants;
+      const chance = st ? 0.02 + interestOf(p, value) * 0.008 : wants ? 0.03 : value >= 450 ? 0.003 : 0;
       if (!(r.next() < chance)) continue;
       const other = pickClub(s, p, r, ovrOf(c, p.id));
       const id = f.nextId!++;
@@ -130,7 +131,7 @@ export function marketDay(s: Season, club: Club, r: Rng): { club: Club; events: 
       if (!ct?.clause || ct.loan || c.squad.players.length <= SQUAD_SIZE) continue;
       if (!(r.next() < 0.0006)) continue;
       const other = pickClub(s, p, r, ovrOf(c, p.id) + 4);
-      ({ club: c, fin: f } = sell(c, f, s, p.id, ct.clause, clubName(other)));
+      ({ club: c, fin: f } = sell(c, f, s, p.id, ct.clause, clubName(other), other));
       ev.push({ date, kind: 'player', title: `Ausstiegsklausel gezogen: ${p.name}`, pause: true,
         text: `${clubName(other)} zahlt die Ausstiegsklausel von ${fmtT(ct.clause)}. ${p.name} wechselt sofort, der Verein kann es nicht verhindern.` });
     }
@@ -159,8 +160,27 @@ export function marketDay(s: Season, club: Club, r: Rng): { club: Club; events: 
     const news = worldMoves(s, f, r);
     if (news.length) ev.push({ date, kind: 'info', title: 'Transfernews', pause: false, text: news.map(n => `${n.name}: ${n.fromName} → ${n.toName}${n.fee ? ` (${fmtT(n.fee)})` : ' (ablösefrei)'}`).join(' · ') });
   }
+  syncMoves(f);
   return { club: { ...c, fin: f }, events: ev };
 }
+
+/**
+ * Wechsel des Spielstands für alle Kader: gekaufte Spieler fehlen beim alten Verein, Wechsel unter
+ * anderen Vereinen und verkaufte eigene Spieler stehen beim neuen.
+ */
+export function squadMovesOf(f: Finances): SquadMoves {
+  const m: SquadMoves = { out: {}, add: {} };
+  const out = (key: string) => { const [club, i] = key.split(':'); const n = Number(i); if (!club || club === 'fa' || club === 'own' || !Number.isInteger(n)) return; (m.out[club] ??= []).push(n); };
+  for (const k of f.signed ?? []) out(k);
+  for (const w of [...(f.world ?? [])].reverse()) {
+    if (w.p) { (m.add[w.to] ??= []).push(w.p); continue; }
+    out(w.key);
+    const [club, i] = w.key.split(':');
+    try { const p = baseSquad(club).players[Number(i)]; if (p) (m.add[w.to] ??= []).push(p); } catch { /* Verein unbekannt */ }
+  }
+  return m;
+}
+export const syncMoves = (f: Finances): void => setSquadMoves(squadMovesOf(f));
 
 const addDaysIso = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const weekdayOf = (iso: string) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7;
@@ -169,14 +189,14 @@ const weekdayOf = (iso: string) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6
 
 
 function worldMoves(s: Season, f: Finances, r: Rng): WorldMove[] {
-  const pool = outsideClubs(s), out: WorldMove[] = [];
+  const pool = worldClubs(s.user), out: WorldMove[] = [];
   const n = 2 + Math.floor(r.next() * 3);
   for (let i = 0; i < n; i++) {
     const a = pool[Math.floor(r.next() * pool.length)], b = pool[Math.floor(r.next() * pool.length)];
     const idx = Math.floor(r.next() * 40);
     const key = `${a}:${idx}`;
     if (a === b || f.signed!.includes(key) || f.world!.some(w => w.key === key)) continue;
-    const p = leagueSquad(a).players[idx];
+    const p = baseSquad(a).players[idx];
     const v = marketValue(p, p.age ?? 26, { salary: p.salary ?? 50, until: seasonEnd(s) + (hash(key) % 3), since: 0 }, seasonEnd(s));
     const free = hash(key + 'free') % 5 === 0;
     const mv: WorldMove = { key, name: p.name, from: a, fromName: clubName(a), to: b, toName: clubName(b), fee: free ? 0 : r5(v * (0.9 + r.next() * 0.4)), date: s.date };
@@ -192,7 +212,7 @@ function needSquad(c: Club): void {
   if (c.squad.players.length - 1 < SQUAD_SIZE) throw new RuleError(`Der Kader braucht mindestens ${SQUAD_SIZE} Spieler. Verpflichte erst Ersatz oder ziehe einen Jugendspieler hoch.`);
 }
 
-function sell(c0: Club, f0: Finances, s: Season, id: string, fee: number, to: string): { club: Club; fin: Finances } {
+function sell(c0: Club, f0: Finances, s: Season, id: string, fee: number, to: string, toId?: string): { club: Club; fin: Finances } {
   const { club, p } = removePlayer(c0, id);
   const f = { ...f0, contracts: { ...f0.contracts }, market: { ...f0.market }, leaving: { ...f0.leaving } };
   delete f.contracts[id]; delete f.market[id]; delete f.leaving[id];
@@ -201,6 +221,9 @@ function sell(c0: Club, f0: Finances, s: Season, id: string, fee: number, to: st
   // Der Vorstand gibt die Hälfte der Ablöse für neue Spieler frei
   f.transferBudget += r5(fee / 2);
   f.ledger = log(f, s.date, `${p.name} an ${to} verkauft`, fee);
+  // Der Spieler steht ab jetzt im Kader des neuen Vereins (auch als Gegner in der eigenen Liga)
+  if (toId) f.world = [{ key: `own:${id}:${s.date}`, name: p.name, from: s.user, fromName: 'eigener Verein', to: toId, toName: to, fee, date: s.date, p: { ...p, rt: c0.rt[id] ? Object.fromEntries(Object.entries(c0.rt[id]).map(([k, v]) => [k, Math.round(v)])) as Ratings : p.rt } }, ...(f.world ?? [])].slice(0, 80);
+  syncMoves(f);
   return { club, fin: f };
 }
 
@@ -247,7 +270,7 @@ export function respondOffer(club: Club, s: Season, offerId: number, action: Off
   const accept = (fee: number, share: number): { club: Club; text: string } => {
     needSquad(club);
     if (o.kind === 'transfer') {
-      const r = sell(club, f, s, p.id, fee, o.clubName);
+      const r = sell(club, f, s, p.id, fee, o.clubName, o.club);
       return { club: { ...r.club, fin: r.fin }, text: `${p.name} wechselt für ${fmtT(fee)} zu ${o.clubName}.` };
     }
     const r = loanOut(club, f, s, { ...o, share });
@@ -306,12 +329,12 @@ export function transferMarket(s: Season, f: Finances): MarketPlayer[] {
   const hit = marketCache.get(ck);
   if (hit) return hit;
   const end = seasonEnd(s), r = new Rng(hash(`${s.seed}:${wk}`));
-  const pool = outsideClubs(s), signed = new Set(f.signed ?? []), out: MarketPlayer[] = [];
+  const pool = worldClubs(s.user), signed = new Set(f.signed ?? []), out: MarketPlayer[] = [];
   const moved = new Map((f.world ?? []).map(w => [w.key, w]));
   const seen = new Set<string>();
   for (let i = 0; i < 26; i++) {
     const id = pool[Math.floor(r.next() * pool.length)];
-    const sq = leagueSquad(id);
+    const sq = baseSquad(id);
     for (let k = 0; k < 2; k++) {
       const idx = Math.floor(r.next() * sq.players.length), key = `${id}:${idx}`;
       if (signed.has(key) || seen.has(key)) continue;
@@ -391,7 +414,7 @@ export function signPlayer(club: Club, s: Season, mp: MarketPlayer, fee: number,
   const sum = payroll(f) + salary;
   if (sum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${fmtT(sum)} von ${fmtT(f.wageBudget)} pro Jahr.`);
   const id = `x${f.nextId!++}`;
-  const c = addPlayer(club, { ...mp.p, id, team: club.squad.team }, mp.age);
+  const c = joined(addPlayer(club, { ...mp.p, id, team: club.squad.team }, mp.age), id, s.date);
   const until = end + years - 1;
   f.contracts = { ...f.contracts, [id]: { salary, until, since: end - 1 } };
   f.balance -= fee; f.transferBudget -= fee;
@@ -414,13 +437,15 @@ export function loanIn(club: Club, s: Season, mp: MarketPlayer, share: number): 
   const sum = payroll(f) + salary;
   if (sum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${fmtT(sum)} von ${fmtT(f.wageBudget)} pro Jahr.`);
   const id = `x${f.nextId!++}`, until = `${end}-05-31`;
-  const c = addPlayer(club, { ...mp.p, id, team: club.squad.team }, mp.age);
+  const c = joined(addPlayer(club, { ...mp.p, id, team: club.squad.team }, mp.age), id, s.date);
   f.contracts = { ...f.contracts, [id]: { salary, until: end, since: end - 1, loan: true } };
   f.loans = [...f.loans!, { player: id, name, dir: 'in', club: mp.club, clubName: mp.clubName, until, share }];
   f.signed!.push(mp.key);
   f.ledger = log(f, s.date, `${name} von ${mp.clubName} bis ${dmy(until)} ausgeliehen (${pct(share)} des Gehalts)`);
   return { ok: true, club: { ...c, fin: f }, text: `${name} kommt bis ${dmy(until)} auf Leihbasis. Du zahlst ${pct(share)} seines Gehalts (${fmtT(salary)} pro Jahr).` };
 }
+
+const joined = (c: Club, id: string, date: string): Club => ({ ...c, dev: { ...c.dev, [id]: { ...c.dev[id], joined: date, morale: 66 } } });
 
 /* ---------- Saisonwechsel ---------- */
 

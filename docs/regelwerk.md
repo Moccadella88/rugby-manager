@@ -809,8 +809,9 @@ Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihvertr�
 - **Angebote anderer Vereine:** Spieler auf der Transfer- oder Leihliste bekommen im Fenster Angebote, sehr wertvolle Spieler gelegentlich auch ungefragt. Ein Angebot gilt fünf Tage. Annehmen, ablehnen oder nachverhandeln: Liegt die Forderung im Rahmen des Vereins, gilt sie; sonst bessert er einmal nach (letztes Angebot) und zieht bei einer weiteren Forderung zurück. Die Hälfte jeder Ablöse geht ins Transferbudget.
 - **Ausstiegsklausel:** Zahlt ein Verein die festgeschriebene Summe (selten), geht der Spieler sofort.
 - **Leihen:** Der aufnehmende Verein zahlt einen Anteil am Gehalt, die Leihe endet Ende Januar oder Ende Mai. Der Spieler kehrt mit seinem Trainingsstand zurück. Eingeliehene Spieler (bis 23 Jahre oder Ergänzungsspieler) kosten nur den eigenen Gehaltsanteil, der abgebende Verein verlangt mindestens 40 bis 80 %.
-- **Transfermarkt:** Jede Woche rund 60 Spieler von Vereinen aus aller Welt (außerhalb der eigenen Liga) und vereinslose Spieler, filterbar nach Position, Nationalität, Liga-Land, Ablöse und Leihe. Ablöseverhandlung über höchstens drei Runden, ein zu niedriges Gebot (unter der Hälfte) beendet sie sofort. Der Spieler fordert etwas mehr Gehalt als bei einer Verlängerung, deutlich mehr, wenn er stärker ist als das eigene Team. Geprüft werden Transferbudget, Kontostand, Gehaltsbudget und die Kadergröße (höchstens 45, mindestens 23).
-- **Wechsel unter anderen Vereinen:** Im Fenster wechseln jede Woche einige Spieler zwischen anderen Vereinen (Transfernews).
+- **Transfermarkt:** Jede Woche rund 60 Spieler von Vereinen aus aller Welt (auch aus der eigenen Liga) und vereinslose Spieler, filterbar nach Position, Nationalität, Liga-Land, Ablöse und Leihe. Ablöseverhandlung über höchstens drei Runden, ein zu niedriges Gebot (unter der Hälfte) beendet sie sofort. Der Spieler fordert etwas mehr Gehalt als bei einer Verlängerung, deutlich mehr, wenn er stärker ist als das eigene Team. Geprüft werden Transferbudget, Kontostand, Gehaltsbudget und die Kadergröße (höchstens 45, mindestens 23).
+- **Wechsel unter anderen Vereinen:** Im Fenster wechseln jede Woche einige Spieler zwischen anderen Vereinen, auch innerhalb der eigenen Liga (Transfernews).
+- **Kader folgen den Wechseln:** Wer von einem Ligarivalen gekauft wird, fehlt dort; ein an einen Rivalen verkaufter Spieler steht in dessen Kader und spielt gegen den alten Verein. Das gilt für Tabelle, Vorschau und Spiel.
 - **Vorverträge:** Ab Januar kann ein Spieler mit auslaufendem Vertrag bei einem anderen Verein unterschreiben (weniger loyale Spieler eher). Dann ist keine Verlängerung mehr möglich, er geht im Sommer ablösefrei. Am 1. März erinnert der Kalender an alle auslaufenden Verträge.
 
 ## Saisonwechsel
@@ -827,3 +828,26 @@ Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihvertr�
 - **Hochziehen:** erster Profivertrag über drei Jahre, das Talent bleibt im Trainingsstand erhalten.
 - **Talentsuche:** Talente anderer Akademien weltweit gegen Ausbildungsentschädigung abwerben. Kommt die eigene Akademie nicht an ihre heran, wechselt nur jedes dritte.
 - **Akademie ausbauen:** Stufen 1 bis 5 (250 bis 1.500 T€). Der neue Jahrgang zur neuen Saison hat 3 plus Stufe Talente. Wer 20 wird und nicht hochgezogen ist, verlässt den Verein.
+
+## Moral
+
+- Jeder eigene Spieler hat eine Moral von 0 bis 100 (60 normal), angezeigt als Gesicht in der Aufstellung und im Reiter „Moral“ der Spielerdetails mit allen Einflüssen.
+- Jeden Sonntag bewegt sie sich um gut ein Drittel Richtung Zielwert (Musterprofis langsamer). Einflüsse:
+  - **Spielzeit gemessen an der Rolle:** Stammspieler (Bester seiner Stammposition) auf der Bank −12, gesetzt +4; Rotationsspieler mit Einsätzen +3, ohne −5; Ergänzungsspieler, der seine Chance bekommt, +6.
+  - **Vertrag:** unterbezahlt −8, gut bezahlt +4, langer Vertrag +2, auslaufender Vertrag ab Januar −4, seit vier Jahren im Verein +3, Leihspieler will sich empfehlen +3.
+  - **Transfer- und Leihliste:** −10 bzw. −4 (junge Spieler freuen sich auf Spielpraxis +2).
+  - **Mannschaft:** neu im Verein +6 (sechs Wochen), einziger Landsmann −3 (am Anfang −6), viele Landsleute +2, ein oder zwei Führungsspieler +2, drei oder mehr −2, Diven im Kader bis −4, Teamplayer bis +3, mehrere Wechselwillige −3.
+  - **Erfolg und Persönliches:** letzte fünf Spiele bis ±10, Topform +3, Formtief −3, verletzt −6.
+- Diven nehmen Negatives doppelt so schwer, Teamplayer halb so schwer.
+- **Wirkung:** im Spiel auf alle Werte (wie Ereignisse, etwa ±3 Bewertungspunkte), im Training bis 10 % weniger Zuwachs, bei Verhandlungen höhere Forderungen. Unter 25 lehnt ein Spieler jede Verlängerung ab und äußert einen Wechselwunsch (andere Vereine bieten dann eher). Sehr zufriedene Spieler unterschreiben etwas unter ihrer Forderung.
+- **Gespräche** (höchstens alle zwei Wochen): Loben (wirkt bei guter Form), Kritisieren (stachelt Kämpfer und Musterprofis an, steigert ihre Form, kränkt Diven), Einsatz versprechen (sofort besser, aber in drei Spielen mindestens 40 Minuten, sonst −20), Perspektive aufzeigen (wirkt bei jungen Spielern).
+
+## Neue Stärken und Schwächen
+
+- Widersprüchliche Paare kommen nie zusammen vor (zum Beispiel Nervenstarker Kicker und Nervenschwach, Sichere und Unsichere Hände, Dauerläufer und Konditionsschwach, Führungsstärke und Egoist oder Diva).
+- Stärken: Tackle-Maschine (+0,5 Tackling), Haken-Schläger (+0,75 Side-Step), Kick-Taktiker (+0,5 taktische Kicks), Big-Game-Spieler (+0,5 in knappen Schlussphasen), Gedrängespezialist (+0,3 je Spieler der ersten Reihe im Scrum, höchstens +0,6), Eisenhart (40 % weniger Verletzungen), Musterprofi (+15 % Training, stabile Moral), Teamplayer (gelassen, gute Stimmung), Ruhepol (seltener Täter bei Fouls und Karten).
+- Schwächen: Kickschwach (−0,5 Kicks), Verletzungsanfällig (+50 % Verletzungen), Trainingsfaul (−20 % Training), Diva (empfindlich, Unruhe im Team).
+
+## Aufstellung: Schnellauswahl
+
+- „Beste Aufstellung nach“ Stärke, Frische, Form oder Moral: je Position der beste fitte Spieler nach diesem Merkmal, bei Gleichstand der stärkere, dazu eine ausgewogene Bank.
