@@ -1,11 +1,12 @@
 import { useState, type JSX } from 'react';
+import { LoanList, MarketTab, OffersTab } from './Transfers.tsx';
 import {
-  MARKET_LABEL, RATING_KEYS, incomeForecast, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
+  MARKET_LABEL, RATING_KEYS, incomeForecast, natFlag, transferWindow, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season,
 } from '@rugby/shared';
 
-export type FinanceTab = 'overview' | 'contracts' | 'market' | 'loans' | 'planning';
-const TABS: [FinanceTab, string][] = [['overview', 'Übersicht'], ['contracts', 'Verträge'], ['market', 'Transferliste'], ['loans', 'Leihen'], ['planning', 'Kaderplanung']];
+export type FinanceTab = 'overview' | 'contracts' | 'offers' | 'transfers' | 'market' | 'loans' | 'planning';
+const TABS: [FinanceTab, string][] = [['overview', 'Übersicht'], ['contracts', 'Verträge'], ['offers', 'Angebote'], ['transfers', 'Transfermarkt'], ['market', 'Transferliste'], ['loans', 'Leihen'], ['planning', 'Kaderplanung']];
 const T = (v: number) => `${Math.round(v).toLocaleString('de-DE')} T€`;
 const GROUPS: [string, number[]][] = [['Erste Reihe', [1, 2, 3]], ['Zweite Reihe', [4, 5]], ['Dritte Reihe', [6, 7, 8]], ['Halbspieler', [9, 10]], ['Center', [12, 13]], ['Back Three', [11, 14, 15]]];
 
@@ -17,12 +18,14 @@ interface Props {
   focus?: string | null;
   onTab: (t: FinanceTab) => void;
   onFin: (f: Finances) => void;
+  onClub: (c: Club) => void;
+  onYouth: () => void;
   onPlayer: (id: string, tab?: 'contract' | 'overview') => void;
   onLineup: () => void;
 }
 
 /** Finanzbereich: Budget, Verträge, Transferliste, Leihen, Kaderplanung. Jeder Spieler verlinkt auf seine Details. */
-export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onPlayer, onLineup }: Props) {
+export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClub, onYouth, onPlayer, onLineup }: Props) {
   const end = seasonEnd(season);
   const players = club.squad.players;
   const age = (id: string) => club.dev[id]?.age ?? 26;
@@ -36,7 +39,9 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onPla
   const [pick, setPick] = useState('');
 
   let body: JSX.Element;
-  if (tab === 'contracts') {
+  if (tab === 'offers') body = <OffersTab season={season} club={club} fin={fin} onClub={onClub} onPlayer={onPlayer} />;
+  else if (tab === 'transfers') body = <MarketTab season={season} club={club} fin={fin} onClub={onClub} />;
+  else if (tab === 'contracts') {
     const rows = [...players].sort((a, b) => {
       const ca = fin.contracts[a.id], cb = fin.contracts[b.id];
       if (sort === 'name') return a.name.localeCompare(b.name);
@@ -56,7 +61,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onPla
               const c = fin.contracts[p.id], yl = c ? yearsLeft(c, end) : 0, st = fin.market[p.id];
               return (
                 <tr key={p.id} className={`${focus === p.id ? 'focus' : ''}${yl === 0 ? ' exp' : ''}`}>
-                  <td>{name(p.id)}{st && <small className="tag-m"> {MARKET_LABEL[st]}</small>}</td>
+                  <td>{natFlag(p.nat)} {name(p.id)}{st && <small className="tag-m"> {MARKET_LABEL[st]}</small>}{c?.loan && <small className="tag-m"> Leihe</small>}{fin.leaving?.[p.id] && <small className="warn"> geht zu {fin.leaving[p.id]}</small>}</td>
                   <td>{naturalPos(p)}</td><td>{age(p.id)}</td><td>{ovr(p.id)}</td>
                   <td>{c ? T(c.salary) : '–'}</td>
                   <td>{c ? `30.6.${c.until}` : '–'}{yl === 0 && <small className="warn"> läuft aus</small>}</td>
@@ -76,8 +81,9 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onPla
       <div className="panel">
         <h2>{tab === 'market' ? 'Transferliste' : 'Leihen'}</h2>
         <p className="muted">{tab === 'market'
-          ? 'Spieler, die der Verein abgeben möchte. Interessierte Vereine beobachten sie, konkrete Angebote und Verhandlungen über die Ablöse folgen in einer späteren Ausbaustufe.'
-          : 'Spieler, die Spielpraxis bei einem anderen Verein sammeln sollen (meist junge Ergänzungsspieler). Leihverträge mit Laufzeit und Gehaltsanteil folgen in einer späteren Ausbaustufe.'}</p>
+          ? 'Spieler, die der Verein abgeben möchte. Im Transferfenster melden sich interessierte Vereine mit Angeboten, die du unter Angebote annimmst, ablehnst oder nachverhandelst.'
+          : 'Spieler, die Spielpraxis bei einem anderen Verein sammeln sollen (meist junge Ergänzungsspieler). Vereine bieten eine Leihe mit Laufzeit und übernehmen einen Teil des Gehalts.'}</p>
+        {tab === 'loans' && <><h3>Laufende Leihen</h3><LoanList fin={fin} onPlayer={onPlayer} /><h3>Leihliste</h3></>}
         {listed.length ? (
           <table className="pd-table">
             <thead><tr><th>Spieler</th><th>Pos.</th><th>Alter</th><th>Marktwert</th><th>Interesse</th><th></th></tr></thead>
@@ -158,17 +164,21 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onPla
       <main className="game pd">
         <section>
           <div className="tabs" role="tablist" aria-label="Finanzbereich">
-            {TABS.map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => onTab(t)}>{l}</button>)}
+            {TABS.map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => onTab(t)}>{l}{t === 'offers' && fin.offers?.length ? ` (${fin.offers.length})` : ''}</button>)}
           </div>
           {body}
         </section>
         <aside>
           <div className="panel">
             <h2>Auf einen Blick</h2>
+            <p className="muted">{transferWindow(season.date).text}.</p>
             <p className="muted">{expiring} Vertr{expiring === 1 ? 'ag läuft' : 'äge laufen'} am Saisonende aus. {Object.values(fin.market).filter(x => x === 'transfer').length} auf der Transferliste, {Object.values(fin.market).filter(x => x === 'loan').length} auf der Leihliste.</p>
             <div className="pd-links col">
               <button className="ghost" onClick={() => onTab('contracts')}>Auslaufende Verträge ▸</button>
               <button className="ghost" onClick={() => onTab('planning')}>Kaderplanung ▸</button>
+              <button className="ghost" onClick={() => onTab('offers')}>Angebote ({(fin.offers ?? []).length}) ▸</button>
+              <button className="ghost" onClick={() => onTab('transfers')}>Transfermarkt ▸</button>
+              <button className="ghost" onClick={onYouth}>Jugend ▸</button>
               <button className="ghost" onClick={onLineup}>Zur Aufstellung ▸</button>
             </div>
           </div>

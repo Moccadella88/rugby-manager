@@ -15,16 +15,18 @@ const playSeason = (s0: ReturnType<typeof startGame>) => {
   return s;
 };
 
-test('Länder und Ligen: je drei Spielklassen, erfundene Vereine, unten schwächer', () => {
+test('Länder und Ligen: Top 15 der Weltrangliste plus Deutschland, erfundene Vereine, unten schwächer', () => {
+  assert.equal(COUNTRIES.length, 16);
+  assert.ok(COUNTRIES.some(c => c.id === 'de'));
   for (const c of COUNTRIES) {
-    assert.equal(c.tiers.length, 3);
-    for (let t = 1; t <= 3; t++) {
+    assert.ok(c.tiers.length >= 1 && c.tiers.length <= 3);
+    for (let t = 1; t <= c.tiers.length; t++) {
       const ids = tierTeamIds(c.id, t);
       assert.equal(ids.length, c.tiers[t - 1].size);
       assert.equal(new Set(ids.map(id => teamById(id).name)).size, ids.length, 'eindeutige Namen');
       assert.ok(ids.every(isTeam));
     }
-    assert.ok(c.tiers[0].base > c.tiers[2].base);
+    assert.ok(c.tiers[0].base > c.tiers[c.tiers.length - 1].base || c.tiers.length === 1);
   }
   assert.ok(!isTeam('de9-01') && !isTeam('xx'));
 });

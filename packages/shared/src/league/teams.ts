@@ -3,9 +3,10 @@
  * aus dem Vereinsnamen erzeugt: gleiche Liga ergibt immer dieselben Spieler.
  */
 import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
-import { MAX_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
+import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
 import { TRAITS, type TraitId } from '../traits.ts';
 import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
+import { CITIES, CLUBS, FOREIGN, NAMES, type NatId } from './nations.ts';
 
 export interface LeagueTeam {
   id: string;
@@ -25,7 +26,7 @@ export interface LeagueTeam {
   names: NamePool;
 }
 
-type NamePool = 'de' | 'fr' | 'en' | 'mix';
+type NamePool = NatId | 'mix';
 
 /** Eigener Verein des Managers */
 export const USER_TEAM = 'rhe';
@@ -53,7 +54,7 @@ const CUSTOM = new Map<string, LeagueTeam>();
 export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); }
 
 /** Erzeugte Vereine je Spielklasse: id „de3-04“ = Deutschland, 3. Liga, Verein 4 */
-const GEN_ID = /^(fr|de|en)([1-9])-(\d{2})$/;
+const GEN_ID = /^([a-z]{2})([1-9])-(\d{2})$/;
 const genCache = new Map<string, LeagueTeam>();
 
 export const isTeam = (id: unknown): id is string => typeof id === 'string' && (LEAGUE_TEAMS.some(t => t.id === id) || CUSTOM.has(id) || (GEN_ID.test(id) && !!tryGen(id)));
@@ -84,7 +85,7 @@ export function tierTeamIds(country: CountryId, tier: number): string[] {
 
 /* ---------- Erzeugte Vereine ---------- */
 
-const CITY: Record<CountryId, { a: string[]; b: string[] }> = {
+const CITY: Record<string, { a: string[]; b: string[] }> = {
   de: { a: ['Sonn', 'Wald', 'Stein', 'Berg', 'Hohen', 'Linden', 'Eich', 'Rosen', 'Falken', 'Mühl', 'Kirch', 'Neu', 'Alt', 'Grün', 'Weiden', 'Buchen', 'Hasel', 'Tann'],
         b: ['dorf', 'feld', 'hausen', 'burg', 'au', 'bach', 'heim', 'berg', 'stedt', 'brück', 'tal', 'hagen'] },
   fr: { a: ['Saint-Clair', 'Belle', 'Mont', 'Val', 'Roche', 'Clair', 'Beau', 'Grand', 'Ville', 'Pont', 'Châtel', 'Fontaine', 'Mira', 'Lou', 'Sauve', 'Bois'],
@@ -92,7 +93,7 @@ const CITY: Record<CountryId, { a: string[]; b: string[] }> = {
   en: { a: ['Ash', 'Brook', 'Kings', 'Mill', 'Stone', 'Thorn', 'Wick', 'Elm', 'Fair', 'Hollow', 'Red', 'Raven', 'North', 'Oak', 'Chester', 'Long'],
         b: ['ford', 'ton', 'bury', 'field', 'wood', 'ham', 'bridge', 'dale', 'mouth', 'ley', 'worth', 'stead'] },
 };
-const CLUB: Record<CountryId, ((c: string) => string)[]> = {
+const CLUB: Record<string, ((c: string) => string)[]> = {
   de: [c => `RC ${c}`, c => `SC ${c}`, c => `RG ${c}`, c => `TSV ${c}`, c => `Rugby ${c}`, c => `${c} Wölfe`, c => `${c} Adler`],
   fr: [c => `Stade ${c}`, c => `RC ${c}`, c => `US ${c}`, c => `AS ${c}`, c => `Racing ${c}`, c => `Olympique ${c}`, c => `${c} XV`],
   en: [c => `${c} RFC`, c => `${c} Wanderers`, c => `${c} Rovers`, c => `${c} Lions`, c => `${c} Knights`, c => `${c} Falcons`, c => `${c} Harriers`],
@@ -107,10 +108,11 @@ function generateTeam(c: Country, tier: number, i: number): LeagueTeam {
   const t = c.tiers[tier - 1], seed = `${c.id}${tier}-${i}`;
   // Städtenamen innerhalb eines Landes eindeutig: Index fortlaufend über alle Ligen des Landes
   const offset = c.tiers.slice(0, tier - 1).reduce((a, x) => a + x.size, 0) + i - 1;
-  const cs = CITY[c.id];
+  const cs = CITY[c.id] ?? CITIES[c.id];
   const city = cs.a[(offset * 7) % cs.a.length] + cs.b[(offset * 5 + Math.floor(offset / cs.a.length)) % cs.b.length];
   const h = hashOf(seed);
-  const name = CLUB[c.id][h % CLUB[c.id].length](city);
+  const clubs = CLUB[c.id] ?? CLUBS[c.id];
+  const name = clubs[h % clubs.length](city);
   const [kit, color] = KIT_COLORS[(offset * 4 + tier) % KIT_COLORS.length];
   // Stärke um die Spielklasse verteilt: −5 bis +5 um den Mittelwert, der Erste stärker als der Letzte
   const spread = Math.round(5 - (10 * (i - 1)) / Math.max(1, t.size - 1)) + ((h >>> 3) % 3) - 1;
@@ -118,18 +120,18 @@ function generateTeam(c: Country, tier: number, i: number): LeagueTeam {
   const short = city.replace(/[^A-Za-zÄÖÜäöüÉéÈèÂâÎîÔôÛû]/g, '').slice(0, 3).toUpperCase();
   return {
     id: `${c.id}${tier}-${String(i).padStart(2, '0')}`, name, short, city,
-    stadium: c.id === 'fr' ? `Stade de ${city}` : c.id === 'en' ? `${city} Park` : `Sportpark ${city}`,
+    stadium: c.id === 'fr' ? `Stade de ${city}` : c.id === 'de' ? `Sportpark ${city}` : c.id === 'ar' ? `Estadio ${city}` : c.id === 'it' ? `Stadio di ${city}` : `${city} Park`,
     capacity, level: t.base + spread, color, kit, names: c.id,
   };
 }
 
 
-const FIRST: Record<Exclude<NamePool, 'mix'>, string[]> = {
+const FIRST: Record<'de' | 'fr' | 'en', string[]> = {
   de: ['Jonas', 'Lukas', 'Felix', 'Tim', 'Moritz', 'Paul', 'Max', 'Leon', 'Jan', 'Nico', 'Tobias', 'Fabian', 'Niklas', 'Simon', 'David', 'Florian', 'Erik', 'Lars', 'Malte', 'Hannes'],
   fr: ['Antoine', 'Louis', 'Hugo', 'Mathieu', 'Romain', 'Julien', 'Baptiste', 'Théo', 'Maxime', 'Clément', 'Pierre', 'Yann', 'Gaël', 'Bastien', 'Rémi', 'Thibault', 'Lucas', 'Arthur', 'Killian', 'Damien'],
   en: ['Callum', 'Rhys', 'Owen', 'Liam', 'Sean', 'Jack', 'Finn', 'Ewan', 'Connor', 'Harry', 'Josh', 'Aled', 'Rory', 'Tom', 'Jamie', 'Kieran', 'Gareth', 'Ross', 'Niall', 'Scott'],
 };
-const LAST: Record<Exclude<NamePool, 'mix'>, string[]> = {
+const LAST: Record<'de' | 'fr' | 'en', string[]> = {
   de: ['Albrecht', 'Brenner', 'Dietrich', 'Engel', 'Falk', 'Graf', 'Haas', 'Jäger', 'Kern', 'Lindner', 'Marx', 'Nowak', 'Ott', 'Pohl', 'Reuter', 'Sauer', 'Thiel', 'Ulrich', 'Voigt', 'Wendt', 'Ziegler', 'Arnold', 'Berger', 'Frey', 'Götz', 'Horn', 'Kraft', 'Lenz', 'Maier', 'Petersen', 'Roth', 'Seifert', 'Stein', 'Unger', 'Vogt', 'Winkler', 'Böhm', 'Kuhn', 'Brand', 'Scholz'],
   fr: ['Bernard', 'Lacroix', 'Mercier', 'Rousseau', 'Faure', 'Blanc', 'Guerin', 'Chevalier', 'Gauthier', 'Perrot', 'Roux', 'Lemoine', 'Marchand', 'Dumas', 'Barbier', 'Leclerc', 'Fabre', 'Vidal', 'Picard', 'Renaud', 'Arnaud', 'Brun', 'Caron', 'Durand', 'Etienne', 'Fournier', 'Gaillard', 'Hamon', 'Joly', 'Laurent', 'Masson', 'Noël', 'Olivier', 'Poirier', 'Rey', 'Sanchez', 'Tessier', 'Vasseur', 'Bouvier', 'Collet'],
   en: ['Evans', 'Davies', 'Price', 'Hughes', 'Morgan', 'Fraser', 'Campbell', 'Stewart', 'McLeod', 'Murray', 'Gallagher', 'Brennan', 'Doherty', 'Kavanagh', 'Lynch', 'Parry', 'Rees', 'Powell', 'Lloyd', 'Turner', 'Barrett', 'Carter', 'Dalton', 'Ellis', 'Fletcher', 'Grant', 'Harper', 'Irvine', 'Jenkins', 'Kerr', 'Logan', 'Mason', 'Nash', 'Owens', 'Pritchard', 'Quinn', 'Reid', 'Shaw', 'Tait', 'Walker'],
@@ -151,47 +153,86 @@ export const LEVEL_SCALE = 0.35;
 
 const hashOf = (s: string): number => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
 
-function playerName(t: LeagueTeam, i: number, used: Set<string>): string {
+/** Nationalität der Inselnamen in alten Kadern (Reihenfolge wie ISLANDS) */
+const ISLAND_NAT: NatId[] = ['ws', 'to', 'to', 'to', 'fj', 'fj', 'ws', 'to', 'to', 'za', 'za', 'za', 'za', 'za', 'za', 'ar', 'ar', 'ws', 'ar', 'fj'];
+const OLD_POOLS = new Set<NamePool>(['de', 'fr', 'en', 'mix']);
+const FOREIGN_SUM = FOREIGN.reduce((a, [, w]) => a + w, 0);
+
+function namesOf(n: NatId): { first: string[]; last: string[] } {
+  return n === 'de' || n === 'fr' || n === 'en' ? { first: FIRST[n], last: LAST[n] } : NAMES[n];
+}
+
+/** Name und Nationalität eines Spielers. Frankreich, Deutschland, England: wie bisher (Spielstände bleiben gleich). */
+function playerName(t: LeagueTeam, i: number, used: Set<string>): { name: string; nat: NatId } {
   for (let k = 0; k < 50; k++) {
     const h = hashOf(`${t.id}:${i}:${k}`);
-    let pool: Exclude<NamePool, 'mix'> = t.names === 'mix' ? (['de', 'fr', 'en'] as const)[h % 3] : t.names;
-    // Ein paar Spieler aus Südafrika oder von den Pazifikinseln in jedem Kader
-    const island = h % 9 === 0;
-    if (t.names !== 'mix' && h % 5 === 0) pool = (['de', 'fr', 'en'] as const)[(h >>> 3) % 3];
-    const first = FIRST[pool][(h >>> 5) % FIRST[pool].length];
-    const last = island ? ISLANDS[(h >>> 9) % ISLANDS.length] : LAST[pool][(h >>> 9) % LAST[pool].length];
-    const name = `${first[0]}. ${last}`;
-    if (!used.has(name)) { used.add(name); return name; }
+    if (OLD_POOLS.has(t.names)) {
+      let pool: 'de' | 'fr' | 'en' = t.names === 'mix' ? (['de', 'fr', 'en'] as const)[h % 3] : t.names as 'de' | 'fr' | 'en';
+      // Ein paar Spieler aus Südafrika oder von den Pazifikinseln in jedem Kader
+      const island = h % 9 === 0;
+      if (t.names !== 'mix' && h % 5 === 0) pool = (['de', 'fr', 'en'] as const)[(h >>> 3) % 3];
+      const first = FIRST[pool][(h >>> 5) % FIRST[pool].length];
+      const li = (h >>> 9) % (island ? ISLANDS.length : LAST[pool].length);
+      const last = island ? ISLANDS[li] : LAST[pool][li];
+      const name = `${first[0]}. ${last}`;
+      if (!used.has(name)) { used.add(name); return { name, nat: island ? ISLAND_NAT[li] : pool }; }
+      continue;
+    }
+    // Neue Nationen: vier von fünf Spielern aus dem Land, die übrigen Legionäre (oft Pazifikinseln, Südafrika, Argentinien)
+    let nat = t.names as NatId;
+    if (h % 5 === 0) {
+      let w = (h >>> 3) % FOREIGN_SUM;
+      for (const [n, x] of FOREIGN) { if (w < x) { nat = n; break; } w -= x; }
+    }
+    const pool = namesOf(nat);
+    const name = `${pool.first[(h >>> 5) % pool.first.length][0]}. ${pool.last[(h >>> 11) % pool.last.length]}`;
+    if (!used.has(name)) { used.add(name); return { name, nat }; }
   }
-  return `Spieler ${i + 1}`;
+  return { name: `Spieler ${i + 1}`, nat: (OLD_POOLS.has(t.names) ? 'de' : t.names) as NatId };
 }
 
 const POSITIVE: TraitId[] = (Object.keys(TRAITS) as TraitId[]).filter(t => !TRAITS[t].weak && t !== 'leader');
 const NEGATIVE: TraitId[] = (Object.keys(TRAITS) as TraitId[]).filter(t => TRAITS[t].weak);
+
+/**
+ * Einen Spieler erzeugen (immer gleich für gleiche Angaben): Grundwerte der Position, Maße, Streuung,
+ * Stärke über shift (Bewertungspunkte), Eigenschaften aus dem Namen.
+ */
+export function makePlayer(o: { id: string; team: TeamId; name: string; nat: string; natural: number; shift: number; age: number; leader?: boolean; salt?: string }): SquadPlayer {
+  const { name, natural } = o;
+  const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural];
+  const ph = physique(natural, name);
+  const base = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
+  const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(99, Math.round(v + o.shift + jitter(name, 'lv' + k, 2))))])) as Ratings;
+  const h = hashOf(name + (o.salt ?? ''));
+  const traits: TraitId[] = [];
+  if (o.leader) traits.push('leader');
+  if (h % 4 === 0) traits.push(POSITIVE[(h >>> 4) % POSITIVE.length]);
+  else if (h % 7 === 0) traits.push(NEGATIVE[(h >>> 4) % NEGATIVE.length]);
+  return {
+    id: o.id, team: o.team, name, natural, form: Math.max(1, Math.min(100, 50 + jitter(name, 'form', 25))),
+    ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits, age: o.age, nat: o.nat,
+  };
+}
+
+/** Zufälliger Name einer Nation (für vereinslose Spieler und Jugendliche) */
+export function nationName(nat: NatId, seed: string): string {
+  const h = hashOf(seed), pool = namesOf(nat);
+  return `${pool.first[(h >>> 5) % pool.first.length][0]}. ${pool.last[(h >>> 11) % pool.last.length]}`;
+}
 
 /** 40er-Kader eines Ligateams; side: Seite im Match ('g' für den Gegner des Managers). */
 export function leagueSquad(id: string, side: TeamId = 'g'): Squad {
   if (id === USER_TEAM && side === 'h') return SAMPLE_SQUADS.h;
   const t = teamById(id), used = new Set<string>();
   let leaders = 0;
-  const players: SquadPlayer[] = PLAN.slice(0, MAX_SQUAD).map(([natural, q], i) => {
-    const name = playerName(t, i, used);
-    const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural];
-    const ph = physique(natural, name);
-    const base = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
-    // Stärkeunterschiede halb so groß wie die Angabe: Schon wenige Bewertungspunkte machen im Spiel viel aus
-    const shift = Math.round(t.level * LEVEL_SCALE) + q;
-    const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(99, Math.round(v + shift + jitter(name, 'lv' + k, 2))))])) as Ratings;
+  const players: SquadPlayer[] = PLAN.slice(0, BASE_SQUAD).map(([natural, q], i) => {
+    const { name, nat } = playerName(t, i, used);
     const h = hashOf(name + t.id);
+    const leader = (natural === 8 || natural === 10 || natural === 2 || natural === 12) && i < STARTERS && leaders < 2 && h % 3 === 0;
+    if (leader) leaders++;
     const age = q < -2 ? 19 + (h % 6) : 22 + (h % 13);
-    const traits: TraitId[] = [];
-    if ((natural === 8 || natural === 10 || natural === 2 || natural === 12) && i < STARTERS && leaders < 2 && h % 3 === 0) { traits.push('leader'); leaders++; }
-    if (h % 4 === 0) traits.push(POSITIVE[(h >>> 4) % POSITIVE.length]);
-    else if (h % 7 === 0) traits.push(NEGATIVE[(h >>> 4) % NEGATIVE.length]);
-    const p: SquadPlayer = {
-      id: `${side}-${i + 1}`, team: side, name, natural, form: Math.max(1, Math.min(100, 50 + jitter(name, 'form', 25))),
-      ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits, age,
-    };
+    const p = makePlayer({ id: `${side}-${i + 1}`, team: side, name, nat, natural, shift: Math.round(t.level * LEVEL_SCALE) + q, age, leader, salt: t.id });
     return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) };
   });
   return { team: side, name: t.name, players };

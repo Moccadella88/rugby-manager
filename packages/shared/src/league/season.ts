@@ -18,6 +18,8 @@ import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLin
 import { effectText, rollPlayerEvent } from './events.ts';
 import { watchText, type WatchInfo } from './watch.ts';
 import type { CountryId } from './world.ts';
+import { marketDay } from './transfers.ts';
+import { youthWeek } from './youth.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final';
 export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale' };
@@ -140,25 +142,36 @@ export function roundRobin(ids: string[], seed: number): [string, string][][] {
 /** Samstage der Saison ohne die spielfreien Wochenenden */
 export function matchDates(count: number, from = SEASON_START): string[] {
   const out: string[] = [];
+  // Spielfreie Wochenenden liegen jedes Jahr gleich weit nach dem Saisonstart
+  const shift = Math.round((toDate(from).getTime() - toDate(SEASON_START).getTime()) / 864e5);
+  const breaks = BREAKS.map(b => addDays(b, shift));
   let d = addDays(from, 5 - weekday(from));
-  while (out.length < count) { if (!BREAKS.includes(d)) out.push(d); d = addDays(d, 7); }
+  while (out.length < count) { if (!breaks.includes(d)) out.push(d); d = addDays(d, 7); }
   return out;
 }
 
-export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: string[]; league?: Season['league']; custom?: LeagueTeam } = {}): Season {
+/** Saisonstart eines Jahres: Montag in der Woche des 31. August */
+export const seasonStart = (year: number): string => { const d = `${year}-08-31`; return addDays(d, -weekday(d)); };
+export const seasonLabel = (year: number): string => `${year}/${String(year + 1).slice(2)}`;
+
+export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: string[]; league?: Season['league']; custom?: LeagueTeam; year?: number } = {}): Season {
+  const year = opts.year ?? 2026, start = seasonStart(year), label = seasonLabel(year);
   if (opts.custom) registerTeam(opts.custom);
   const ids = opts.teams ?? LEAGUE_TEAMS.map(t => t.id);
   if (!ids.includes(user)) throw new RuleError('Der eigene Verein spielt nicht in dieser Liga.');
   const rounds = roundRobin(ids, seed);
-  const dates = matchDates(rounds.length);
+  const dates = matchDates(rounds.length, start);
   const fixtures: Fixture[] = rounds.flatMap((rd, i) => rd.map(([home, away], k) => ({ id: `r${i + 1}-${k + 1}`, round: i + 1, date: dates[i], home, away, stage: 'league' as Stage })));
-  const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label: '2026/27', date: addDays(SEASON_START, -1), fixtures, events: [], mods: [], scorers: {}, nextId: 1,
+  const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label, date: addDays(start, -1), fixtures, events: [], mods: [], scorers: {}, nextId: 1,
     ...(opts.teams ? { teams: ids } : {}), ...(opts.league ? { league: opts.league } : {}), ...(opts.custom ? { custom: opts.custom } : {}) };
   const first = fixtures.find(f => f.home === user || f.away === user)!;
-  push(s, { date: s.date, kind: 'info', title: 'Willkommen zur Saison 2026/27', pause: false,
+  push(s, { date: s.date, kind: 'info', title: `Willkommen zur Saison ${label}`, pause: false,
     text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}.` });
   return s;
 }
+
+/** Ereignis in den Kalender eintragen (auch für Transfers und Jugend) */
+export const addEvent = (s: Season, e: Omit<SeasonEvent, 'id'>): SeasonEvent => push(s, e);
 
 function push(s: Season, e: Omit<SeasonEvent, 'id'>): SeasonEvent {
   const ev = { ...e, id: s.nextId++ };
@@ -351,8 +364,13 @@ export function advanceDay(season: Season, club0: Club): DayResult {
     club = endWeek(club);
     push(s, { date: s.date, kind: 'training', title: club.report?.title ?? 'Trainingswoche', text: club.report?.team.length ? club.report.team.join(' · ') : 'Wochenbericht im Training.', pause: false });
   }
+  if (dow === 6) club = youthWeek(club);
   // Besonderes Ereignis bei einem eigenen Spieler
   if (r.next() < EVENT_CHANCE) club = playerEvent(s, club, r);
+  // Transfermarkt: Angebote, Leihen, Vorverträge, Wechsel unter anderen Vereinen
+  const mk = marketDay(s, club, r);
+  club = mk.club;
+  for (const e of mk.events) push(s, e);
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel
   const today = s.fixtures.filter(f => f.date === s.date && !f.result);
   const own = today.find(f => isUserFixture(s, f));

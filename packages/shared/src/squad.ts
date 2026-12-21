@@ -7,7 +7,9 @@ export const STARTERS = 15;
 export const BENCH = 8;
 export const SQUAD_SIZE = STARTERS + BENCH;
 /** Größter Vereinskader (wie in den großen Ligen, z. B. Top 14): Spieltagskader plus Ergänzungsspieler */
-export const MAX_SQUAD = 40;
+export const MAX_SQUAD = 45;
+/** Kadergröße der erzeugten Vereine (Platz für Neuzugänge bis MAX_SQUAD) */
+export const BASE_SQUAD = 40;
 
 /** Ein Spieler im Spieltagskader, unabhängig davon, wo er gerade aufgestellt ist. */
 export interface SquadPlayer extends PlayerStats {
@@ -23,6 +25,8 @@ export interface SquadPlayer extends PlayerStats {
   age?: number;
   /** Gehalt in Tausend Euro pro Jahr (für die spätere Finanzplanung) */
   salary?: number;
+  /** Nationalität (Länderkürzel wie „nz“, siehe NATIONS) */
+  nat?: string;
 }
 
 export interface Squad {

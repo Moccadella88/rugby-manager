@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  LEAGUE_TEAMS, MAX_SQUAD, SAMPLE_SQUADS, STARTERS, Rng, addDays, advanceDay, autoLineup, clubTeam, clubMatchData, createClub, createSeason, dueFixture,
+  LEAGUE_TEAMS, BASE_SQUAD, SAMPLE_SQUADS, STARTERS, Rng, addDays, advanceDay, autoLineup, clubTeam, clubMatchData, createClub, createSeason, dueFixture,
   leagueSquad, matchPoints, matchPreview, quickResult, recordUserResult, roundRobin, swapInLineup, defaultLineup, table, validateLineup, weekday, applyMods,
   rollPlayerEvent, effectText, PLAYER_EVENTS, opponentTeam, leagueCrowd,
 } from '../src/index.ts';
@@ -10,16 +10,16 @@ test('Liga: 14 Teams, jeder Kader 40 Spieler mit Gehalt, deterministisch', () =>
   assert.equal(LEAGUE_TEAMS.length, 14);
   for (const t of LEAGUE_TEAMS.filter(x => x.id !== 'rhe')) {
     const a = leagueSquad(t.id), b = leagueSquad(t.id);
-    assert.equal(a.players.length, MAX_SQUAD);
+    assert.equal(a.players.length, BASE_SQUAD);
     assert.deepEqual(a, b);
-    assert.equal(new Set(a.players.map(p => p.name)).size, MAX_SQUAD, `${t.name}: Namen eindeutig`);
+    assert.equal(new Set(a.players.map(p => p.name)).size, BASE_SQUAD, `${t.name}: Namen eindeutig`);
     assert.ok(a.players.every(p => (p.salary ?? 0) > 0));
     // Spieltagskader: jede Position besetzt, alles Stammpositionen
     const l = autoLineup(a), by = new Map(a.players.map(p => [p.id, p]));
     l.slice(0, STARTERS).forEach((id, i) => assert.equal(by.get(id)!.natural, i + 1));
     assert.equal(new Set(l).size, 23);
   }
-  assert.equal(SAMPLE_SQUADS.h.players.length, MAX_SQUAD);
+  assert.equal(SAMPLE_SQUADS.h.players.length, BASE_SQUAD);
 });
 
 test('Aufstellung: 23 aus 40, Ergänzungsspieler einwechseln', () => {

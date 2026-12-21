@@ -8,7 +8,7 @@
  */
 import { overall, salaryOf, type Squad, type SquadPlayer } from '../squad.ts';
 import { RuleError } from '../match/rules.ts';
-import { COUNTRIES } from './world.ts';
+import { COUNTRIES, countryById } from './world.ts';
 import { LEAGUE_TEAMS, teamById, tierTeamIds } from './teams.ts';
 import type { Season } from './season.ts';
 
@@ -21,7 +21,51 @@ export interface Contract {
   since: number;
   /** Ausstiegsklausel in T€ (nur bei manchen Verträgen) */
   clause?: number;
+  /** Leihvertrag (eingeliehener Spieler): Gehalt ist der eigene Anteil */
+  loan?: boolean;
 }
+
+/** Angebot eines anderen Vereins für einen eigenen Spieler */
+export interface Offer {
+  id: number;
+  player: string;
+  club: string;
+  clubName: string;
+  kind: 'transfer' | 'loan';
+  /** Ablöse in T€ (Leihe: 0) */
+  fee: number;
+  /** Leihe: Anteil am Gehalt, den der andere Verein zahlt (0–1) */
+  share: number;
+  /** Leihe: Ende der Leihe (ISO-Datum) */
+  until: string;
+  date: string;
+  /** Angebot gilt bis (ISO-Datum) */
+  expires: string;
+  /** Verdeckte Obergrenze des Vereins (Ablöse bzw. Gehaltsanteil) */
+  max: number;
+  /** Letztes Angebot: Nachverhandeln beendet die Gespräche */
+  final?: boolean;
+}
+
+/** Laufende Leihe: eigener Spieler bei einem anderen Verein (out) oder fremder Spieler im eigenen Kader (in) */
+export interface Loan {
+  player: string;
+  name: string;
+  dir: 'out' | 'in';
+  club: string;
+  clubName: string;
+  until: string;
+  /** Gehaltsanteil, den der aufnehmende Verein zahlt */
+  share: number;
+  /** Leihe nach außen: Spieler, Trainingsstand und Alter für die Rückkehr */
+  keep?: { p: SquadPlayer; rt: Record<string, number>; dev: unknown };
+}
+
+/** Wechsel zwischen zwei anderen Vereinen (Transfernews) */
+export interface WorldMove { key: string; name: string; from: string; fromName: string; to: string; toName: string; fee: number; date: string }
+
+/** Laufende Verhandlung um einen Spieler eines anderen Vereins */
+export interface Talk { rounds: number; counter?: number; closed?: boolean }
 
 export type MarketStatus = 'transfer' | 'loan';
 export const MARKET_LABEL: Record<MarketStatus, string> = { transfer: 'Transferliste', loan: 'Leihliste' };
@@ -41,6 +85,20 @@ export interface Finances {
   market: Record<string, MarketStatus>;
   /** Buchungen und Vertragsereignisse, neueste zuerst */
   ledger: LedgerEntry[];
+  /** Offene Angebote anderer Vereine (fehlt in alten Ständen) */
+  offers?: Offer[];
+  /** Laufende Leihen */
+  loans?: Loan[];
+  /** Verhandlungen auf dem Transfermarkt je Marktschlüssel */
+  talks?: Record<string, Talk>;
+  /** Bereits verpflichtete Spieler (Marktschlüssel), damit niemand doppelt kommt */
+  signed?: string[];
+  /** Vorverträge: Spieler-ID → neuer Verein (geht am Saisonende ablösefrei) */
+  leaving?: Record<string, string>;
+  /** Wechsel unter anderen Vereinen, neueste zuerst */
+  world?: WorldMove[];
+  /** Fortlaufende Nummer für Angebote und neue Spieler-IDs */
+  nextId?: number;
 }
 
 const hash = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
@@ -75,8 +133,7 @@ export function incomeForecast(season: Season): { label: string; amount: number 
   const cap = capacityOf(season.user);
   const home = season.fixtures.filter(f => f.home === season.user && f.stage === 'league').length;
   const tier = season.league?.tier ?? 1, country = season.league?.country ?? 'fr';
-  const tv = { fr: [9000, 2200, 400], de: [250, 80, 20], en: [6000, 1500, 300] }[country][tier - 1];
-  const ticket = { fr: 24, de: 12, en: 26 }[country];
+  const c = countryById(country), tv = c.tiers[Math.min(tier, c.tiers.length) - 1].tv, ticket = c.ticket;
   return [
     { label: `Zuschauer (${home} Heimspiele, ${Math.round(cap * 0.82).toLocaleString('de-DE')} im Schnitt)`, amount: r5((cap * 0.82 * ticket * home) / 1000) },
     { label: 'Sponsoren und Trikotwerbung', amount: r5(cap * 0.35 + tv * 0.5) },
@@ -85,7 +142,12 @@ export function incomeForecast(season: Season): { label: string; amount: number 
 }
 
 /** Gehaltssumme aller Verträge pro Jahr */
-export const payroll = (f: Finances): number => Object.values(f.contracts).reduce((a, c) => a + c.salary, 0);
+export const payroll = (f: Finances): number => {
+  const all = Object.values(f.contracts).reduce((a, c) => a + c.salary, 0);
+  // Verliehene Spieler: den Anteil des anderen Vereins spart man
+  const saved = (f.loans ?? []).filter(l => l.dir === 'out').reduce((a, l) => a + (f.contracts[l.player]?.salary ?? 0) * l.share, 0);
+  return Math.round(all - saved);
+};
 
 /** Finanzen bei Spielbeginn (oder für alte Spielstände): Verträge für alle Spieler, Budget nach Liga und Stadion */
 export function createFinances(squad: Squad, ages: Record<string, number>, season: Season): Finances {
@@ -159,6 +221,8 @@ export function answerOffer(p: SquadPlayer, age: number, years: number, salary: 
 export function extendContract(f: Finances, p: SquadPlayer, age: number, years: number, salary: number, season: Season): { fin: Finances; text: string } {
   const c = f.contracts[p.id];
   if (!c) throw new RuleError('Kein Vertrag gefunden.');
+  if (c.loan) throw new RuleError(`${p.name} ist nur ausgeliehen. Über einen festen Vertrag entscheidet sein Verein.`);
+  if (f.leaving?.[p.id]) throw new RuleError(`${p.name} hat schon einen Vorvertrag bei ${f.leaving[p.id]} unterschrieben und geht im Sommer.`);
   const ans = answerOffer(p, age, years, salary);
   if (!ans.ok) throw new RuleError(ans.text);
   const newSum = payroll(f) - c.salary + salary;

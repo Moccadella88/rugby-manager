@@ -4,11 +4,13 @@
  * Reine Funktionen: Sie geben einen neuen Vereinsstand zurück und verändern den übergebenen nicht.
  */
 import type { Finances } from './league/finance.ts';
+import type { Youth } from './league/youth.ts';
 import { MENTAL_KEYS, RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, type PlayerDef, TEAM_NEUTRAL } from './players.ts';
 import { Rng } from './rng.ts';
-import { STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
+import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
+import { TRAITS, type TraitId } from './traits.ts';
 
 /* ---------- Werte ---------- */
 
@@ -127,6 +129,8 @@ export interface Club {
   wk?: WeekProgress | null;
   /** Finanzen: Verträge, Budget, Transfer- und Leihliste (fehlt in alten Ständen: wird beim Laden angelegt) */
   fin?: Finances;
+  /** Jugendmannschaft (fehlt in alten Ständen: wird beim Laden angelegt) */
+  youth?: Youth;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -145,23 +149,47 @@ export function createClub(squad: Squad, seed = 1): Club {
   const rt: Record<string, Ratings> = {}, dev: Record<string, PlayerDev> = {};
   for (const p of squad.players) {
     const h = hash(p.name + p.id);
-    const age = 19 + (h % 15);
-    const kon = 40 + ((h >>> 5) % 51);
-    const cond = clamp(COND_BASE[p.natural] + jitter(p.name, 'cond', 8), 30, 95);
-    const r = { ...(p.rt ?? fromRatingsFallback(p)) };
-    rt[p.id] = r;
-    // Jüngere haben mehr Luft nach oben
-    const room = (k: string) => clamp((33 - age) * 1.4 + ((hash(p.name + k) % 11)), 2, 28);
-    const talent = {} as Record<TrainKey, number>, peak = {} as Record<TrainKey, number>;
-    for (const k of RATING_KEYS) { talent[k] = Math.min(100, Math.round(r[k] + room(k))); peak[k] = r[k]; }
-    talent.cond = Math.min(100, Math.round(cond + room('cond'))); peak.cond = cond;
-    dev[p.id] = { age, kon, cond, fresh: 100, talent, peak, since: Object.fromEntries(AREAS.map(a => [a, 0])) as Record<Area, number>, injury: null };
+    const n = newDev(p, 19 + (h % 15));
+    rt[p.id] = n.rt; dev[p.id] = n.dev;
   }
   return {
     week: 1, rng: seed | 0, squad, rt, dev, plan: 'balanced',
     custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, setplay: 0, pod: 0 },
     individual: {}, sync: 50, setplay: 50, pod: 50, report: null, schedule: defaultSchedule(), wk: null,
   };
+}
+
+/** Trainingsstand eines Spielers anlegen: Konstitution, Kondition und Talent entstehen fest aus dem Namen */
+export function newDev(p: SquadPlayer, age: number, extraRoom = 0): { rt: Ratings; dev: PlayerDev } {
+  const h = hash(p.name + p.id);
+  const kon = 40 + ((h >>> 5) % 51);
+  const cond = clamp(COND_BASE[p.natural] + jitter(p.name, 'cond', 8), 30, 95);
+  const r = { ...(p.rt ?? fromRatingsFallback(p)) };
+  // Jüngere haben mehr Luft nach oben
+  const room = (k: string) => clamp((33 - age) * 1.4 + ((hash(p.name + k) % 11)) + extraRoom, 2, 28 + extraRoom);
+  const talent = {} as Record<TrainKey, number>, peak = {} as Record<TrainKey, number>;
+  for (const k of RATING_KEYS) { talent[k] = Math.min(100, Math.round(r[k] + room(k))); peak[k] = r[k]; }
+  talent.cond = Math.min(100, Math.round(cond + room('cond'))); peak.cond = cond;
+  return { rt: r, dev: { age, kon, cond, fresh: 100, talent, peak, since: Object.fromEntries(AREAS.map(a => [a, 0])) as Record<Area, number>, injury: null } };
+}
+
+/** Neuzugang in den Kader aufnehmen (mit vorhandenem oder neuem Trainingsstand) */
+export function addPlayer(c: Club, p: SquadPlayer, age: number, keep?: { rt: Ratings; dev: PlayerDev }): Club {
+  if (c.squad.players.some(x => x.id === p.id)) throw new RuleError('Der Spieler steht schon im Kader.');
+  const n = keep ?? newDev(p, age);
+  const sp: SquadPlayer = { ...p, team: c.squad.team };
+  delete sp.age; delete sp.salary;
+  return syncSquad({ ...c, squad: { ...c.squad, players: [...c.squad.players, sp] }, rt: { ...c.rt, [p.id]: n.rt }, dev: { ...c.dev, [p.id]: n.dev } });
+}
+
+/** Spieler aus dem Kader entfernen (Verkauf, Leihe, Vertragsende). Liefert auch seinen Trainingsstand (für eine Rückkehr). */
+export function removePlayer(c: Club, id: string): { club: Club; p: SquadPlayer; keep: { rt: Ratings; dev: PlayerDev } } {
+  const p = c.squad.players.find(x => x.id === id);
+  if (!p) throw new RuleError('Der Spieler steht nicht im Kader.');
+  const rt = { ...c.rt }, dev = { ...c.dev }, individual = { ...c.individual };
+  const keep = { rt: rt[id], dev: dev[id] };
+  delete rt[id]; delete dev[id]; delete individual[id];
+  return { club: { ...c, squad: { ...c.squad, players: c.squad.players.filter(x => x.id !== id) }, rt, dev, individual }, p, keep };
 }
 
 function fromRatingsFallback(p: SquadPlayer): Ratings {
@@ -541,6 +569,8 @@ export interface ClubMatchData {
   mods?: Record<string, { morale: number; focus: number }>;
   /** Ausgleich der schwachen Seite je Kader-ID (%) */
   weak?: Record<string, { hand: number; foot: number }>;
+  /** Aktueller Kader (nach Transfers, Leihen und Beförderungen aus der Jugend); fehlt: Grundkader */
+  roster?: SquadPlayer[];
 }
 
 export function clubMatchData(c: Club): ClubMatchData {
@@ -550,6 +580,7 @@ export function clubMatchData(c: Club): ClubMatchData {
     injured: Object.entries(c.dev).filter(([, d]) => d.injury).map(([id]) => id),
     sync: c.sync, setplay: c.setplay, pod: c.pod,
     weak: Object.fromEntries(Object.entries(c.dev).filter(([, d]) => d.weak).map(([id, d]) => [id, d.weak!])),
+    roster: c.squad.players,
   };
 }
 
@@ -557,8 +588,10 @@ export function clubMatchData(c: Club): ClubMatchData {
  * Heimteam fürs Match aus Grundkader, Aufstellung und Vereinsdaten. Werte werden auf gültige
  * Bereiche begrenzt (der Server vertraut den Daten nicht blind). Wirft RuleError bei Verletzten in der Startformation.
  */
-export function clubTeam(base: Squad, lineup: Lineup, data?: ClubMatchData | null): TeamInfo {
-  if (!data) return lineupToTeam(base, lineup);
+export function clubTeam(base0: Squad, lineup: Lineup, data?: ClubMatchData | null): TeamInfo {
+  if (!data) return lineupToTeam(base0, lineup);
+  const roster = sanitizeRoster(data.roster, base0.team);
+  const base: Squad = roster ? { ...base0, players: roster } : base0;
   const injured = new Set(Array.isArray(data.injured) ? data.injured : []);
   const hurt = lineup.slice(0, STARTERS).filter(id => injured.has(id));
   if (hurt.length) throw new RuleError(`Verletzt und nicht einsatzfähig: ${hurt.map(id => base.players.find(p => p.id === id)?.name ?? id).join(', ')}.`);
@@ -574,6 +607,26 @@ export function clubTeam(base: Squad, lineup: Lineup, data?: ClubMatchData | nul
   // Frische zu Spielbeginn: sinkt im Spiel weiter (Müdigkeit)
   const fr = (d: PlayerDef) => ({ ...d, fr: r1(clamp(Number(data.fresh?.[d.sid ?? ''] ?? 100) || 0, 0, 100)) });
   return { ...team, players: team.players.map(fr), bench: team.bench?.map(fr), sync: n(data.sync), setplay: n(data.setplay), pod: n(data.pod) };
+}
+
+const TRAIT_IDS = new Set(Object.keys(TRAITS));
+
+/** Kader aus fremden Daten prüfen (der Server vertraut dem Client nicht blind): Namen, Positionen, Maße, Eigenschaften */
+function sanitizeRoster(x: unknown, team: SquadPlayer['team']): SquadPlayer[] | null {
+  if (!Array.isArray(x) || x.length < SQUAD_SIZE || x.length > MAX_SQUAD + 10) return null;
+  const seen = new Set<string>(), out: SquadPlayer[] = [];
+  for (const q of x as Record<string, unknown>[]) {
+    if (!q || typeof q !== 'object' || typeof q.id !== 'string' || q.id.length > 24 || seen.has(q.id)) return null;
+    seen.add(q.id);
+    const natural = clamp(Math.round(Number(q.natural)) || 8, 1, 15);
+    const traits = Array.isArray(q.traits) ? (q.traits as unknown[]).filter((t): t is TraitId => typeof t === 'string' && TRAIT_IDS.has(t)).slice(0, 4) : [];
+    const rt = Object.fromEntries(RATING_KEYS.map(k => [k, clamp(Math.round(Number((q.rt as Record<string, unknown> | undefined)?.[k] ?? 50)) || 1, 1, 100)])) as Ratings;
+    out.push({
+      id: q.id, team, name: String(q.name ?? 'Spieler').slice(0, 40), natural, form: clamp(Number(q.form) || 50, 1, 100),
+      ht: clamp(Number(q.ht) || 185, 160, 215), wt: clamp(Number(q.wt) || 100, 60, 150), traits, ...fromRatings(rt),
+    });
+  }
+  return out;
 }
 
 function withFresh(p: SquadPlayer, fresh: number): SquadPlayer {

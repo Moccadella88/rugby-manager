@@ -553,3 +553,16 @@ button.sm{padding:4px 10px;font-size:13px}
 .pd-jump{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu)}
 .lu-links{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px}
 .tag-m{margin-left:6px;padding:1px 6px;border-radius:999px;background:#ffd23f22;color:#ffd23f;font-size:11px}
+/* Transfers, Angebote, Jugend */
+.tr-act>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tr-counter{display:inline-flex;gap:4px;align-items:center}
+.tr-counter input{width:84px}
+.tr-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.tr-filter input[type=number]{width:96px}
+.tr-filter .chk{display:inline-flex;gap:4px;align-items:center}
+.tr-deal{border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:10px 12px;margin:12px 0;background:rgba(255,255,255,.03)}
+.tr-deal h3{margin-top:0}
+.mk-list td:first-child{white-space:nowrap}
+.stars{color:#f5c542;letter-spacing:1px;white-space:nowrap}
+.tr-filter select,.tr-filter input,.tr-counter input{padding:6px 8px;border-radius:6px;border:1px solid #3a4048;background:#1c2026;color:inherit;font:inherit}
+.tr-deal .pd-nego+.pd-nego{margin-top:8px}

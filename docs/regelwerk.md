@@ -796,3 +796,34 @@ Unter „Finanzen“ in der Navigation (auch erreichbar aus dem Kader und den Sp
 **Marktwert:** steigt mit der Stärke, ist bei jungen Spielern höher und bei älteren niedriger; ein auslaufender Vertrag drückt ihn stark, weil der Spieler im Sommer ablösefrei gehen kann.
 
 Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihverträge mit Laufzeit, Neuverpflichtungen und das Ende auslaufender Verträge beim Saisonwechsel.
+
+## Ligen weltweit und Spielervielfalt
+
+- 16 Länder: die Top 15 der Weltrangliste der Männer (Stand Dezember 2026: Neuseeland, Frankreich, Irland, Südafrika, Schottland, England, Australien, Argentinien, Wales, Fidschi, Japan, Italien, Georgien, USA, Samoa) und Deutschland.
+- Jedes Land hat ein bis drei Spielklassen mit eigener Größe, Stärke, Stadiongröße, TV-Geldern und Ticketpreis. Alle Vereine und Spieler sind erfunden, die Ligen tragen eigene Namen.
+- Jeder Spieler hat eine Nationalität. Etwa vier von fünf Spielern kommen aus dem Land der Liga, die übrigen sind Legionäre, meist von den Pazifikinseln (Fidschi, Samoa, Tonga), aus Südafrika, Neuseeland und Argentinien.
+
+## Transfers und Leihen
+
+- **Transferfenster:** Sommer (Saisonbeginn bis 30. September) und Winter (Januar). Außerhalb davon gibt es keine Angebote und keine Wechsel; vereinslose Spieler dürfen jederzeit unterschreiben.
+- **Angebote anderer Vereine:** Spieler auf der Transfer- oder Leihliste bekommen im Fenster Angebote, sehr wertvolle Spieler gelegentlich auch ungefragt. Ein Angebot gilt fünf Tage. Annehmen, ablehnen oder nachverhandeln: Liegt die Forderung im Rahmen des Vereins, gilt sie; sonst bessert er einmal nach (letztes Angebot) und zieht bei einer weiteren Forderung zurück. Die Hälfte jeder Ablöse geht ins Transferbudget.
+- **Ausstiegsklausel:** Zahlt ein Verein die festgeschriebene Summe (selten), geht der Spieler sofort.
+- **Leihen:** Der aufnehmende Verein zahlt einen Anteil am Gehalt, die Leihe endet Ende Januar oder Ende Mai. Der Spieler kehrt mit seinem Trainingsstand zurück. Eingeliehene Spieler (bis 23 Jahre oder Ergänzungsspieler) kosten nur den eigenen Gehaltsanteil, der abgebende Verein verlangt mindestens 40 bis 80 %.
+- **Transfermarkt:** Jede Woche rund 60 Spieler von Vereinen aus aller Welt (außerhalb der eigenen Liga) und vereinslose Spieler, filterbar nach Position, Nationalität, Liga-Land, Ablöse und Leihe. Ablöseverhandlung über höchstens drei Runden, ein zu niedriges Gebot (unter der Hälfte) beendet sie sofort. Der Spieler fordert etwas mehr Gehalt als bei einer Verlängerung, deutlich mehr, wenn er stärker ist als das eigene Team. Geprüft werden Transferbudget, Kontostand, Gehaltsbudget und die Kadergröße (höchstens 45, mindestens 23).
+- **Wechsel unter anderen Vereinen:** Im Fenster wechseln jede Woche einige Spieler zwischen anderen Vereinen (Transfernews).
+- **Vorverträge:** Ab Januar kann ein Spieler mit auslaufendem Vertrag bei einem anderen Verein unterschreiben (weniger loyale Spieler eher). Dann ist keine Verlängerung mehr möglich, er geht im Sommer ablösefrei. Am 1. März erinnert der Kalender an alle auslaufenden Verträge.
+
+## Saisonwechsel
+
+- Die neue Saison beginnt ein Jahr später (Termine und Pausen verschieben sich mit).
+- Alle Leihen enden, Verträge, die am 30. Juni ausliefen, und Spieler mit Vorvertrag verlassen den Verein.
+- Saisonbilanz: Einnahmen minus Gehälter, Staff und Betrieb gehen aufs Konto. Neues Transferbudget: Grundbetrag nach den Einnahmen plus ein Viertel des Überschusses plus die Hälfte des nicht ausgegebenen Budgets.
+- Fehlen danach Spieler für einen Spieltagskader (23), rücken die besten Jugendspieler auf.
+
+## Jugend (U20) und Akademie
+
+- Die Jugend hat bis zu 24 Spieler von 16 bis 19 Jahren. Sie werden jede Woche besser, Richtung ihres verdeckten Potenzials, schneller in einer besseren Akademie.
+- Das Potenzial wird in Sternen geschätzt; je besser die Akademie, desto genauer.
+- **Hochziehen:** erster Profivertrag über drei Jahre, das Talent bleibt im Trainingsstand erhalten.
+- **Talentsuche:** Talente anderer Akademien weltweit gegen Ausbildungsentschädigung abwerben. Kommt die eigene Akademie nicht an ihre heran, wechselt nur jedes dritte.
+- **Akademie ausbauen:** Stufen 1 bis 5 (250 bis 1.500 T€). Der neue Jahrgang zur neuen Saison hat 3 plus Stufe Talente. Wer 20 wird und nicht hochgezogen ist, verlässt den Verein.

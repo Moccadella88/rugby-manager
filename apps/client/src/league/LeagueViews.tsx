@@ -4,9 +4,9 @@ import { teamsOf,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
 } from '@rugby/shared';
 
-export type ManagerPage = 'season' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player';
+export type ManagerPage = 'season' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth';
 
-const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['finance', 'Finanzen']];
+const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen']];
 
 /** Navigation zwischen den Managerseiten */
 export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {

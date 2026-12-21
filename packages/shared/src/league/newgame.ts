@@ -7,6 +7,7 @@ import type { Squad } from '../squad.ts';
 import { createSeason, type Season } from './season.ts';
 import { KIT_COLORS, isTeam, leagueSquad, registerTeam, teamById, tierTeamIds, type LeagueTeam } from './teams.ts';
 import { COUNTRIES, bottomTier, countryById, type CountryId } from './world.ts';
+import { isNat } from './nations.ts';
 
 /** ID des selbst gegründeten Vereins */
 export const CUSTOM_TEAM = 'usr';
@@ -72,7 +73,7 @@ export function sanitizeCustomTeam(x: unknown): LeagueTeam | null {
   const o = x as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   const num = (v: unknown, lo: number, hi: number, d: number) => { const k = Number(v); return Number.isFinite(k) ? Math.max(lo, Math.min(hi, k)) : d; };
-  const names = o.names === 'de' || o.names === 'fr' || o.names === 'en' ? o.names : 'de';
+  const names = isNat(o.names) ? o.names : 'de';
   const color = typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#c0392b';
   const name = str(o.name, 32), city = str(o.city, 28);
   if (o.id !== CUSTOM_TEAM || name.length < 3 || city.length < 2) return null;

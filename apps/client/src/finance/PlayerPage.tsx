@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import {
-  MARKET_LABEL, RATING_KEYS, RuleError, STAT_LABELS, answerOffer, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
+  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, STAT_LABELS, answerOffer, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
   marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentHint, teamById, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
 } from '@rugby/shared';
@@ -24,7 +24,7 @@ interface Props {
   onFin: (f: Finances) => void;
   onBack: () => void;
   backLabel: string;
-  onFinance: (tab: 'contracts' | 'market', id?: string) => void;
+  onFinance: (tab: 'contracts' | 'market' | 'offers', id?: string) => void;
   onLineup: () => void;
 }
 
@@ -104,6 +104,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
         <h2>Übersicht</h2>
         <div className="pd-facts">
           {fact('Position', naturalPos(p))}
+          {fact('Nationalität', `${natFlag(p.nat)} ${natName(p.nat)}`)}
           {fact('Alter', `${age} Jahre`)}
           {fact('Größe / Gewicht', `${p.ht} cm · ${p.wt} kg`)}
           {fact('Stärke', <OvrChip v={ovr} />)}
@@ -127,7 +128,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>{p.name}</h1><p>{naturalPos(p)} · {age} Jahre · {club$(season)}</p></div>
+        <div className="ttl"><h1>{natFlag(p.nat)} {p.name}</h1><p>{naturalPos(p)} · {age} Jahre · {natName(p.nat)} · {club$(season)}{c?.loan ? ' (Leihe)' : ''}</p></div>
         <div className="btns">
           <button className="ghost" onClick={onBack}>← {backLabel}</button>
           <button className="ghost" onClick={() => onPlayer(prev.id)} aria-label={`Vorheriger Spieler: ${prev.name}`}>‹ {prev.name}</button>
@@ -159,7 +160,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
 }
 
 /** Reiter Vertrag: Laufzeit, Gehalt, Verlängerung verhandeln, Transfer- und Leihliste */
-function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season; fin: Finances; p: SquadPlayer; age: number; onFin: (f: Finances) => void; onFinance: (tab: 'contracts' | 'market', id?: string) => void }) {
+function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season; fin: Finances; p: SquadPlayer; age: number; onFin: (f: Finances) => void; onFinance: (tab: 'contracts' | 'market' | 'offers', id?: string) => void }) {
   const c = fin.contracts[p.id], end = seasonEnd(season);
   const [years, setYears] = useState(2);
   const demand = salaryDemand(p, age, years);
@@ -169,6 +170,7 @@ function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season
   const sal = offer ?? demand;
   const ans = answerOffer(p, age, years, sal);
   const st = fin.market[p.id];
+  const offers = (fin.offers ?? []).filter(o => o.player === p.id);
   const send = () => {
     try { const r = extendContract(fin, p, age, years, sal, season); onFin(r.fin); setMsg({ ok: true, text: r.text }); setOffer(null); }
     catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Verhandlung fehlgeschlagen.' }); }
@@ -199,10 +201,12 @@ function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season
       </div>
       {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
       <h3>Transfer und Leihe</h3>
-      <p className="muted">{st ? `${p.name} steht auf der ${MARKET_LABEL[st]}.` : 'Nicht gelistet.'} Angebote anderer Vereine kommen in einer späteren Ausbaustufe.</p>
+      <p className="muted">{st ? `${p.name} steht auf der ${MARKET_LABEL[st]}.` : 'Nicht gelistet.'} {offers.length ? `${offers.length} Angebot${offers.length === 1 ? '' : 'e'} liegt vor: ${offers.map(o => `${o.clubName} (${o.kind === 'loan' ? `Leihe, ${Math.round(o.share * 100)} % Gehalt` : T(o.fee)})`).join(', ')}.` : 'Kein Angebot.'}</p>
+      {fin.leaving?.[p.id] && <p className="warn">Vorvertrag bei {fin.leaving[p.id]}: {p.name} geht am 30. Juni ablösefrei.</p>}
       <div className="pd-links">
         <button className={st === 'transfer' ? 'on' : 'ghost'} onClick={() => list(st === 'transfer' ? null : 'transfer')}>{st === 'transfer' ? 'Von der Transferliste nehmen' : 'Auf die Transferliste'}</button>
         <button className={st === 'loan' ? 'on' : 'ghost'} onClick={() => list(st === 'loan' ? null : 'loan')}>{st === 'loan' ? 'Von der Leihliste nehmen' : 'Zur Leihe anbieten'}</button>
+        {offers.length > 0 && <button className="go" onClick={() => onFinance('offers', p.id)}>Angebote beantworten ▸</button>}
         <button className="ghost" onClick={() => onFinance('market', p.id)}>Transfer- und Leihliste ▸</button>
         <button className="ghost" onClick={() => onFinance('contracts', p.id)}>Alle Verträge ▸</button>
       </div>
