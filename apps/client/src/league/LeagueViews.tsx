@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { teamsOf,
-  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, sessionLabel, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
+  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
   MATCH_MINUTES,
 } from '@rugby/shared';
@@ -58,13 +58,15 @@ interface SeasonProps {
   onClosePopup: () => void;
   onPreview: () => void;
   onNewSeason: () => void;
+  /** Trainingseinheit als Minispiel spielen (Wochentag, Nummer der Einheit, Bereich, Datum) */
+  onDrill?: (dow: number, index: number, area: Area, date: string) => void;
 }
 
 /**
  * Kalender: aktuelle Woche Tag für Tag mit Training, Spieltag und Ereignissen,
  * Steuerung (Woche starten, Stopp, nächster Tag), Nachrichten und Tabellenausschnitt.
  */
-export function SeasonView({ season, club, running, popup, error, onRun, onStop, onDay, onClosePopup, onPreview, onNewSeason }: SeasonProps) {
+export function SeasonView({ season, club, running, popup, error, onRun, onStop, onDay, onClosePopup, onPreview, onNewSeason, onDrill }: SeasonProps) {
   const due = dueFixture(season), next = nextUserFixture(season);
   const mon = weekStart(weekday(season.date) === 6 && !running ? addDays(season.date, 1) : season.date);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
@@ -113,14 +115,25 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
                 return (
                   <li key={d} className={`day${today ? ' today' : ''}${past ? ' past' : ''}`}>
                     <span className="day-h">{WEEKDAYS[weekday(d)].slice(0, 2)} <small>{shortDate(d).split(' ')[1]}</small></span>
-                    {daySessions(club, weekday(d)).map(x => <span key={x.slot} className="tag train" title={`Training ${SLOTS[x.slot]}`}>{SLOTS[x.slot].slice(0, 3)}. {sessionLabel(club, x.index)}</span>)}
+                    {daySessions(club, weekday(d)).map(x => {
+                      const sc = sessionContent(club, x.index), f = club.drills?.[drillKey(weekday(d), x.index)];
+                      const playable = onDrill && d > season.date && sc.kind === 'team' && sc.unit !== 'light';
+                      return (
+                        <span key={x.slot} className="tag train" title={`Training ${SLOTS[x.slot]}`}>
+                          {SLOTS[x.slot].slice(0, 3)}. {sessionLabel(club, x.index)}
+                          {playable && (f !== undefined
+                            ? <b className={`drill-f ${f >= 1 ? 'pos' : 'neg'}`} title="Faktor aus dem Minispiel">×{f.toFixed(2).replace('.', ',')}</b>
+                            : <button className="drill-b" title="Diese Einheit als Minispiel selbst spielen (Faktor 0,9 bis 1,2)" aria-label={`${sessionLabel(club, x.index)} als Minispiel spielen`} onClick={() => onDrill(weekday(d), x.index, (sc as { unit: Area }).unit, d)}>🎮</button>)}
+                        </span>
+                      );
+                    })}
                     {fx && <span className="tag match">{fx.home === season.user ? 'H' : 'A'} · {teamById(fx.home === season.user ? fx.away : fx.home).short}{fx.result ? ` ${resultText(fx)}` : ''}</span>}
                     {ev.filter(e => e.kind === 'player').map(e => <span key={e.id} className="tag ev-tag" title={e.text}>{e.title}</span>)}
                   </li>
                 );
               })}
             </ol>
-            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Trainiert wird nur an den Tagen und zu den Zeiten aus dem Trainingsplan. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand.</p>
+            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Trainiert wird nur an den Tagen und zu den Zeiten aus dem Trainingsplan. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand. Mit 🎮 spielst du eine kommende Mannschaftseinheit selbst als Minispiel: Automatisch zählt sie einfach (Faktor 1,0), gespielt je nach Leistung 0,9 bis 1,2.</p>
           </div>
           <div className="panel">
             <h2>Nachrichten</h2>

@@ -114,3 +114,18 @@ test('Match-Übergabe: Vereinsdaten werden begrenzt, Verletzte abgelehnt, Müdig
   assert.ok(t.players[1].spd < plain.players[1].spd);
   assert.throws(() => clubTeam(c.squad, lu, { ...data, injured: [lu[2]] }), RuleError);
 });
+
+test('Training als Minispiel: Faktor 0,9 bis 1,2 auf die Einheit, danach verbraucht', async () => {
+  const { createClub, trainDay, setDrill, drillFactor, daySessions, sessionContent, SAMPLE_SQUADS } = await import('../src/index.ts');
+  assert.equal(drillFactor(0), 0.9); assert.equal(drillFactor(1), 1.2); assert.equal(drillFactor(1 / 3), 1);
+  const c0 = createClub(SAMPLE_SQUADS.h, 3);
+  const dow = 0, ses = daySessions(c0, dow).find(x => sessionContent(c0, x.index).kind === 'team')!;
+  const gain = (c: { rt: Record<string, Record<string, number>> }) => Object.values(c.rt).reduce((a, r) => a + Object.values(r).reduce((x, y) => x + y, 0), 0);
+  const base = gain(c0);
+  const plain = gain(trainDay(c0, dow)) - base;
+  const hi = trainDay(setDrill(c0, dow, ses.index, 1), dow);
+  const lo = trainDay(setDrill(c0, dow, ses.index, 0), dow);
+  assert.ok(gain(hi) - base > plain, 'Bonus bringt mehr');
+  assert.ok(gain(lo) - base < plain, 'Malus bringt weniger');
+  assert.equal(Object.keys(hi.drills ?? {}).length, 0, 'verbraucht');
+});

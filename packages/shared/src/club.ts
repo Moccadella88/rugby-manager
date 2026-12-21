@@ -146,6 +146,22 @@ export interface Club {
   fin?: Finances;
   /** Jugendmannschaft (fehlt in alten Ständen: wird beim Laden angelegt) */
   youth?: Youth;
+  /** Selbst geleitete Einheiten (Minispiel) des nächsten Trainingstags: Schlüssel drillKey(Wochentag, Einheit), Wert = Faktor */
+  drills?: Record<string, number>;
+}
+
+/* ---------- Training als Minispiel ---------- */
+
+/** Automatisches Training zählt einfach; selbst geleitet (Minispiel) zwischen 0,9 und 1,2 je nach Leistung */
+export const DRILL_MIN = 0.9, DRILL_MAX = 1.2;
+/** Leistung im Minispiel (0 bis 1) in den Trainingsfaktor umrechnen */
+export const drillFactor = (score: number): number => Math.round((DRILL_MIN + (DRILL_MAX - DRILL_MIN) * Math.max(0, Math.min(1, score))) * 100) / 100;
+export const drillKey = (dow: number, index: number): string => `${dow}:${index}`;
+/** Bereiche, die sich als Minispiel leiten lassen (alle Teameinheiten außer der leichten) */
+export const DRILL_AREAS: Area[] = ['cond', 'str', 'speed', 'contact', 'ball', 'kick', 'set', 'setplay', 'pod'];
+/** Ergebnis eines Minispiels für eine Einheit eintragen */
+export function setDrill(c: Club, dow: number, index: number, score: number): Club {
+  return { ...c, drills: { ...(c.drills ?? {}), [drillKey(dow, index)]: drillFactor(score) } };
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -379,7 +395,9 @@ export function trainDay(club: Club, dow: number): Club {
       if (x.kind === 'team') {
         if (x.unit === 'light') { doUnit([['cond', 0.3]], 2, false); continue; }
         const def = AREA_DEF[x.unit];
-        doUnit([...def.main.map(k => [k, 1] as [TrainKey, number]), ...def.side.map(k => [k, SIDE_SHARE] as [TrainKey, number])], def.cost, def.hard, x.unit);
+        // Selbst geleitet (Minispiel): Faktor 0,9 bis 1,2 auf den Zuwachs der Einheit, sonst 1
+        const f = c.drills?.[drillKey(dow, s.index)] ?? 1;
+        doUnit([...def.main.map(k => [k, f] as [TrainKey, number]), ...def.side.map(k => [k, SIDE_SHARE * f] as [TrainKey, number])], def.cost, def.hard, x.unit);
         if ((x.unit === 'set' || x.unit === 'pod') ? p.natural <= 8 : x.unit === 'setplay') wk.teamUnits[x.unit] = (wk.teamUnits[x.unit] ?? 0) + SESSION_FACTOR;
       } else if (x.ind.kind === 'program' && 'weak' in PROGRAMS[x.ind.id]) {
         // Schwache Seite: Passen bzw. Kicken mit der anderen Hand / dem anderen Fuß, kostet Frische wie Ballarbeit
@@ -403,6 +421,8 @@ export function trainDay(club: Club, dow: number): Club {
     line.fresh = r1(d.fresh);
   }
   wk.session += sessions.length;
+  // Die Minispiel-Ergebnisse dieses Tages sind verbraucht
+  if (c.drills) { for (const x of sessions) delete c.drills[drillKey(dow, x.index)]; }
   c.rng = rng.state;
   return syncSquad(c);
 }

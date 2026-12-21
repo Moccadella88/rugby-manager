@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  isTeam, userSquad, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
+  isTeam, userSquad, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
 import { playedMinutes } from './match/MatchExtras.tsx';
 import { LineupView, type BestBy } from './lineup/LineupView.tsx';
 import { TrainingView } from './training/TrainingView.tsx';
+const Drill3D = lazy(() => import('./training/Drill3D.tsx'));
+/** Fester Startwert für ein Minispiel aus einem Text */
+const hashSeed = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
 import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
@@ -78,6 +81,8 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   const squad = club.squad;
   const [lineup, setLineup] = useState<Lineup>(() => loadLineup(squad));
   const [page, setPage] = useState<ManagerPage>('season');
+  /** Offenes Trainings-Minispiel */
+  const [drill, setDrill] = useState<{ dow: number; index: number; area: Area; date: string } | null>(null);
   // Spielerdetails und Finanzbereich: gewählter Spieler, Reiter und die Seite, von der man kam
   const [player, setPlayer] = useState<{ id: string; tab: PlayerTab; back: ManagerPage }>({ id: '', tab: 'overview', back: 'lineup' });
   const [finTab, setFinTab] = useState<{ tab: FinanceTab; focus: string | null }>({ tab: 'overview', focus: null });
@@ -258,11 +263,20 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
       <SeasonView season={season} club={club} running={running} popup={popup} error={error}
         onRun={() => { setError(null); setRunning(true); }} onStop={() => setRunning(false)} onDay={() => { step(); }}
         onClosePopup={() => setPopup([])} onPreview={() => setPage('preview')}
+        onDrill={(dow, index, area, date) => { setRunning(false); setDrill({ dow, index, area, date }); }}
         onNewSeason={() => {
           const r = startNextSeason(season, { ...club, fin }, Math.floor(Math.random() * 2 ** 31));
           setSeason(r.season); setClub(r.club); setPopup(r.events.filter(e => e.pause));
         }} />
     );
   }
-  return <>{nav}{body}</>;
+  const me = teamById(season.user);
+  const drillView = drill && (
+    <Suspense fallback={<div className="r3d"><p className="r3d-err">3D-Trainingsplatz wird geladen …</p></div>}>
+      <Drill3D area={drill.area} kit={kitFor(me.color, me.kit)} seed={hashSeed(`${season.label}:${drill.date}:${drill.index}`)} when={`${WEEKDAYS[drill.dow]}, ${shortDate(drill.date)}`}
+        onClose={() => setDrill(null)}
+        onDone={score => { setClub(applyDrill(live.current.club, drill.dow, drill.index, score)); setDrill(null); }} />
+    </Suspense>
+  );
+  return <>{nav}{body}{drillView}</>;
 }

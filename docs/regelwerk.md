@@ -382,6 +382,19 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 - **Ballwechsel nach Kick:** Nimmt der Gegner einen Kick auf, ist das ein normaler Ballwechsel und kein Turnover; es gibt keine Turnover-Meldung.
 
 
+### Training als Minispiel
+
+Jede kommende Mannschaftseinheit (nicht leicht, nicht Einzeltraining) lässt sich im Kalender mit 🎮 selbst spielen, im 3D-Trainingsplatz (`apps/client/src/training/drills.ts`, `Drill3D.tsx`). Automatisch gilt Faktor 1,0. Gespielt ergeben 5 Versuche einen Schnitt von 0 bis 100 %, daraus Faktor 0,9 + 0,3 × Schnitt (0,9 bis 1,2, `drillFactor`). Der Faktor multipliziert Haupt- und Nebenzuwachs dieser einen Einheit und verfällt, sobald sie gelaufen ist.
+
+- **Kicken:** Zielscheibe 22 bis 44 m entfernt, seitlich versetzt. Richtung per Regler, Kraft per pendelnder Leiste, Abflug 38°. Wind (0 bis 25 km/h, beliebige Richtung) versetzt den Ball um 0,45 × Wind × Flugzeit. Punkte 1 − Abstand/7 m.
+- **Passen (Ballhandling):** Ein Läufer kommt mit 5,5 bis 8 m/s, 8 bis 14 m seitlich. Winkel und Zeitpunkt wählen; Ball 13 m/s. Punkte 1 − Abstand/2,5 m. Nach vorn gespielt ist ein Vorpass (Law 11) und zählt 0.
+- **Schnelligkeit:** Reaktionsstart auf den Pfiff; 150 ms gibt die volle Punktzahl, 600 ms keine. Fehlstart 0.
+- **Kondition:** Pendellauf über 5 m im Takt (13 bis 18 km/h), tippen beim Piepton; je 350 ms Abweichung ein Viertel weniger.
+- **Kraft:** Scrum-Maschine, gedrückt halten und im grünen Bereich loslassen, der jede Runde schmaler wird.
+- **Kontakt und Tackling:** Side-Step des Angreifers lesen (er lehnt sich vorher leicht zur Seite). Richtige Seite nach dem Schritt bis 1,0, zu früh geraten 0,6, falsch 0.
+- **Standards:** Lineout-Einwurf, gerade (Law 18), auf den angesagten Springer (6, 10 oder 14 m); Weite und Timing zum höchsten Punkt des Hebens zählen.
+- **Set-Plays und Pod-Play:** Abfolge der Passempfänger bzw. Pods merken und nachtippen, 3 bis 7 Stationen.
+
 ## Law 12: Coin Toss und Seitenwahl
 
 - Vor dem Anstoß wird eine Münze geworfen. Der Gewinner wählt den Kick-off oder die Seite, der Gegner bekommt das andere. Die 2. Halbzeit stößt das andere Team an.

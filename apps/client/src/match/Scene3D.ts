@@ -8,7 +8,7 @@ import { Officials, refKit } from './officials.ts';
  * Koordinaten wie in der Engine: 1 Einheit = 1 m, Feld 120 × 70 (x längs, y quer). In three.js: X = x, Z = y, Y = Höhe.
  */
 
-export type CamMode = 'tv' | 'ball' | 'end' | 'free';
+export type CamMode = 'tv' | 'ball' | 'end' | 'free' | 'fixed';
 /** Kameras: TV-Position auf der Haupttribüne, hinter dem Ball, hinter dem Mal, frei drehbar */
 export const CAMS: [CamMode, string][] = [['tv', 'TV'], ['ball', 'Hinter dem Ball'], ['end', 'Hinter dem Mal'], ['free', 'Frei drehen']];
 
@@ -27,10 +27,10 @@ function ramp(): THREE.DataTexture {
   RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter; RAMP.needsUpdate = true;
   return RAMP;
 }
-const toon = (o: { color?: THREE.ColorRepresentation; map?: THREE.Texture }) => new THREE.MeshToonMaterial({ ...o, gradientMap: ramp() });
+export const toon = (o: { color?: THREE.ColorRepresentation; map?: THREE.Texture }) => new THREE.MeshToonMaterial({ ...o, gradientMap: ramp() });
 const INK = new THREE.MeshBasicMaterial({ color: '#15121c', side: THREE.BackSide });
 /** Kontur: dieselbe Form etwas größer, nur die Rückseiten in Tinte (Inverted Hull) */
-function outline(m: THREE.Mesh, w = 0.035): THREE.Mesh {
+export function outline(m: THREE.Mesh, w = 0.035): THREE.Mesh {
   const o = new THREE.Mesh(m.geometry, INK);
   m.geometry.computeBoundingSphere();
   const r = m.geometry.boundingSphere?.radius || 1;
@@ -107,7 +107,7 @@ function numberSprite(n: number, ink: string, bg: string): THREE.Sprite {
 
 export class Scene3D {
   readonly renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(38, 1, 0.5, 900);
   private controls: OrbitControls;
   private bodies = new Map<string, Body>();
@@ -124,14 +124,17 @@ export class Scene3D {
   private el: HTMLElement;
 
   private officials = new Officials();
+  /** Trainingsplatz: ohne Tribünen, Publikum und Schiedsrichter */
+  private training = false;
   private refBodies: Body[] = [];
   private fans: { mesh: THREE.InstancedMesh; heads: THREE.InstancedMesh; base: THREE.Matrix4[]; frame: number } | null = null;
   /** Zuschauerzahl und Plätze (für die Anzeige) */
   readonly attendance: { fans: number; capacity: number } | null;
 
-  constructor(el: HTMLElement, kits: { h: Kit; g: Kit }, extra: { crowd?: Crowd; names?: Record<TeamId, string> } = {}) {
+  constructor(el: HTMLElement, kits: { h: Kit; g: Kit }, extra: { crowd?: Crowd; names?: Record<TeamId, string>; training?: boolean } = {}) {
     this.el = el;
     this.kits = kits;
+    this.training = !!extra.training;
     this.attendance = extra.crowd ? { fans: extra.crowd.fans.h + extra.crowd.fans.g, capacity: extra.crowd.capacity } : null;
     const lowPower = Math.min(window.devicePixelRatio || 1, 2) * el.clientWidth > 1800 || /Android|iPhone/.test(navigator.userAgent);
     this.renderer = new THREE.WebGLRenderer({ antialias: !lowPower, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -193,11 +196,22 @@ export class Scene3D {
       }
       standNo++;
     };
-    stand(FW / 2, -10, FW + 10, 0, false);
-    stand(FW / 2, FH + 10, FW + 10, Math.PI);
-    stand(-12, FH / 2, FH + 6, Math.PI / 2);
-    stand(FW + 12, FH / 2, FH + 6, -Math.PI / 2);
-    this.buildFans(seats, extra.crowd ?? null, extra.names ?? null);
+    if (!this.training) {
+      stand(FW / 2, -10, FW + 10, 0, false);
+      stand(FW / 2, FH + 10, FW + 10, Math.PI);
+      stand(-12, FH / 2, FH + 6, Math.PI / 2);
+      stand(FW + 12, FH / 2, FH + 6, -Math.PI / 2);
+      this.buildFans(seats, extra.crowd ?? null, extra.names ?? null);
+    } else {
+      // Trainingsgelände: Bäume hinter einem Zaun
+      const trunk = toon({ color: '#7a5233' }), leaf = toon({ color: '#2f9e44' }), fence = toon({ color: '#e8e8e8' });
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2, x = FW / 2 + Math.cos(a) * 95, z = FH / 2 + Math.sin(a) * 62;
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 4, 6), trunk); t.position.set(x, 2, z); sc.add(t);
+        const l = outline(new THREE.Mesh(new THREE.ConeGeometry(3.5, 8, 7), leaf), 0.12); l.position.set(x, 7.5, z); sc.add(l);
+      }
+      for (const z of [-6, FH + 6]) { const f = new THREE.Mesh(new THREE.BoxGeometry(FW + 20, 1.1, 0.15), fence); f.position.set(FW / 2, 0.55, z); sc.add(f); }
+    }
 
     // Ball: Ellipsoid mit Schattenfleck
     this.ball = outline(new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), toon({ color: '#fff6dc' })), 0.03);
@@ -316,6 +330,7 @@ export class Scene3D {
       this.animate(b, p.x, p.y, dt, snap);
     }
     // Schiedsrichter und Assistenten (Law 6): bewegen sich mit dem Spiel, schauen zum Ball
+    if (this.training) { this.placeBall(ball, dt); this.moveCamera(ball, dt, snap); return; }
     if (!this.refBodies.length) {
       const rk = refKit(this.kits);
       this.refBodies = [
@@ -328,14 +343,55 @@ export class Scene3D {
     o.update(ball, this.attackDir, dt, snap || !this.refBodies[0].last);
     [o.ref, o.ar[0], o.ar[1]].forEach((q, i) => this.animate(this.refBodies[i], q.x, q.y, dt, snap, ball));
     this.cheer(dt);
+    this.placeBall(ball, dt);
+    this.moveCamera(ball, dt, snap);
+  }
+
+  private placeBall(ball: { x: number; y: number; z: number }, dt: number): void {
     this.ball.position.set(ball.x, Math.max(0.15, ball.z), ball.y);
     this.ball.rotation.z += dt * (ball.z > 1.3 ? 9 : 0);
     this.ballShadow.position.set(ball.x, 0.02, ball.y);
+  }
+
+  /** Feste Kamera (Minispiele): Position und Blickpunkt in Feldkoordinaten (x, y) mit Höhe h */
+  private fixedCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  setCamera(pos: { x: number; y: number; h: number }, look: { x: number; y: number; h: number }, snap = false): void {
+    this.fixedCam = { pos: new THREE.Vector3(pos.x, pos.h, pos.y), look: new THREE.Vector3(look.x, look.h, look.y) };
+    this.mode = 'fixed';
+    if (snap) { this.camPos.copy(this.fixedCam.pos); this.look.copy(this.fixedCam.look); }
+  }
+
+  /** Eine Figur direkt steuern (Minispiele): legt sie beim ersten Aufruf an */
+  pose(p: P3, dt: number, o: { snap?: boolean; face?: { x: number; y: number }; kit?: Kit; arms?: number; lift?: number } = {}): void {
+    let b = this.extraBodies.get(p.id);
+    if (!b) {
+      b = this.body(p, o.kit);
+      if (o.kit) b.g.add(numberSprite(p.n, o.kit.ink, o.kit.color));
+      this.extraBodies.set(p.id, b);
+    }
+    b.g.visible = p.on;
+    if (!p.on) return;
+    this.animate(b, p.x, p.y, dt, !!o.snap, o.face);
+    // Arme nach vorn oben strecken (Fangen, Einwurf, Ansage), Figur anheben (Lineout-Springer)
+    if (o.arms) { b.armL.rotation.z = b.armR.rotation.z = o.arms * 2.7; b.armL.rotation.x = b.armR.rotation.x = 0; }
+    if (o.lift) b.g.position.y = o.lift;
+  }
+  private extraBodies = new Map<string, Body>();
+
+  /** Nur Ball und Kamera bewegen (Minispiele) */
+  frame(ball: { x: number; y: number; z: number }, dt: number, snap = false): void {
+    this.placeBall(ball, dt);
     this.moveCamera(ball, dt, snap);
   }
 
   private moveCamera(ball: { x: number; y: number; z: number }, dt: number, snap: boolean): void {
     if (this.mode === 'free') { this.controls.update(); return; }
+    if (this.mode === 'fixed' && this.fixedCam) {
+      const k = snap ? 1 : 1 - Math.exp(-dt * 3);
+      this.camPos.lerp(this.fixedCam.pos, k); this.look.lerp(this.fixedCam.look, k);
+      this.camera.position.copy(this.camPos); this.camera.lookAt(this.look);
+      return;
+    }
     const k = snap ? 1 : 1 - Math.exp(-dt * 2.2);
     const tgt = new THREE.Vector3(ball.x, Math.min(ball.z, 8) * 0.5, ball.y);
     let pos: THREE.Vector3;
