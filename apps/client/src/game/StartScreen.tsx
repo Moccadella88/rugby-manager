@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import {
   COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, type CountryId, type NewGame,
 } from '@rugby/shared';
-import { CYCLE_LABEL, SLOTS, deleteSave, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
+import { CYCLE_LABEL, IS_TEST, SLOTS, deleteSave, exportCurrent, exportName, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
 
-type View = 'main' | 'new' | 'load' | 'save' | 'settings';
+type View = 'main' | 'new' | 'load' | 'save' | 'settings' | 'file';
 
 interface Props {
   /** Aus dem laufenden Spiel geöffnet: „Zurück zum Spiel“ und „Spiel speichern“ */
@@ -17,6 +17,8 @@ interface Props {
   onNew: (ng: NewGame) => string | null;
   onLoad: (slot: SlotId) => string | null;
   onSave: (slot: SlotId) => string | null;
+  /** Spielstand aus einer Datei oder eingefügtem Text übernehmen */
+  onImport: (text: string) => string | null;
 }
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
@@ -37,7 +39,9 @@ export function StartScreen(p: Props) {
             <button onClick={() => go('new')}>Neues Spiel</button>
             <button onClick={() => go('load')}>Spiel laden</button>
             {p.inGame && <button onClick={() => go('save')}>Spiel speichern</button>}
+            <button onClick={() => go('file')}>Spielstand als Datei</button>
             <button onClick={() => go('settings')}>Einstellungen</button>
+            <p className="start-ver">{IS_TEST ? 'Testversion: Änderungen zum Ausprobieren, eigener Speicher' : 'Spielversion'}</p>
           </div>
         )}
         {view !== 'main' && <button className="ghost back" onClick={() => go('main')}>← Zurück</button>}
@@ -46,6 +50,7 @@ export function StartScreen(p: Props) {
         {view === 'load' && <SlotList mode="load" onPick={slot => { const err = p.onLoad(slot); if (err) setNote(err); }} />}
         {view === 'save' && <SlotList mode="save" onPick={slot => { const err = p.onSave(slot); setNote(err ?? `Gespeichert in Platz ${slot}.`); }} />}
         {view === 'settings' && <SettingsView s={p.settings} onChange={p.onSettings} />}
+        {view === 'file' && <FileView hasCurrent={p.hasCurrent || p.inGame} onImport={text => { const err = p.onImport(text); if (err) setNote(err); }} />}
       </div>
     </main>
   );
@@ -161,3 +166,46 @@ function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (n
   );
 }
 
+
+/** Spielstand als Datei: herunterladen oder kopieren, aus Datei oder eingefügtem Text laden */
+function FileView({ hasCurrent, onImport }: { hasCurrent: boolean; onImport: (text: string) => void }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [paste, setPaste] = useState('');
+  const text = useMemo(() => (hasCurrent ? exportCurrent() : null), [hasCurrent]);
+  const download = () => {
+    if (!text) return;
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = exportName(); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setMsg('Download gestartet. Klappt er hier nicht, nimm „Kopieren“ und speichere den Text zum Beispiel in einer Notiz.');
+  };
+  const copy = async () => {
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); setMsg(`Spielstand kopiert (${Math.round(text.length / 1024)} KB). Füge ihn in der anderen Version unter „Spielstand laden“ ein.`); }
+    catch { setMsg('Kopieren wurde vom Browser blockiert. Markiere den Text im Feld unten und kopiere ihn von Hand.'); }
+  };
+  const file = async (f: File | undefined) => { if (f) onImport(await f.text()); };
+  return (
+    <div className="panel slots file-io">
+      <h2>Spielstand als Datei</h2>
+      <h3>Sichern</h3>
+      {text ? (
+        <>
+          <p className="muted">Der laufende Stand mit Verein, Saison, Finanzen, Jugend und Aufstellung.</p>
+          <div className="pd-links">
+            <button className="go" onClick={download}>Als Datei herunterladen</button>
+            <button className="ghost" onClick={() => void copy()}>Kopieren</button>
+          </div>
+          <textarea readOnly value={text} rows={3} aria-label="Spielstand als Text" onFocus={e => e.currentTarget.select()} />
+        </>
+      ) : <p className="muted">Es läuft noch kein Spiel.</p>}
+      {msg && <p className="start-note" role="status">{msg}</p>}
+      <h3>Spielstand laden</h3>
+      <p className="muted">Ersetzt das laufende Spiel. Speichere es vorher, wenn du es behalten willst.</p>
+      <label className="ghost file-pick">Datei wählen<input type="file" accept=".json,application/json,text/plain" onChange={e => void file(e.target.files?.[0])} /></label>
+      <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={3} placeholder="… oder kopierten Spielstand hier einfügen" aria-label="Spielstand einfügen" />
+      <button className="go" disabled={!paste.trim()} onClick={() => onImport(paste)}>Eingefügten Spielstand laden</button>
+    </div>
+  );
+}

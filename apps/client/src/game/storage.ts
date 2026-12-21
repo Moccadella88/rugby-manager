@@ -4,14 +4,29 @@
  */
 import { longDate, registerTeam, sanitizeCustomTeam, teamById, type Club, type Lineup, type Season } from '@rugby/shared';
 
+/**
+ * Spielversion und Server-Version speichern unter „rugby-manager.“, die Testversion (Demo) getrennt unter
+ * „rugby-demo.“, damit Tests in der Demo nie den echten Spielstand verändern. Beim ersten Start übernimmt
+ * die Demo einmalig einen vorhandenen Stand.
+ */
+const OLD = 'rugby-manager.';
+const PREFIX = import.meta.env.VITE_DEMO && !import.meta.env.VITE_PLAY ? 'rugby-demo.' : OLD;
+/** Testversion (Demo) oder Spielversion */
+export const IS_TEST = PREFIX !== OLD;
+try {
+  if (PREFIX !== OLD && !localStorage.getItem(`${PREFIX}season.v1`) && localStorage.getItem(`${OLD}season.v1`)) {
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith(OLD)) localStorage.setItem(PREFIX + k.slice(OLD.length), localStorage.getItem(k)!); }
+  }
+} catch { /* kein Speicher */ }
+
 export const KEYS = {
-  lineup: 'rugby-manager.lineup.h',
-  minutes: 'rugby-manager.minutes',
-  club: 'rugby-manager.club.v3',
-  season: 'rugby-manager.season.v1',
+  lineup: `${PREFIX}lineup.h`,
+  minutes: `${PREFIX}minutes`,
+  club: `${PREFIX}club.v3`,
+  season: `${PREFIX}season.v1`,
 } as const;
-const SAVES_KEY = 'rugby-manager.saves.v1';
-const SETTINGS_KEY = 'rugby-manager.settings.v1';
+const SAVES_KEY = `${PREFIX}saves.v1`;
+const SETTINGS_KEY = `${PREFIX}settings.v1`;
 
 export const SLOTS = ['1', '2', '3', '4', '5'] as const;
 export type SlotId = (typeof SLOTS)[number] | 'auto';
@@ -101,4 +116,28 @@ export function deleteSave(slot: SlotId): void {
 export function loadFrom(slot: SlotId): boolean {
   const snap = listSaves()[slot];
   return !!snap && applySnapshot(snap);
+}
+
+/* ---------- Spielstand als Datei ---------- */
+
+/** Laufenden Stand als Text (JSON) für eine Datei oder die Zwischenablage */
+export function exportCurrent(): string | null {
+  const snap = currentSnapshot();
+  return snap ? JSON.stringify({ app: 'rugby-manager', ...snap }) : null;
+}
+
+/** Dateiname: Verein und Spieldatum */
+export function exportName(): string {
+  const s = read<Season>(KEYS.season);
+  let team = 'spielstand';
+  try { if (s) team = teamById(s.user).name; } catch { /* unbekannt */ }
+  return `${team.replace(/[^A-Za-z0-9ÄÖÜäöüß]+/g, '-')}-${s?.date ?? 'stand'}.rugby.json`;
+}
+
+/** Spielstand aus Text übernehmen; liefert eine Fehlermeldung oder null */
+export function importText(text: string): string | null {
+  let x: Snapshot | null = null;
+  try { x = JSON.parse(text.trim()) as Snapshot; } catch { return 'Das ist kein gültiger Spielstand (kein JSON).'; }
+  if (!valid(x)) return 'Das ist kein gültiger Spielstand.';
+  return applySnapshot(x) ? null : 'Der Speicher des Browsers ist voll. Lösche alte Spielstände.';
 }

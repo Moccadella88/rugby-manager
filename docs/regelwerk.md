@@ -851,3 +851,9 @@ Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihvertr�
 ## Aufstellung: Schnellauswahl
 
 - „Beste Aufstellung nach“ Stärke, Frische, Form oder Moral: je Position der beste fitte Spieler nach diesem Merkmal, bei Gleichstand der stärkere, dazu eine ausgewogene Bank.
+
+## Spielversion und Testversion
+
+- **Spielversion:** feste Seite zum Spielen, startet im Hauptmenü und speichert unter eigenen Schlüsseln. Sie wird nur aktualisiert, wenn der Stand aus der Testversion freigegeben wird („live schalten“).
+- **Testversion (Demo):** hier landen neue Änderungen zuerst. Sie hat einen eigenen Speicher, damit Tests den echten Spielstand nie verändern. Beim ersten Start übernimmt sie einmalig einen vorhandenen Stand.
+- **Spielstand als Datei:** Im Hauptmenü lässt sich der laufende Stand herunterladen oder kopieren und in der anderen Version aus einer Datei oder eingefügtem Text laden.

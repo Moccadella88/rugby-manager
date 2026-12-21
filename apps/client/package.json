@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "build:demo": "tsc -p tsconfig.json && VITE_DEMO=1 vite build --base ./ --outDir dist-demo",
+    "build:play": "tsc -p tsconfig.json && VITE_DEMO=1 VITE_PLAY=1 vite build --base ./ --outDir dist-play",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

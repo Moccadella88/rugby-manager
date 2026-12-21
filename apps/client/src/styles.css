@@ -580,3 +580,8 @@ button.sm{padding:4px 10px;font-size:13px}
 .ng-countries .cn{font-size:13px;font-weight:600;max-width:100%;overflow-wrap:anywhere;text-align:center}
 .ng-countries small{font-size:11px;color:var(--mu)}
 .ng .seg button{white-space:normal;min-width:0}
+.file-io textarea{width:100%;box-sizing:border-box;margin:8px 0;padding:8px;border-radius:6px;border:1px solid #3a4048;background:#1c2026;color:inherit;font:12px/1.4 ui-monospace,monospace}
+.file-io h3{margin:14px 0 6px}
+.file-pick{display:inline-block;position:relative;overflow:hidden;padding:8px 14px;border:1px solid #3a4048;border-radius:8px;cursor:pointer}
+.file-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.start-ver{margin:10px 0 0;font-size:12px;color:var(--mu);text-align:center}
