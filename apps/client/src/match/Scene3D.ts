@@ -15,9 +15,45 @@ export interface P3 { id: string; team: TeamId; n: number; x: number; y: number;
 
 const FW = 120, FH = 70;
 
+/* ---------- Anime-Stil: Toon-Shading mit harten Lichtstufen und schwarzen Konturen ---------- */
+
+let RAMP: THREE.DataTexture | null = null;
+/** Drei harte Helligkeitsstufen (Cel-Shading) */
+function ramp(): THREE.DataTexture {
+  if (RAMP) return RAMP;
+  const d = new Uint8Array([90, 90, 90, 255, 180, 180, 180, 255, 255, 255, 255, 255]);
+  RAMP = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter; RAMP.needsUpdate = true;
+  return RAMP;
+}
+const toon = (o: { color?: THREE.ColorRepresentation; map?: THREE.Texture }) => new THREE.MeshToonMaterial({ ...o, gradientMap: ramp() });
+const INK = new THREE.MeshBasicMaterial({ color: '#15121c', side: THREE.BackSide });
+/** Kontur: dieselbe Form etwas größer, nur die Rückseiten in Tinte (Inverted Hull) */
+function outline(m: THREE.Mesh, w = 0.035): THREE.Mesh {
+  const o = new THREE.Mesh(m.geometry, INK);
+  m.geometry.computeBoundingSphere();
+  const r = m.geometry.boundingSphere?.radius || 1;
+  o.scale.setScalar(1 + w / r);
+  m.add(o);
+  return m;
+}
+/** Himmel mit Verlauf und Wolken im Anime-Stil */
+function skyTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const c = cv.getContext('2d')!;
+  const g = c.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#3d8fe8'); g.addColorStop(0.55, '#8cc8ff'); g.addColorStop(1, '#e6f4ff');
+  c.fillStyle = g; c.fillRect(0, 0, 512, 512);
+  c.fillStyle = '#ffffff';
+  for (const [x, y, r] of [[80, 300, 34], [120, 290, 44], [170, 305, 30], [330, 250, 40], [380, 240, 52], [440, 258, 34], [250, 340, 26], [285, 332, 34]] as [number, number, number][]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+}
+const HAIR = ['#2b1d16', '#5a3420', '#e8c46a', '#1d2433', '#b8442c', '#f2ede4', '#3a2a5e'];
+
 interface Body {
   g: THREE.Group;
-  legL: THREE.Mesh; legR: THREE.Mesh; armL: THREE.Mesh; armR: THREE.Mesh;
+  legL: THREE.Object3D; legR: THREE.Object3D; shinL: THREE.Object3D; shinR: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; torso: THREE.Object3D;
   last: { x: number; y: number } | null;
   heading: number; phase: number; speed: number;
   team: TeamId;
@@ -28,7 +64,7 @@ function pitchTexture(): THREE.CanvasTexture {
   const S = 16, cv = document.createElement('canvas');
   cv.width = FW * S; cv.height = FH * S;
   const c = cv.getContext('2d')!;
-  for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? '#3f8a3c' : '#47963f'; c.fillRect(i * 10 * S, 0, 10 * S, FH * S); }
+  for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? '#43a94a' : '#4fbb54'; c.fillRect(i * 10 * S, 0, 10 * S, FH * S); }
   // Malfelder etwas dunkler
   c.fillStyle = 'rgba(0,40,0,.18)'; c.fillRect(0, 0, 10 * S, FH * S); c.fillRect(110 * S, 0, 10 * S, FH * S);
   c.strokeStyle = '#f4f6f0'; c.lineWidth = 0.14 * S;
@@ -64,7 +100,7 @@ function numberSprite(n: number, ink: string, bg: string): THREE.Sprite {
   c.fillStyle = ink; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 32, 34);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
-  s.scale.set(0.9, 0.9, 1); s.position.y = 2.45; s.renderOrder = 5;
+  s.scale.set(0.62, 0.62, 1); s.position.y = 2.5; s.renderOrder = 5;
   return s;
 }
 
@@ -99,10 +135,10 @@ export class Scene3D {
     this.renderer.domElement.style.display = 'block';
 
     const sc = this.scene;
-    sc.background = new THREE.Color('#8fb8de');
-    sc.fog = new THREE.Fog('#8fb8de', 180, 420);
-    sc.add(new THREE.HemisphereLight('#dfeeff', '#3a5a2a', 1.1));
-    const sun = new THREE.DirectionalLight('#fff6e0', 2.2);
+    sc.background = skyTexture();
+    sc.fog = new THREE.Fog('#cfe8ff', 220, 480);
+    sc.add(new THREE.HemisphereLight('#ffffff', '#4a7a3a', 1.6));
+    const sun = new THREE.DirectionalLight('#fff3d6', 2.6);
     sun.position.set(30, 80, -50); sun.target.position.set(60, 0, 35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(lowPower ? 1024 : 2048, lowPower ? 1024 : 2048);
@@ -110,15 +146,15 @@ export class Scene3D {
     sc.add(sun, sun.target);
 
     // Rasen rund ums Feld und das Spielfeld
-    const surround = new THREE.Mesh(new THREE.PlaneGeometry(FW + 30, FH + 26), new THREE.MeshLambertMaterial({ color: '#3b7a36' }));
+    const surround = new THREE.Mesh(new THREE.PlaneGeometry(FW + 30, FH + 26), toon({ color: '#3fa34a' }));
     surround.rotation.x = -Math.PI / 2; surround.position.set(FW / 2, -0.02, FH / 2); surround.receiveShadow = true;
-    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(FW, FH), new THREE.MeshLambertMaterial({ map: pitchTexture() }));
+    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(FW, FH), toon({ map: pitchTexture() }));
     pitch.rotation.x = -Math.PI / 2; pitch.position.set(FW / 2, 0, FH / 2); pitch.receiveShadow = true;
     sc.add(surround, pitch);
 
     // Malstangen (Law 1: 5,6 m auseinander, Querlatte auf 3 m), mit Polstern
-    const white = new THREE.MeshLambertMaterial({ color: '#f5f5f5' });
-    const pad = new THREE.MeshLambertMaterial({ color: kits.h.color });
+    const white = toon({ color: '#ffffff' });
+    const pad = toon({ color: kits.h.color });
     for (const x of [10, 110]) {
       for (const dy of [-2.8, 2.8]) {
         const up = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 16, 8), white); up.position.set(x, 8, 35 + dy); up.castShadow = true; sc.add(up);
@@ -128,8 +164,8 @@ export class Scene3D {
     }
 
     // Tribünen: vier Ränge mit Publikum, Werbebanden
-    const crowd = new THREE.MeshLambertMaterial({ map: crowdTexture(kits.h.color, kits.g.color) });
-    const concrete = new THREE.MeshLambertMaterial({ color: '#5c6168' });
+    const crowd = toon({ map: crowdTexture(kits.h.color, kits.g.color) });
+    const concrete = toon({ color: '#7d8796' });
     // Die Ränge steigen vom Feld weg an (lokal −z zeigt nach außen); die Haupttribüne (TV-Kamera) ohne Dach
     const stand = (cx: number, cz: number, len: number, rot: number, roof = true) => {
       const g = new THREE.Group();
@@ -138,7 +174,7 @@ export class Scene3D {
         step.position.set(0, 1.1 * (r + 1), -r * 4); g.add(step);
       }
       if (roof) { const top = new THREE.Mesh(new THREE.BoxGeometry(len, 0.4, 16), concrete); top.position.set(0, 13, -7); g.add(top); }
-      const board = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 0.2), new THREE.MeshLambertMaterial({ color: kits.h.edge })); board.position.set(0, 0.45, 3); g.add(board);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 0.2), toon({ color: kits.h.edge })); board.position.set(0, 0.45, 3); g.add(board);
       g.position.set(cx, 0, cz); g.rotation.y = rot; sc.add(g);
     };
     stand(FW / 2, -10, FW + 10, 0, false);
@@ -147,7 +183,7 @@ export class Scene3D {
     stand(FW + 12, FH / 2, FH + 6, -Math.PI / 2);
 
     // Ball: Ellipsoid mit Schattenfleck
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), new THREE.MeshLambertMaterial({ color: '#f1e9d2' }));
+    this.ball = outline(new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), toon({ color: '#fff6dc' })), 0.03);
     this.ball.scale.set(1.55, 1, 1); this.ball.castShadow = true;
     this.ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.25, 12), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3 }));
     this.ballShadow.rotation.x = -Math.PI / 2;
@@ -180,26 +216,41 @@ export class Scene3D {
     let b = this.bodies.get(p.id);
     if (b) return b;
     const kit = this.kits[p.team];
-    const shirt = new THREE.MeshLambertMaterial({ color: kit.color });
-    const shorts = new THREE.MeshLambertMaterial({ color: kit.edge });
-    const skin = new THREE.MeshLambertMaterial({ color: ['#e0b48e', '#c68a62', '#8d5a3b', '#f0c9a5'][p.n % 4] });
-    const sock = new THREE.MeshLambertMaterial({ color: kit.color });
+    const shirt = toon({ color: kit.color }), shorts = toon({ color: kit.edge }), sock = toon({ color: kit.color });
+    const skin = toon({ color: ['#ffd9bd', '#f0b98f', '#c98a5e', '#8a5636'][p.n % 4] });
+    const hair = toon({ color: HAIR[(p.n * 3 + (p.team === 'h' ? 0 : 2)) % HAIR.length] });
+    const boot = toon({ color: '#20202a' });
     const g = new THREE.Group();
-    // Stürmer etwas breiter als die Hintermannschaft
-    const wide = p.n <= 8 ? 1.15 : 1;
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27 * wide, 0.22 * wide, 0.72, 10), shirt); torso.position.y = 1.32;
-    const hip = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * wide, 0.21 * wide, 0.3, 10), shorts); hip.position.y = 0.86;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); head.position.y = 1.86;
-    const legGeo = new THREE.CylinderGeometry(0.08, 0.065, 0.85, 6); legGeo.translate(0, -0.425, 0);
-    const armGeo = new THREE.CylinderGeometry(0.065, 0.055, 0.65, 6); armGeo.translate(0, -0.325, 0);
-    const legL = new THREE.Mesh(legGeo, sock), legR = new THREE.Mesh(legGeo, sock);
-    legL.position.set(0, 0.85, -0.11); legR.position.set(0, 0.85, 0.11);
-    const armL = new THREE.Mesh(armGeo, skin), armR = new THREE.Mesh(armGeo, skin);
-    armL.position.set(0, 1.62, -0.31 * wide); armR.position.set(0, 1.62, 0.31 * wide);
-    for (const m of [torso, hip, head, legL, legR, armL, armR]) { m.castShadow = true; g.add(m); }
+    // Anime-Proportionen: etwas größerer Kopf, schlanke Glieder; Stürmer kräftiger
+    const wide = p.n <= 8 ? 1.18 : 1;
+    const torso = new THREE.Group(); torso.position.y = 0.98; g.add(torso);
+    const chest = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.27 * wide, 0.2 * wide, 0.66, 12), shirt)); chest.position.y = 0.36; torso.add(chest);
+    const hip = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.21 * wide, 0.22 * wide, 0.26, 12), shorts)); hip.position.y = -0.05; torso.add(hip);
+    const head = outline(new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), skin), 0.025); head.position.y = 0.9; torso.add(head);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.215, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); cap.position.y = 0.92; cap.rotation.z = 0.25; torso.add(outline(cap, 0.02));
+    // Augen: zwei große dunkle Ovale mit Glanzpunkt, Blick in Laufrichtung (+x)
+    const eyeM = new THREE.MeshBasicMaterial({ color: '#1a1424' }), shine = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    for (const z of [-0.075, 0.075]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), eyeM); e.scale.set(0.5, 1.35, 1); e.position.set(0.185, 0.9, z); torso.add(e);
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), shine); h.position.set(0.2, 0.93, z + 0.01); torso.add(h);
+    }
+    const limb = (r1: number, r2: number, len: number, m: THREE.Material) => { const geo = new THREE.CylinderGeometry(r1, r2, len, 8); geo.translate(0, -len / 2, 0); return outline(new THREE.Mesh(geo, m), 0.02); };
+    const leg = (z: number) => {
+      const hipJ = new THREE.Group(); hipJ.position.set(0, 0.86, z);
+      const thigh = limb(0.085 * wide, 0.07, 0.44, shorts); hipJ.add(thigh);
+      const knee = new THREE.Group(); knee.position.y = -0.44; hipJ.add(knee);
+      knee.add(limb(0.065, 0.055, 0.42, sock));
+      const foot = outline(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.1), boot), 0.015); foot.position.set(0.05, -0.43, 0); knee.add(foot);
+      g.add(hipJ);
+      return [hipJ, knee] as const;
+    };
+    const [legL, shinL] = leg(-0.11), [legR, shinR] = leg(0.11);
+    const arm = (z: number) => { const j = new THREE.Group(); j.position.set(0, 0.62, z * wide); j.add(limb(0.06, 0.05, 0.6, skin)); const sl = limb(0.075, 0.07, 0.2, shirt); j.add(sl); torso.add(j); return j; };
+    const armL = arm(-0.31), armR = arm(0.31);
+    g.traverse(o => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== INK) o.castShadow = true; });
     g.add(numberSprite(p.n, kit.ink, kit.color));
     this.scene.add(g);
-    b = { g, legL, legR, armL, armR, last: null, heading: p.team === 'h' ? 0 : Math.PI, phase: 0, speed: 0, team: p.team };
+    b = { g, legL, legR, shinL, shinR, armL, armR, torso, last: null, heading: p.team === 'h' ? 0 : Math.PI, phase: 0, speed: 0, team: p.team };
     this.bodies.set(p.id, b);
     return b;
   }
@@ -224,12 +275,17 @@ export class Scene3D {
       b.g.position.set(p.x, 0, p.y);
       // Blickrichtung: Engine-x → three X, Engine-y → three Z
       b.g.rotation.y = -b.heading;
-      const sw = Math.min(1, b.speed / 6) * 0.75 * Math.sin(b.phase);
+      // Laufzyklus: Oberschenkel schwingen, Knie beugen sich in der Rückholphase, Arme gegengleich angewinkelt
+      const amp = Math.min(1, b.speed / 6), sw = amp * 0.85 * Math.sin(b.phase);
       b.legL.rotation.z = sw; b.legR.rotation.z = -sw;
-      b.armL.rotation.z = -sw * 0.8; b.armR.rotation.z = sw * 0.8;
-      // Leicht nach vorn gelehnt beim Sprinten, kleiner Hüpfer im Schritt
-      b.g.children[0].rotation.z = -Math.min(1, b.speed / 8) * 0.18;
-      b.g.position.y = Math.abs(Math.sin(b.phase)) * Math.min(1, b.speed / 6) * 0.06;
+      b.shinL.rotation.z = -amp * 1.2 * Math.max(0, -Math.sin(b.phase)) - 0.05;
+      b.shinR.rotation.z = -amp * 1.2 * Math.max(0, Math.sin(b.phase)) - 0.05;
+      b.armL.rotation.z = -sw * 0.9; b.armR.rotation.z = sw * 0.9;
+      b.armL.rotation.x = 0.12; b.armR.rotation.x = -0.12;
+      // Beim Sprinten deutlich nach vorn gelehnt, federnder Schritt; im Stand leichtes Atmen
+      b.torso.rotation.z = -amp * 0.28;
+      b.g.position.y = Math.abs(Math.sin(b.phase)) * amp * 0.08;
+      if (amp < 0.1) b.torso.scale.y = 1 + Math.sin(performance.now() / 600 + b.heading * 3) * 0.012;
     }
     this.ball.position.set(ball.x, Math.max(0.15, ball.z), ball.y);
     this.ball.rotation.z += dt * (ball.z > 1.3 ? 9 : 0);
@@ -260,7 +316,7 @@ export class Scene3D {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (mat) for (const x of Array.isArray(mat) ? mat : [mat]) { (x as THREE.MeshLambertMaterial).map?.dispose(); x.dispose(); }
+      if (mat) for (const x of Array.isArray(mat) ? mat : [mat]) { if (x === INK) continue; (x as THREE.MeshToonMaterial).map?.dispose(); x.dispose(); }
     });
     this.renderer.dispose();
     this.renderer.domElement.remove();

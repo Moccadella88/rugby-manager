@@ -862,7 +862,10 @@ Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihvertr�
 
 ## 3D-Ansicht
 
+- **Penalty zur Seitenlinie:** Auch der Kick to Touch des Gasts ist zu sehen: Der Kicker geht an die Marke, der Ball fliegt etwa 25 m nach vorn über die Seitenlinie, dann folgt die Lineout mit eigenem Einwurf (Law 20).
+
 - **Try in 3D:** Jeder Versuch wird aufgezeichnet (auch im Textticker). Der Knopf „🎥 Try in 3D“ auf dem Spielfeld und im Liveticker zeigt die letzten rund 15 Sekunden vor dem Ablegen im 3D-Stadion, die letzten 2,6 Sekunden in Zeitlupe. Kameras: TV (Haupttribüne), Hinter dem Ball, Hinter dem Mal, Frei drehen. Tempo ½×, 1×, 2×, mit Zeitleiste zum Spulen. Bei mehreren Versuchen lässt sich jeder einzeln auswählen.
 - **Ganzes Spiel in 3D:** Der Knopf „3D“ in der Zoomleiste zeigt das laufende Spiel im Stadion statt in der Draufsicht, mit denselben Kameras. Zum Planen eigener Spielzüge zurück auf „2D“ schalten.
 - **Zeitversetzt im Grafik-Ticker:** Im Grafik-Ticker mit 3D rechnet der Autopilot jeweils bis zur nächsten Standardsituation (Scrum, Lineout, Penalty, Karte, Punkte, Pfiff) voraus, höchstens eine Spielminute. Die 3D-Ansicht spielt diese Szenen dann ohne Pausen ab: Die Laufwege gehen über die Zuggrenzen hinweg flüssig ineinander über, Neuaufstellungen laufen die Spieler als eigenen Weg. Kommentar, Spielstand und Uhr erscheinen erst, wenn die Szene gezeigt wird. Schaltet man zurück auf 2D oder übernimmt selbst, wird das bereits Berechnete sofort angezeigt.
+- Grafikstil: Anime-Look mit Cel-Shading (harte Licht- und Schattenstufen), schwarzen Konturen, Figuren mit Haaren und Augen, Laufzyklus mit Kniebeuge und gegengleichem Armschwung.
 - Das Stadion: Spielfeld mit allen Linien nach Law 1, Malstangen 5,6 m breit mit Querlatte auf 3 m, Tribünen mit Publikum in den Vereinsfarben. Die 3D-Grafik wird erst beim ersten Öffnen geladen.

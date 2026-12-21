@@ -1413,7 +1413,19 @@ export class MatchEngine {
       return this.dropOut('h');
     }
     this.log(`Penalty für ${this.s.teamNames.g}, ${fieldPos(x)}: Kick to Touch.`, 'bad');
-    return this.lineout(Math.max(x - 25, 15), y < 35 ? 0 : H, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein.', true);
+    // Der Kick ist zu sehen: Kicker an die Marke, dann fliegt der Ball diagonal nach vorn über die Seitenlinie
+    const lx = Math.max(x - 25, 15), side = y < 35 ? 0 : H;
+    if (!k.off) {
+      this.anim(600, [[k, { x: x + 1.2, y }]], { to: { x: x + 0.3, y }, h: 0 });
+      this.hold(k.id);
+      this.log(`Gast-Nr. ${k.n} ${k.name} kickt den Penalty zur Seitenlinie.`, 'bad');
+      const fl = kickFlight(dist({ x, y }, { x: lx, y: side }), kickRange(k) + 15, 'touch');
+      this.anim(Math.max(900, 500 + fl.T * 700), [], { to: { x: lx, y: side === 0 ? -1.5 : H + 1.5 }, h: clamp(fl.apex / 6, 0.5, 2.6) });
+      const oy = side === 0 ? -1.5 : H + 1.5;
+      this.s.ball = { x: lx, y: oy, held: null };
+      this.ev.push({ type: 'hold', id: null, x: lx, y: oy });
+    }
+    return this.lineout(lx, side, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein.', true);
   }
 
   /** Straftritt aufs Tor oder Drop-Goal: Mindestwert nach Entfernung, Winkel und Wind. */
