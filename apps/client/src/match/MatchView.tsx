@@ -770,10 +770,10 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
             </ol>
             {!state.clock?.over && <button className="go-inline" onClick={() => setTickPaused(p => !p)}>{tickPaused ? '▶ Weiter' : '❚❚ Pause'}</button>}
             {!state.clock?.over && <SpeedButtons speed={tickSpeed} onSpeed={setTickSpeed} />}
+            <button className="ghost" onClick={endTicker}>{state.clock?.over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
             <button className="ghost" onClick={() => setTickGfx(false)}>Textansicht</button>
             {!state.clock?.over && <button className="ghost" onClick={() => setTacticsOpen(true)}>Taktik & Wechsel</button>}
-            {!state.clock?.over && <button className="play" onClick={takeOver}>Selbst spielen ▸</button>}
-            <button className="ghost" onClick={endTicker}>{state.clock?.over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
+            {!state.clock?.over && <button className="play w-wide" onClick={takeOver}>Selbst spielen ▸</button>}
           </div> : <div className="acts" aria-live="polite">
             {!busy && state && (state.flags.adv || state.flags.gadv) && <span className="why">{colorText(state.flags.adv
               ? `Vorteil für Rot läuft (sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'}): ${state.flags.adv.why}. Du kannst jetzt etwas riskieren. Verliert Rot den Ball, gibt es den ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} für Rot.`

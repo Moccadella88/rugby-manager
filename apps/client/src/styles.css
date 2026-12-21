@@ -121,7 +121,9 @@ aside{display:grid;gap:14px;align-content:start}
 .lu-sec .chev{width:14px;color:var(--acc)}
 .lu-group:not(.shut) .lu-sec{margin-bottom:10px}
 .lu-sub{margin:10px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu)}
-.acts.watch{flex-wrap:wrap}
+.acts.watch{display:grid;grid-template-columns:1fr 1fr;align-items:center}
+/* Grafik-Ticker: Die Highlights laufen über die ganze Breite, „Selbst spielen“ ebenso */
+.acts.watch .whl,.acts.watch .w-wide{grid-column:1/-1}
 .whl{flex:1 1 100%;order:9;list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:14px}
 .whl li{padding:3px 8px;border-left:3px solid var(--ln);background:#101712;border-radius:4px}
 .whl li.h{border-left-color:var(--kit-h,#d62839)}.whl li.g{border-left-color:var(--kit-g,#f3f5f8)}
