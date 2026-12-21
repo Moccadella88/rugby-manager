@@ -4,7 +4,7 @@ import { PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LE
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
-  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
+  teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, OFFSIDE_GAP, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
 } from '../src/index.ts';
 
 const started = (seed = 42): MatchState => {
@@ -1517,6 +1517,16 @@ test('Die 9 will nach jedem Kontakt den Ball spielen, schafft es aber nur, wenn 
   const k = e.halfback('h', at, new Set());
   assert.notEqual(k.id, 'h9');
   assert.ok(e.finish().some(ev => ev.type === 'log' && /Nr\. 9 .* schafft es nicht rechtzeitig/.test(ev.text)));
+});
+
+test('Die 9 bleibt nah am Ball: Sie sprintet auch über 12 m zum Ruck und steht in der Abwehr als Wächter hinter dem Ruck', () => {
+  const e = new MatchEngine(tenAt(1, 50, 35));
+  const h9 = findPlayer(e.s, 'h9'), at = { x: 60, y: 30 };
+  h9.x = 48; h9.y = 30;
+  assert.equal(e.halfback('h', at, new Set()).id, 'h9');
+  // Abwehr: Die Gast-9 steht nicht in der Linie, sondern onside direkt hinter dem Ruck
+  const f = ruckFormation(50, 30, ['g1', 'g2', 'g3']);
+  assert.ok(f.g9.x > 50 + OFFSIDE_GAP && f.g9.x - 50 < 8 && Math.abs(f.g9.y - 30) < 3, JSON.stringify(f.g9));
 });
 
 test('Je kürzer der Pass, desto wahrscheinlicher wird er gefangen', () => {

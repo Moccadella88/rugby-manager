@@ -168,6 +168,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
 
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung und dem Trainingsstand
   const start = (ticker = false, watch = false) => {
+    if (!due) return; // Kick-off nur an Spieltagen
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); setPage('lineup'); return; }
     setError(null);
     const data = matchData(), league = leagueOf();
@@ -250,9 +251,9 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
         error={error}
         onChange={save}
         onReset={best}
-        onStart={() => start(false)}
-        onTicker={() => start(true)}
-        onWatch={() => start(true, true)}
+        onStart={due ? () => start(false) : undefined}
+        onTicker={due ? () => start(true) : undefined}
+        onWatch={due ? () => start(true, true) : undefined}
         onTraining={() => setPage('training')}
         onPlayer={openPlayer}
         onFinance={() => openFinance('overview')}

@@ -37,7 +37,9 @@ function placeBound(f: Formation, bx: number, by: number, bound: readonly string
 }
 
 /** Reihenfolge, in der der Gast seine Abwehrlinie vom Ruck nach außen auffüllt */
-const LINE_ORDER = [1, 2, 3, 6, 7, 8, 4, 5, 9, 10, 12, 13, 11, 14];
+const LINE_ORDER = [1, 2, 3, 6, 7, 8, 4, 5, 10, 12, 13, 11, 14];
+/** Die 9 der Abwehr steht nicht in der Linie, sondern als Wächter direkt hinter dem Ruck (onside): bei Turnovers sofort am Ball */
+export const GUARD_DEPTH = 2.5;
 
 /**
  * Neue Phase nach gewonnenem Ruck: Heim baut hinter dem Ruck auf, Gast stellt die Abwehrlinie.
@@ -86,6 +88,7 @@ export function ruckFormation(bx: number, by: number, bound?: readonly string[])
   // Ein Flügel (geschlossene Seite) bleibt mit dem Schlussmann hinten und deckt das hintere Feld gegen Kicks und Durchbrüche
   const cover = s > 0 ? 'g11' : 'g14';
   LINE_ORDER.filter(n => !b.includes('g' + n) && 'g' + n !== cover).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + OFFSIDE_GAP, 112), y: ys[i] ?? 35 }; });
+  if (!b.includes('g9')) f.g9 = { x: Math.min(bx + OFFSIDE_GAP + GUARD_DEPTH, 113), y: clamp(by + s * 1.5, 2, 68) };
   if (!b.includes(cover)) f[cover] = { x: Math.min(bx + COVER_DEPTH, 113), y: clamp(by - s * 6, 8, 62) };
   f.g15 = { x: Math.min(bx + 24, 114), y: clamp(by + s * Math.max(8, (s > 0 ? 68 - by : by - 2) * 0.45), 8, 62) };
   placeBound(f, bx, by, b.filter(id => id !== 'h9'));

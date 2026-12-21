@@ -33,8 +33,10 @@ test('Ruck: Abwehrlinie flach an der Abseitslinie, Flügel und Schlussmann decke
   const { ruckFormation, aiRuckFormation, OFFSIDE_GAP, COVER_DEPTH } = await import('../src/index.ts');
   for (const by of [20, 35, 50]) {
     const f = ruckFormation(60, by);
-    const line = Object.entries(f).filter(([id]) => id[0] === 'g' && !['g1', 'g2', 'g3', 'g15'].includes(id) && f[id].x < 70);
+    const line = Object.entries(f).filter(([id]) => id[0] === 'g' && !['g1', 'g2', 'g3', 'g9', 'g15'].includes(id) && f[id].x < 70);
     for (const [id, p] of line) assert.ok(Math.abs(p.x - (60 + OFFSIDE_GAP)) < 0.01, `${id} steht gerade an der Abseitslinie`);
+    // Die 9 steht als Wächter direkt hinter dem Ruck, onside hinter der Abseitslinie
+    assert.ok(f.g9.x > 60 + OFFSIDE_GAP && f.g9.x < 60 + OFFSIDE_GAP + 4 && Math.abs(f.g9.y - by) < 3);
     const deep = ['g11', 'g14'].filter(id => f[id].x >= 60 + COVER_DEPTH - 0.01);
     assert.equal(deep.length, 1, 'ein Flügel deckt hinten ab');
     assert.ok(f.g15.x > 80);

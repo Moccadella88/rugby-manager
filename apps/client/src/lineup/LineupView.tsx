@@ -45,7 +45,8 @@ interface Props {
   onChange: (l: Lineup) => void;
   /** Beste Aufstellung nach Stärke, Frische, Form oder Moral */
   onReset: (by?: BestBy) => void;
-  onStart: () => void;
+  /** Nur an Spieltagen: Anstoß des eigenen Ligaspiels */
+  onStart?: () => void;
   /** Spiel im Liveticker verfolgen (Autopilot mit Kommentar) */
   onTicker?: () => void;
   /** Liveticker in der grafischen Ansicht */
@@ -174,13 +175,13 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>Aufstellung</h1><p>{context} · {squad.name} gegen {opponent.name} · Kader {squad.players.length} Spieler</p></div>
+        <div className="ttl"><h1>Aufstellung</h1><p>{onStart ? <>{context} · {squad.name} gegen {opponent.name}</> : squad.name} · Kader {squad.players.length} Spieler</p></div>
         <div className="btns lu-top">
-          <label className="lu-min" title="Jedes Spiel hat realistisch viele Phasen (offizielle 80 Minuten). Die Spieldauer bestimmt, wie lange es ungefähr dauert: kurze Spiele laufen mit schnelleren Animationen.">Spieldauer
+          {onStart && <label className="lu-min" title="Jedes Spiel hat realistisch viele Phasen (offizielle 80 Minuten). Die Spieldauer bestimmt, wie lange es ungefähr dauert: kurze Spiele laufen mit schnelleren Animationen.">Spieldauer
             <select value={minutes} onChange={e => onMinutes(Number(e.target.value))}>
               {MATCH_MINUTES.map(m => <option key={m} value={m}>{m} Minuten</option>)}
             </select>
-          </label>
+          </label>}
           {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
           <span className="lu-best" role="group" aria-label="Beste Aufstellung nach">
             <small>Beste Aufstellung nach</small>
@@ -188,7 +189,7 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
           </span>
           {onTicker && <button className="ghost" onClick={onTicker} title="Das Spiel läuft mit dem Autopiloten, jede Szene wird kommentiert. Taktik und Wechsel gehen jederzeit.">Liveticker</button>}
           {onWatch && <button className="ghost" onClick={onWatch} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
-          <button className="go" onClick={onStart}>Zum Kick-off ▸</button>
+          {onStart ? <button className="go" onClick={onStart}>Zum Kick-off ▸</button> : <span className="muted lu-noko" title="Kick-off, Liveticker und Grafik-Ticker gibt es nur an Spieltagen.">Kein Spiel heute</span>}
         </div>
       </header>
       <main className="game lu">

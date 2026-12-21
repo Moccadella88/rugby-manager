@@ -194,6 +194,8 @@ export const bounceForward = (kck: number): number => clamp(0.25 + kck * 0.12, 0
 const advGain = (kind?: 'pen' | 'scrum') => (kind === 'scrum' ? ADV_GAIN_SCRUM : ADV_GAIN);
 /** Wie weit (in Phasen Laufzeit) sich Spieler während eines Rucks neu formieren können */
 const REFORM_REACH = 1;
+/** Die 9 sprintet zu jedem Ruck: Sie darf bis zu zwei Phasen Laufweg zurücklegen, dafür bleibt der Ball etwas länger im Ruck */
+const HALF_REACH = 2;
 /** Drop-Kick-Malus in der Kickprobe (Ball springt vor dem Treffen auf) */
 const DROP_MALUS = 1;
 /** Chance, dass ein Abseitsspieler im 10-m-Kreis um den Fänger stehen bleibt und eingreift (Law 10.4) */
@@ -1206,15 +1208,24 @@ export class MatchEngine {
     return true;
   }
 
-  /** Gedrängehalb am Ruck: die Nr. 9, wenn sie nah genug ist (bis 15 m), sonst der nächste freie Spieler. */
+  /** Gedrängehalb am Ruck: die Nr. 9, wenn sie es im Sprint rechtzeitig schafft, sonst der nächste freie Spieler. */
   halfback(team: TeamId, at: Vec, exclude: Set<string>): PlayerState {
     const n9 = this.P(team + '9');
     // Die 9 nur, wenn sie den Ball in einer Phase erreicht; sonst übernimmt der nächste Spieler
-    if (!n9.off && !exclude.has(n9.id) && dist(n9, at) <= n9.spd * REFORM_REACH + 1.5) return n9;
+    if (!n9.off && !exclude.has(n9.id) && dist(n9, at) <= n9.spd * HALF_REACH + 1.5) return n9;
     const cand = this.team(team).filter(p => !p.off && !exclude.has(p.id));
     const k = cand.length ? nearest(cand, at) : n9;
     if (k !== n9) this.log(`${team === 'g' ? 'Gast-' : ''}Nr. 9 ${n9.name} ${n9.off ? 'ist nicht auf dem Feld' : exclude.has(n9.id) ? 'liegt selbst im Ruck' : `ist ${Math.round(dist(n9, at))} m entfernt und schafft es nicht rechtzeitig`}: Nr. ${k.n} ${k.name} spielt den Ball.`);
     return k;
+  }
+
+  /** Die 9 als Gedrängehalb sprintet bis an den Ruck (bis zu HALF_REACH Phasen Laufweg) */
+  halfSprint(mv: [PlayerState, Vec][], half: PlayerState, to: Vec | undefined): number {
+    if (half.n !== 9 || !to) return 1000;
+    const i = mv.findIndex(([p]) => p === half), v = inField(stepToward(half, to, half.spd * HALF_REACH));
+    if (i >= 0) mv[i] = [half, v]; else mv.push([half, v]);
+    // Längerer Sprint: Die Szene dauert entsprechend länger (langsamerer Ball aus dem Ruck)
+    return Math.round(1000 * Math.max(1, dist(half, v) / (half.spd * REFORM_REACH)));
   }
 
   /** Bewegungen zur Aufstellung, aber nur so weit, wie jeder Spieler in reach Phasen laufen kann. */
@@ -1266,6 +1277,7 @@ export class MatchEngine {
     const rsp = this.s.tactics?.ruckSpeed, gReach = REFORM_REACH * (rsp === 'fast' ? 0.6 : rsp === 'slow' ? 1.3 : 1);
     const pick = (t0: string) => Object.fromEntries(Object.entries(f).filter(([id]) => id[0] === t0));
     const mv = [...this.reachMoves(pick('h'), REFORM_REACH), ...this.reachMoves(pick('g'), gReach)];
+    const ms = this.halfSprint(mv, half, f[half.id]);
     const at = new Map(mv.map(([p, v]) => [p.id, v]));
     const bySlot = new Map([...owner].map(([pid, sid]) => [sid, pid]));
     // Pod: nur wer seinen Pod-Platz auch erreicht (bis 4 m), gehört dazu
@@ -1283,7 +1295,7 @@ export class MatchEngine {
       }
       g.splice(g.indexOf(best), 1); g.unshift(best);
     }
-    this.anim(1000, mv);
+    this.anim(ms, mv);
     this.hold(half.id);
     this.s.carrier = half.id;
     this.setLanes();
@@ -2090,7 +2102,9 @@ export class MatchEngine {
     const at: TeamId = dt === 'g' ? 'h' : 'g', carrierId = this.s.ball.held;
     // Hinteres Feld: Schlussmann und ein Flügel, der schon tief steht, bleiben als Abdecker hinten (Kicks, Durchbrüche)
     const cover = this.coverWing(dt, e, tk?.def ?? null, chasers);
-    const line = this.team(dt).filter(g => g.n !== 15 && g !== cover && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g));
+    // Die 9 deckt keinen Mann: sie steht als Wächter direkt hinter dem Ball (onside), um bei Rucks und Turnovers sofort zu spielen
+    const guard = this.team(dt).find(g => g.n === 9 && g !== cover && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g)) ?? null;
+    const line = this.team(dt).filter(g => g.n !== 15 && g !== cover && g !== guard && !this.bound.has(g.id) && !koff(g) && !this.drawn.has(g.id) && (!tk || g !== tk.def) && !chasers.includes(g));
     const marks = this.manMatch(line, this.markTargets(at, e).filter(a => a.id !== carrierId), e);
     for (const g of this.team(dt)) {
       let t: Vec;
@@ -2101,6 +2115,7 @@ export class MatchEngine {
       if (dr && (!tk || g !== tk.def) && !chasers.includes(g)) { plans.set(g.id, inField(stepToward(g, dr, g.spd * E))); continue; }
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
+      else if (g === guard) t = stepToward(g, { x: clamp(stop.x + 2.5 * dir, 4, 116), y: clamp(stop.y + (35 - stop.y > 0 ? 1.5 : -1.5), 3, 67) }, (g.spd + 1) * E);
       else if (g.n === 15) t = stepToward(g, { x: clamp(e.x + 20 * dir, 4, 116), y: (35 + e.y) / 2 }, g.spd * E);
       else if (g === cover) t = stepToward(g, { x: clamp(e.x + COVER_DEPTH * dir, 4, 116), y: clamp(g.y * 0.7 + e.y * 0.3, 6, 64) }, g.spd * E);
       else {
@@ -2141,7 +2156,9 @@ export class MatchEngine {
       } else if (p.n <= 8) {
         t = { x: to.x - 6, y: clamp(p.lane * 0.5 + (to.y + open * 8) * 0.5, 4, 66) };
       } else if (p.n === 9) {
+        // Die 9 bleibt immer direkt am Ball: schnell am nächsten Ruck und bei Turnovers sofort zur Stelle
         t = { x: to.x - 2, y: to.y };
+        spd += 1;
       } else if (p.n === 15) {
         t = { x: to.x - 18, y: clamp((35 + to.y) / 2, 8, 62) };
       } else {
@@ -2151,7 +2168,7 @@ export class MatchEngine {
         t = { x: Math.min(to.x - depth, p.x + p.spd), y: ty };
       }
       // Im Angriff läuft man nach vorn: für die Staffelung höchstens 1 m zurückweichen, wenn man schon hinter dem Ball ist
-      if (p.x <= to.x - 1) t = { x: Math.max(t.x, p.x - MAX_DROP), y: t.y };
+      if (p.x <= to.x - 1 && p.n !== 9) t = { x: Math.max(t.x, p.x - MAX_DROP), y: t.y };
       // Hinter dem Ball bleiben (onside), nicht über das Ziel hinauslaufen
       t = { x: Math.min(t.x, to.x - 1), y: t.y };
       mv.push([p, inField(stepToward(p, t, spd * E))]);
@@ -2792,7 +2809,7 @@ export class MatchEngine {
     for (const id of this.bound) { const p = this.P(id); f[id] = { x: p.x, y: p.y }; }
     this.tiredOffside('h', clamp(bx, 20, 106), clamp(by, 8, 62), f, this.bound);
     const mv = this.reachMoves(f, REFORM_REACH);
-    this.anim(1000, mv);
+    this.anim(this.halfSprint(mv, half, f[half.id]), mv);
     // Pods des Gasts: wer seinen Pod-Platz wirklich erreicht hat (bis 4 m)
     const at = new Map(mv.map(([p, v]) => [p.id, v]));
     const bySlot = new Map([...owner].map(([pid, sid]) => [sid, pid]));
@@ -2983,7 +3000,7 @@ export class MatchEngine {
       mv.push(...this.scrumFollow('g', stop, E, 1));
       // Die 9 folgt dem Ball, um am nächsten Kontakt wieder den Ball zu spielen
       const g9 = this.P('g9');
-      if (g9 !== run && !g9.off && !this.bound.has(g9.id) && dist(g9, stop) > 2) mv.push([g9, inField(stepToward(g9, { x: stop.x + 2, y: stop.y }, g9.spd * E))]);
+      if (g9 !== run && !g9.off && !this.bound.has(g9.id) && dist(g9, stop) > 2) mv.push([g9, inField(stepToward(g9, { x: stop.x + 2, y: stop.y }, (g9.spd + 1) * E))]);
       // Die Hintermannschaft läuft mit dem Ball mit und formiert sich gestaffelt dahinter für die nächste Phase
       for (const g of this.team('g')) {
         if (g === run || g === g9 || g.n <= 8 || g.off || this.bound.has(g.id)) continue;
