@@ -844,7 +844,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
                 <span>{state.wind.s} km/h</span>
               </div>
             )}
-            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits}
+            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits} crowd={state?.crowd} names={state?.teamNames}
               buf={buffered && tl ? { tl, roster: () => rec.current.roster, rate: playRate(state?.clock?.minutes ?? OFFICIAL_MINUTES) * (tickSpeed === 'fast' ? 2 : 1), paused: blockRef.current, onTime } : null} /></Suspense>}
             {clips.length > 0 && <button className="r3d-open" onClick={() => openReplay(clips.length - 1)} title="Die letzten Sekunden vor dem Versuch in 3D, mit Kamerafahrt und Zeitlupe">🎥 Try in 3D{clips.length > 1 ? ` (${clips.length})` : ''}</button>}
             <div className="zoom" role="group" aria-label="Zoom">

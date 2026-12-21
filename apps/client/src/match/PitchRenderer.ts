@@ -59,6 +59,8 @@ interface Tween {
   res: () => void;
 }
 
+import { Officials, refKit } from './officials.ts';
+
 const EASE = {
   lin: (t: number) => t,
   io: (t: number) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2),
@@ -84,6 +86,12 @@ export class PitchRenderer {
   private sprites = new Map<string, Sprite>();
   private pos = new Map<string, { x: number; y: number; team: 'h' | 'g'; n: number; visible: boolean }>();
   private ball = { x: 0, y: 0, z: 0, held: null as string | null };
+  /** Schiedsrichter (Law 6): folgt dem Ball wie im echten Spiel, nur zur Ansicht, nicht anklickbar */
+  private officials = new Officials();
+  private refG = new PIXI.Container();
+  private refBody = new PIXI.Graphics();
+  private refTxt: PIXI.Text | null = null;
+  private refSet = false;
   private tweens: Tween[] = [];
   private overlay: Overlay = { selected: [], hover: null, carrier: null, arrows: [], ranges: [], targets: [], contactDef: null };
   private drag: { x1: number; y1: number; x2: number; y2: number; shift: boolean } | null = null;
@@ -186,6 +194,7 @@ export class PitchRenderer {
     this.kits = k; this.fansOf = home;
     if (this.fans) this.fans.text = `HEIMFANS ${k[home].name.toUpperCase()}`;
     for (const id of this.pos.keys()) this.drawPlayer(id);
+    this.drawRef();
   }
 
   setFlip(f: boolean): void {
@@ -360,6 +369,7 @@ export class PitchRenderer {
     this.R = clamp(this.S * 1.15, 7, 16);
     this.drawPitch();
     for (const id of this.pos.keys()) this.drawPlayer(id);
+    this.drawRef();
     this.drawBall();
     this.app.stage.hitArea = new PIXI.Rectangle(0, 0, w, h);
   }
@@ -459,7 +469,25 @@ export class PitchRenderer {
     const [sx, sy] = this.toS(bx, by);
     this.ballG.position.set(sx, sy - this.ball.z * this.R * 1.6);
     this.ballG.scale.set(1 + this.ball.z * 0.6);
+    // Schiedsrichter: Angriffsrichtung nach Ballbesitz (Heim greift nach +x an)
+    const dir = h ? (h.team === 'h' ? 1 : -1) : null;
+    this.officials.update({ x: bx, y: by }, dir, this.app.ticker.deltaMS / 1000, !this.refSet);
+    this.refSet = true;
+    const [rx, ry] = this.toS(this.officials.ref.x, this.officials.ref.y);
+    this.refG.position.set(rx, ry);
     this.drawOverlay();
+  }
+
+  /** Schiedsrichter-Figur: kleiner Kreis in der Schiedsrichterfarbe mit Pfeife-Kürzel */
+  private drawRef(): void {
+    const R = this.R * 0.72, k = refKit(this.kits), hex = (c: string) => parseInt(c.slice(1), 16), b = this.refBody;
+    if (!this.refG.parent) { this.refG.addChild(b); this.layer.addChildAt(this.refG, 0); this.refG.eventMode = 'none'; }
+    b.clear();
+    b.beginFill(0x000000, 0.28); b.drawEllipse(R * 0.15, R * 0.3, R, R * 0.85); b.endFill();
+    b.lineStyle(2, hex(k.edge), 1); b.beginFill(hex(k.color)); b.drawCircle(0, 0, R); b.endFill();
+    if (!this.refTxt) { this.refTxt = new PIXI.Text('SR', { fontFamily: 'Barlow Condensed, Arial Narrow, Arial', fontWeight: '700', fontSize: 10, fill: 0xffffff }); this.refTxt.anchor.set(0.5, 0.52); this.refG.addChild(this.refTxt); }
+    this.refTxt.style.fontSize = Math.round(R * 1.05);
+    this.refTxt.style.fill = hex(k.ink);
   }
 
   /** Aktuelle Lage für die 3D-Ansicht: Spieler und Ball (z = Bogenhöhe wie in der Engine), Ballträger */

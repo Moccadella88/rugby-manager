@@ -26,7 +26,7 @@ export default function Replay3D({ clips, start, onClose }: { clips: Clip[]; sta
   useEffect(() => {
     if (!host.current || !clip) return;
     let sc: Scene3D;
-    try { sc = new Scene3D(host.current, clip.kits); } catch (e) { setErr('3D wird von diesem Gerät nicht unterstützt (WebGL fehlt).'); console.error(e); return; }
+    try { sc = new Scene3D(host.current, clip.kits, { crowd: clip.crowd, names: clip.names }); } catch (e) { setErr('3D wird von diesem Gerät nicht unterstützt (WebGL fehlt).'); console.error(e); return; }
     sceneRef.current = sc;
     // Angriffsrichtung des Teams, das den Versuch legt: Richtung, in die sich der Ball insgesamt bewegt hat
     const f0 = new Float32Array(clip.players.length * 2), f1 = new Float32Array(clip.players.length * 2);

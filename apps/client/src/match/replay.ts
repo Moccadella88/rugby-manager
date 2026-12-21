@@ -1,4 +1,4 @@
-import type { Ease, Kit, MatchEvent, MatchState, TeamId } from '@rugby/shared';
+import type { Crowd, Ease, Kit, MatchEvent, MatchState, TeamId } from '@rugby/shared';
 
 /**
  * Aufzeichnung für die 3D-Wiederholung: Aus den Ereignissen der Engine (Bewegungen, Ballbesitz, Flugbahnen)
@@ -32,6 +32,8 @@ export interface Clip {
   players: RPlayer[];
   segs: Segment[];
   kits: { h: Kit; g: Kit };
+  crowd?: Crowd;
+  names?: Record<TeamId, string>;
 }
 
 /** So viele Sekunden Spielgeschehen vor dem Versuch zeigt die Wiederholung (Animationszeit der Engine) */
@@ -143,7 +145,7 @@ export class Recorder {
     const clip: Clip = {
       id: this.nextId++, minute, team: scorer.team, scorer: scorer.name,
       title: `${minute}'  Versuch: Nr. ${scorer.n} ${scorer.name}`,
-      players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT,
+      players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT, crowd: s.crowd, names: s.teamNames,
     };
     this.clips = [...this.clips, clip];
     return clip;
@@ -156,7 +158,7 @@ export class Recorder {
     for (let i = this.segs.length - 1; i >= 0 && t < ms; i--) { const g = this.segs[i]; if (g.ms > 0) { segs.unshift(g); t += g.ms; } }
     if (!segs.length) return null;
     const minute = Math.max(1, Math.ceil((s.clock?.ms ?? 0) / 60000));
-    return { id: 0, minute, team: 'h', scorer: '', title: `${minute}'  Die letzten Sekunden`, players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT };
+    return { id: 0, minute, team: 'h', scorer: '', title: `${minute}'  Die letzten Sekunden`, players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT, crowd: s.crowd, names: s.teamNames };
   }
 }
 
