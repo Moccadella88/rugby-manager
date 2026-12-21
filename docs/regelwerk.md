@@ -858,3 +858,10 @@ Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihvertr�
 - **Spielversion:** feste Seite zum Spielen, startet im Hauptmenü und speichert unter eigenen Schlüsseln. Sie wird nur aktualisiert, wenn der Stand aus der Testversion freigegeben wird („live schalten“).
 - **Testversion (Demo):** hier landen neue Änderungen zuerst. Sie hat einen eigenen Speicher, damit Tests den echten Spielstand nie verändern. Beim ersten Start übernimmt sie einmalig einen vorhandenen Stand.
 - **Spielstand als Datei:** Im Hauptmenü lässt sich der laufende Stand herunterladen oder kopieren und in der anderen Version aus einer Datei oder eingefügtem Text laden.
+
+
+## 3D-Ansicht
+
+- **Try in 3D:** Jeder Versuch wird aufgezeichnet (auch im Textticker). Der Knopf „🎥 Try in 3D“ auf dem Spielfeld und im Liveticker zeigt die letzten rund 15 Sekunden vor dem Ablegen im 3D-Stadion, die letzten 2,6 Sekunden in Zeitlupe. Kameras: TV (Haupttribüne), Hinter dem Ball, Hinter dem Mal, Frei drehen. Tempo ½×, 1×, 2×, mit Zeitleiste zum Spulen. Bei mehreren Versuchen lässt sich jeder einzeln auswählen.
+- **Ganzes Spiel in 3D:** Der Knopf „3D“ in der Zoomleiste zeigt das laufende Spiel im Stadion statt in der Draufsicht, mit denselben Kameras. Zum Planen eigener Spielzüge zurück auf „2D“ schalten.
+- Das Stadion: Spielfeld mit allen Linien nach Law 1, Malstangen 5,6 m breit mit Querlatte auf 3 m, Tribünen mit Publikum in den Vereinsfarben. Die 3D-Grafik wird erst beim ersten Öffnen geladen.

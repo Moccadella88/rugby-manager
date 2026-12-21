@@ -35,9 +35,10 @@ export function SpeedButtons({ speed, onSpeed }: { speed: TickSpeed; onSpeed: (v
  * Liveticker im Textmodus: Das Spiel läuft mit dem Autopiloten, Szene für Szene kommentiert.
  * Taktik und Wechsel gehen jederzeit, du kannst pausieren, das Tempo ändern oder selbst übernehmen.
  */
-export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onPause, onTactics, onTakeOver, onEnd, onGraphic }: {
+export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onPause, onTactics, onTakeOver, onEnd, onGraphic, replays = 0, onReplay }: {
   s: MatchState; lines: TickerLine[]; speed: TickSpeed; paused: boolean; view: TickView; onView: (v: TickView) => void;
   onSpeed: (v: TickSpeed) => void; onPause: () => void; onTactics: () => void; onTakeOver: () => void; onEnd: () => void; /** Zur grafischen Ansicht wechseln (Autopilot läuft weiter) */ onGraphic?: () => void;
+  /** Anzahl der Versuche mit 3D-Wiederholung */ replays?: number; onReplay?: () => void;
 }) {
   // Aufklappbare Abschnitte: Es ist immer genau einer offen, die anderen klappen automatisch ein
   const [open, setOpen] = useState<SectionId>('feed');
@@ -75,6 +76,7 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
                   <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}
               </div>
               {!over && onGraphic && <button className="ghost" onClick={onGraphic}>Grafik ansehen</button>}
+              {replays > 0 && onReplay && <button className="ghost" onClick={onReplay}>🎥 Try in 3D{replays > 1 ? ` (${replays})` : ''}</button>}
               {!over && <button className="ghost" onClick={onTactics}>Taktik & Wechsel</button>}
               {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
               <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>

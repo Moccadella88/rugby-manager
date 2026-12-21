@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, engineMs, BIP_FACTOR, playRate, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, SCRUM_PUSH_MAX, type TickerLine,
@@ -12,6 +12,9 @@ import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 import { kitVars, kitsOf, useKitText } from './kits.ts';
+import { Recorder, type Clip } from './replay.ts';
+const Replay3D = lazy(() => import('./Replay3D.tsx'));
+const Live3D = lazy(() => import('./Live3D.tsx'));
 import { ICON, LiveTicker, SpeedButtons, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
 
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'pickgo' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
@@ -83,6 +86,11 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const tickSpeedRef = useRef(tickSpeed);
   tickSpeedRef.current = tickSpeed;
   const [tickPaused, setTickPaused] = useState(false);
+  // 3D-Wiederholung: Aufzeichnung aller Szenen, Clips der Versuche; three.js wird erst beim Öffnen geladen
+  const rec = useRef(new Recorder());
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [replay, setReplay] = useState<number | null>(null);
+  const openReplay = useCallback((i: number) => { setTickPaused(true); setReplay(i); }, []);
   const [tickView, setTickView] = useState<TickView>('text');
   const tickQuiet = useRef(0), tickPrev = useRef<MatchState | null>(null), tickRng = useRef<Rng | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -127,6 +135,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   /** Mehrere Spieler übereinander: Auswahl, wer gemeint ist */
   const [pick, setPick] = useState<{ ids: string[]; x: number; y: number; shift: boolean } | null>(null);
   const [zoom, setZoom] = useState(1);
+  /** Ganzes Spiel in 3D (Stadion statt Draufsicht) */
+  const [view3d, setView3d] = useState(false);
   /** Taktikbildschirm, Sicherheitsfrage vor dem Verlassen, Statistikboard nach dem Abpfiff */
   const overShown = useRef(false);
   const [tacticsOpen, setTacticsOpen] = useState(false);
@@ -184,6 +194,12 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     if (early) setCallout({ line: early, key: Math.random() });
     // Grafik-Ticker: Tempo „Schnell“ spielt die Animationen doppelt so schnell ab
     const mins = u.state.clock?.minutes ?? OFFICIAL_MINUTES, rate = playRate(mins) * (watching && tickSpeedRef.current === 'fast' ? 2 : 1);
+    // Aufzeichnung für die 3D-Wiederholung (läuft auch im Textticker mit)
+    const rc = rec.current;
+    rc.begin(rc.last ?? u.state);
+    let newClip = false;
+    for (const ev of u.events) if (rc.feed(ev, u.state)) newClip = true;
+    rc.last = u.state;
     for (const ev of u.events) {
       if (fast && (ev.type === 'anim' || ev.type === 'wait' || ev.type === 'duel' || ev.type === 'banner')) continue;
       if (watching && ev.type === 'duel') continue;
@@ -200,6 +216,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
         case 'duel': await new Promise<void>(res => { duelDone.current = () => { setDuel(null); res(); }; setDuel(ev); }); break;
       }
     }
+    // Neuer Versuch: erst nach der Szene anbieten (sonst verrät der Knopf den Versuch vorab)
+    if (newClip) setClips(rc.clips);
     if (watchNow) {
       if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
       const late = lines.find(l => LATE.has(l.kind));
@@ -739,10 +757,13 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
                 <span>{state.wind.s} km/h</span>
               </div>
             )}
+            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits} /></Suspense>}
+            {clips.length > 0 && <button className="r3d-open" onClick={() => openReplay(clips.length - 1)} title="Die letzten Sekunden vor dem Versuch in 3D, mit Kamerafahrt und Zeitlupe">🎥 Try in 3D{clips.length > 1 ? ` (${clips.length})` : ''}</button>}
             <div className="zoom" role="group" aria-label="Zoom">
               <button onClick={() => rendRef.current?.zoomBy(1.4)} disabled={zoom >= ZOOM_MAX} aria-label="Hineinzoomen" title="Hineinzoomen (auch Mausrad oder zwei Finger)">+</button>
               <button onClick={() => rendRef.current?.zoomBy(1 / 1.4)} disabled={zoom <= 1} aria-label="Herauszoomen" title="Herauszoomen">−</button>
               <button onClick={() => rendRef.current?.resetZoom()} disabled={zoom <= 1} aria-label="Ganzes Feld" title="Ganzes Feld zeigen">⤢</button>
+              <button className="v3d-btn" onClick={() => setView3d(v => !v)} aria-pressed={view3d} title={view3d ? 'Zurück zur Draufsicht (zum Spielen: Spieler auf dem Feld anklicken)' : 'Das Spiel im 3D-Stadion verfolgen'}>{view3d ? '2D' : '3D'}</button>
               <button className="fs-btn" onClick={toggleFull} aria-pressed={full !== 'off'} aria-label={full !== 'off' ? 'Vollbild beenden' : 'Vollbild'} title={full !== 'off' ? 'Vollbild beenden (Esc)' : 'Spielfeld im Vollbild'}>
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={full !== 'off' ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} stroke="currentColor" strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </button>
@@ -847,7 +868,10 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       </main>
       {ticker && !tickGfx && state && !final && <LiveTicker s={state} lines={tickLines} speed={tickSpeed} paused={tickPaused} view={tickView} onView={setTickView}
         onSpeed={setTickSpeed} onPause={() => setTickPaused(p => !p)} onTactics={() => setTacticsOpen(true)}
-        onGraphic={watchGfx} onTakeOver={takeOver} onEnd={endTicker} />}
+        onGraphic={watchGfx} onTakeOver={takeOver} onEnd={endTicker} replays={clips.length} onReplay={() => openReplay(clips.length - 1)} />}
+      {replay !== null && clips.length > 0 && <Suspense fallback={<div className="r3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}>
+        <Replay3D clips={clips} start={replay} onClose={() => { setReplay(null); setTickPaused(false); }} />
+      </Suspense>}
       {tacticsOpen && state && <TacticsScreen s={state} send={send} onClose={() => setTacticsOpen(false)} />}
       {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onTicker={() => { setConfirmLeave(false); setTickPaused(false); setTicker(true); }} onYes={() => {
         setConfirmLeave(false);

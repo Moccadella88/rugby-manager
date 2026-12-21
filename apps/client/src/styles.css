@@ -587,3 +587,25 @@ button.sm{padding:4px 10px;font-size:13px}
 .file-pick{display:inline-block;position:relative;overflow:hidden;padding:8px 14px;border:1px solid #3a4048;border-radius:8px;cursor:pointer}
 .file-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .start-ver{margin:10px 0 0;font-size:12px;color:var(--mu);text-align:center}
+
+/* 3D-Wiederholung der Versuche */
+.r3d-open{position:absolute;left:8px;top:8px;z-index:3;font-size:13px;padding:6px 10px;border-radius:999px;background:#151b17e6;border:1px solid var(--acc);color:var(--acc)}
+.r3d{position:fixed;inset:0;z-index:80;background:#0b0f0d;display:flex;flex-direction:column}
+.r3d-top{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--ln)}
+.r3d-top b{color:var(--acc)}
+.r3d-top select,.r3d-top span{flex:1;min-width:0;font-size:14px}
+.r3d-top button{margin-left:auto}
+.r3d-stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;touch-action:none}
+.r3d-err{color:var(--mu);padding:20px;text-align:center}
+.r3d-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--ln)}
+.r3d-ctl input[type=range]{flex:1 1 160px;accent-color:var(--acc)}
+.r3d-hint{position:absolute;left:50%;transform:translateX(-50%);bottom:110px;margin:0;font-size:12px;color:#fff;background:#0009;padding:4px 10px;border-radius:999px;pointer-events:none}
+/* Ganzes Spiel in 3D: liegt über der Draufsicht, die Zoomleiste bleibt bedienbar */
+.live3d{position:absolute;inset:0;z-index:2;background:#0b0f0d;border-radius:inherit;overflow:hidden}
+.live3d-stage{position:absolute;inset:0;touch-action:none}
+.live3d-cam{position:absolute;left:8px;bottom:8px;z-index:3;flex-wrap:wrap;max-width:calc(100% - 200px)}
+.live3d-cam button{font-size:12px;padding:5px 8px}
+.zoom{z-index:4}
+.r3d-open{z-index:4}
+.v3d-btn{font-weight:800;font-size:13px}
+.v3d-btn[aria-pressed=true]{background:#1c4a2c}

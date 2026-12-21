@@ -462,6 +462,13 @@ export class PitchRenderer {
     this.drawOverlay();
   }
 
+  /** Aktuelle Lage für die 3D-Ansicht: Spieler und Ball (z = Bogenhöhe wie in der Engine), Ballträger */
+  snapshot(): { players: { id: string; team: 'h' | 'g'; n: number; x: number; y: number; on: boolean }[]; ball: { x: number; y: number; z: number }; held: string | null } {
+    const players = [...this.pos].map(([id, p]) => ({ id, team: p.team, n: p.n, x: p.x, y: p.y, on: p.visible }));
+    const h = this.ball.held ? this.pos.get(this.ball.held) : undefined;
+    return { players, ball: h ? { x: h.x, y: h.y, z: 0 } : { x: this.ball.x, y: this.ball.y, z: this.ball.z }, held: h ? this.ball.held : null };
+  }
+
   private posOf(id: string): Vec | null { const p = this.pos.get(id); return p ? { x: p.x, y: p.y } : null; }
 
   private drawOverlay(): void {
