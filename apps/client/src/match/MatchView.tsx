@@ -12,7 +12,7 @@ import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
 import { PlayerCard } from './PlayerCard.tsx';
 import { kitVars, kitsOf, useKitText } from './kits.ts';
-import { Recorder, type Clip } from './replay.ts';
+import { Recorder, Timeline, type Clip } from './replay.ts';
 const Replay3D = lazy(() => import('./Replay3D.tsx'));
 const Live3D = lazy(() => import('./Live3D.tsx'));
 import { ICON, LiveTicker, SpeedButtons, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
@@ -65,6 +65,10 @@ const HIGHLIGHT = new Set<TickerLine['kind']>(['try', 'score', 'miss', 'card', '
 const CALLOUT = new Set<TickerLine['kind']>(['set', 'pen', 'card', 'try', 'score', 'miss', 'whistle', 'kick']);
 /** Ergebnisse (Versuch, Punkte, Fehlschuss) erst nach der Animation einblenden */
 const LATE = new Set<TickerLine['kind']>(['try', 'score', 'miss']);
+/** 3D zeitversetzt: Bis zu diesen Szenen rechnet der Autopilot voraus (Standardsituationen, Punkte, Pfiffe) */
+const BOUNDARY = new Set<TickerLine['kind']>(['set', 'pen', 'card', 'try', 'score', 'miss', 'whistle']);
+/** Höchstens so weit (ms Engine-Zeit) im Voraus rechnen; nachrechnen, wenn weniger als AHEAD_MIN übrig ist */
+const AHEAD_MAX = 60000, AHEAD_MIN = 1500;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? ms * 0.4 : ms));
 
 interface LogLine { key: number; phase: number; text: string; tone?: 'ok' | 'bad' }
@@ -142,6 +146,23 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const [tacticsOpen, setTacticsOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [final, setFinal] = useState<{ s: MatchState; simulated: boolean } | null>(null);
+  /**
+   * Grafik-Ticker in 3D läuft zeitversetzt: Der Autopilot rechnet bis zur nächsten Standardsituation voraus,
+   * die 3D-Ansicht spielt die Szenen ohne Pausen ab. Kommentar, Spielstand und Uhr erscheinen erst, wenn die Szene gezeigt wird.
+   */
+  const buffered = ticker && tickGfx && view3d;
+  const bufOn = useRef(false);
+  bufOn.current = buffered;
+  const [tl, setTl] = useState<Timeline | null>(null);
+  const tlRef = useRef<Timeline | null>(null);
+  const pending = useRef<{ at: number; apply: () => void }[]>([]);
+  const simState = useRef<MatchState | null>(null);
+  const waitStep = useRef(false);
+  /** Ein Befehl ist unterwegs, die Antwort steht noch aus (nie zwei Züge gleichzeitig anstoßen) */
+  const inFlight = useRef(false);
+  const playT = useRef(0);
+  const blockRef = useRef(false);
+  blockRef.current = tickPaused || tacticsOpen || confirmLeave || !!final;
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [score, setScore] = useState({ h: 0, g: 0 });
@@ -176,7 +197,10 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const play = useCallback(async (u: MatchUpdate) => {
     const r = rendRef.current;
     if (!r) return;
-    setBusy(true); setMode('idle'); setSel([]);
+    const buf = bufOn.current && tlRef.current;
+    inFlight.current = false;
+    simState.current = u.state;
+    if (!buf) { setBusy(true); setMode('idle'); setSel([]); }
     r.ensure(u.state);
     // Liveticker: Szene kommentieren, ohne Animationen und Würfelfenster
     const fast = tickerRef.current && !gfxRef.current;
@@ -191,7 +215,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const watchNow = tickerRef.current && gfxRef.current;
     if (lines.length && !watchNow) setTickLines(l => [...l, ...lines].slice(-400));
     const early = watchNow ? lines.find(l => CALLOUT.has(l.kind) && !LATE.has(l.kind)) : undefined;
-    if (early) setCallout({ line: early, key: Math.random() });
+    if (early && !buf) setCallout({ line: early, key: Math.random() });
     // Grafik-Ticker: Tempo „Schnell“ spielt die Animationen doppelt so schnell ab
     const mins = u.state.clock?.minutes ?? OFFICIAL_MINUTES, rate = playRate(mins) * (watching && tickSpeedRef.current === 'fast' ? 2 : 1);
     // Aufzeichnung für die 3D-Wiederholung (läuft auch im Textticker mit)
@@ -200,6 +224,31 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     let newClip = false;
     for (const ev of u.events) if (rc.feed(ev, u.state)) newClip = true;
     rc.last = u.state;
+    if (buf) {
+      // Zeitversetzt: Die Abschnitte stehen schon auf der Zeitachse (über rc.sink); alles Sichtbare wartet auf die 3D-Wiedergabe
+      const t0 = buf.end - u.events.reduce((a, ev) => a + (ev.type === 'anim' ? (ev.ms > 0 ? ev.ms : 900) : 0), 0);
+      const clipsNow = rc.clips;
+      if (early) pending.current.push({ at: t0, apply: () => setCallout({ line: early, key: Math.random() }) });
+      pending.current.push({ at: buf.end, apply: () => {
+        for (const ev of u.events) {
+          if (ev.type === 'log') setLog(l => [{ key: ++logKey.current, phase: ev.phase, text: ev.text, tone: ev.tone }, ...l].slice(0, 80));
+          else if (ev.type === 'banner') setBanner({ text: ev.text, key: Math.random() });
+        }
+        if (newClip) setClips(clipsNow);
+        if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
+        const late = lines.find(l => LATE.has(l.kind));
+        if (late) setCallout({ line: late, key: Math.random() });
+        r.setFlip(screenFlip(u.state)); r.sync(u.state); played.current = 0;
+        setFlipped(screenFlip(u.state)); setState(u.state); setScore(u.state.score);
+        if (u.state.clock?.over && !overShown.current) { overShown.current = true; setFinal({ s: u.state, simulated: false }); }
+      } });
+      simState.current = u.state;
+      // Bis zur nächsten Standardsituation (oder höchstens eine Minute) vorausrechnen, dann warten, bis die Wiedergabe aufholt
+      const stop = u.state.clock?.over || !!u.state.flags.restart || lines.some(l => BOUNDARY.has(l.kind));
+      if (!stop && buf.end - playT.current < AHEAD_MAX) setTimeout(() => stepAhead.current(), 0);
+      else waitStep.current = true;
+      return;
+    }
     for (const ev of u.events) {
       if (fast && (ev.type === 'anim' || ev.type === 'wait' || ev.type === 'duel' || ev.type === 'banner')) continue;
       if (watching && ev.type === 'duel') continue;
@@ -254,6 +303,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const send = useCallback((cmd: Command) => {
     if (ui.current.busy) return;
     setBusy(true); setMode('idle');
+    inFlight.current = true;
     client.send(cmd);
   }, [client]);
 
@@ -372,15 +422,52 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     let alive = true;
     client.start(
       u => { queue.current = queue.current.then(() => (alive ? play(u) : undefined)); },
-      msg => { say(msg); setBusy(false); },
+      msg => { say(msg); setBusy(false); inFlight.current = false; if (bufOn.current) waitStep.current = true; },
     ).catch(() => {});
     return () => { alive = false; client.close(); r.destroy(); rendRef.current = null; };
   }, [client, play, say, tapPlayer, target]);
 
+  /* ---------- 3D zeitversetzt: vorausrechnen und Szenen freigeben ---------- */
+
+  const stepAhead = useRef(() => {});
+  stepAhead.current = () => {
+    const s0 = simState.current;
+    if (!bufOn.current || !s0 || s0.clock?.over) return;
+    if (blockRef.current || inFlight.current) { waitStep.current = true; return; }
+    waitStep.current = false;
+    inFlight.current = true;
+    tickRng.current ??= new Rng((s0.seed * 7 + 13) | 0);
+    client.send(autoStep(s0, tickRng.current));
+  };
+  const onTime = useCallback((t: number) => {
+    playT.current = t;
+    const p = pending.current;
+    while (p.length && p[0].at <= t + 1) p.shift()!.apply();
+    const end = tlRef.current?.end ?? 0;
+    if (waitStep.current && end - t < AHEAD_MIN) stepAhead.current();
+  }, []);
+  useEffect(() => {
+    if (buffered) {
+      const t = new Timeline();
+      t.push(rec.current.still());
+      rec.current.sink = g => t.push(g);
+      tlRef.current = t; setTl(t);
+      pending.current = []; playT.current = 0;
+      simState.current ??= ui.current.state; waitStep.current = true;
+      return;
+    }
+    if (!tlRef.current) return;
+    // Zurück zur Draufsicht: alles schon Berechnete sofort zeigen
+    rec.current.sink = null; tlRef.current = null; setTl(null);
+    const p = pending.current; pending.current = [];
+    for (const x of p) x.apply();
+    waitStep.current = false;
+  }, [buffered]);
+
   /* ---------- Liveticker: Autopilot Zug für Zug ---------- */
 
   useEffect(() => {
-    if (!ticker || tickPaused || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over) return;
+    if (buffered || !ticker || tickPaused || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over) return;
     const t = setTimeout(() => {
       const s = ui.current.state;
       if (!s || ui.current.busy) return;
@@ -388,7 +475,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       send(autoStep(s, tickRng.current));
     }, state.phase === 0 ? 600 : TICK_DELAY[tickSpeed]);
     return () => clearTimeout(t);
-  }, [ticker, tickPaused, busy, state, final, tacticsOpen, confirmLeave, tickSpeed, send]);
+  }, [buffered, ticker, tickPaused, busy, state, final, tacticsOpen, confirmLeave, tickSpeed, send]);
 
   /* ---------- Tastatur ---------- */
 
@@ -757,7 +844,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
                 <span>{state.wind.s} km/h</span>
               </div>
             )}
-            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits} /></Suspense>}
+            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits}
+              buf={buffered && tl ? { tl, roster: () => rec.current.roster, rate: playRate(state?.clock?.minutes ?? OFFICIAL_MINUTES) * (tickSpeed === 'fast' ? 2 : 1), paused: blockRef.current, onTime } : null} /></Suspense>}
             {clips.length > 0 && <button className="r3d-open" onClick={() => openReplay(clips.length - 1)} title="Die letzten Sekunden vor dem Versuch in 3D, mit Kamerafahrt und Zeitlupe">🎥 Try in 3D{clips.length > 1 ? ` (${clips.length})` : ''}</button>}
             <div className="zoom" role="group" aria-label="Zoom">
               <button onClick={() => rendRef.current?.zoomBy(1.4)} disabled={zoom >= ZOOM_MAX} aria-label="Hineinzoomen" title="Hineinzoomen (auch Mausrad oder zwei Finger)">+</button>

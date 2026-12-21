@@ -73,7 +73,20 @@ export class Recorder {
     return this.held >= 0 ? { x: this.pos[this.held * 2], y: this.pos[this.held * 2 + 1] } : { ...this.ball };
   }
 
+  /** Ganzes Spiel in 3D (zeitversetzt): bekommt jeden neuen Abschnitt */
+  sink: ((g: Segment) => void) | null = null;
+
+  /** Spieler in der Reihenfolge der Positionsfelder */
+  get roster(): RPlayer[] { return this.players; }
+
+  /** Ruhende Ausgangslage als Abschnitt (Start der zeitversetzten 3D-Ansicht) */
+  still(ms = 300): Segment {
+    const a = this.snap(), b = this.ballAt();
+    return { ms, ease: 'lin', a, b: a, held: this.held, ball0: b, ball1: b, h: 0 };
+  }
+
   private push(seg: Segment): void {
+    this.sink?.(seg);
     this.segs.push(seg);
     let t = 0;
     for (let i = this.segs.length - 1; i >= 0; i--) { t += this.segs[i].ms; if (t > KEEP_MS) { this.segs.splice(0, i); break; } }
@@ -176,3 +189,73 @@ export function frameAt(c: Clip, t: number, out: Float32Array): { x: number; y: 
 }
 
 export const clipMs = (c: Clip): number => c.segs.reduce((a, g) => a + g.ms, 0);
+
+/** Größter Abstand eines Spielers zwischen zwei Lagen */
+function jump(a: number[], b: number[]): number {
+  let d = 0;
+  for (let j = 0; j + 1 < Math.min(a.length, b.length); j += 2) {
+    const v = Math.hypot(a[j] - b[j], a[j + 1] - b[j + 1]);
+    if (Number.isFinite(v) && v > d) d = v;
+  }
+  return d;
+}
+/** Dauer eines eingefügten Laufwegs: zügiges Traben (9 m/s), mindestens 0,3 s, höchstens 2,5 s */
+const walkMs = (d: number): number => Math.min(2500, Math.max(300, (d / 9) * 1000));
+
+/**
+ * Zeitachse für das ganze Spiel in 3D: Die Abschnitte mehrerer Züge hängen lückenlos hintereinander,
+ * die Laufwege werden über die Abschnittsgrenzen hinweg geglättet (Hermite-Spline mit Tempo aus den Nachbarabschnitten),
+ * so laufen die Spieler ohne Anhalten zwischen den Zügen.
+ */
+export class Timeline {
+  segs: Segment[] = [];
+  starts: number[] = [];
+  end = 0;
+
+  push(g: Segment): void {
+    // Sprung zwischen zwei Zügen (die Engine stellt neu auf, ohne zu animieren): als eigenen Laufweg einfügen
+    const last = this.segs[this.segs.length - 1];
+    if (last) {
+      const d = jump(last.b, g.a);
+      if (d > 0.3) this.add({ ms: walkMs(d), ease: 'io', a: last.b, b: g.a, held: g.held, ball0: last.ball1, ball1: g.ball0, h: 0 });
+    }
+    // Neuaufstellung ohne Animation (ms 0): die Spieler laufen auf ihre Plätze
+    this.add(g.ms > 0 ? g : { ...g, ms: walkMs(jump(g.a, g.b)) });
+  }
+
+  private add(g: Segment): void {
+    this.starts.push(this.end);
+    this.segs.push(g);
+    this.end += g.ms;
+  }
+
+  private find(t: number): number {
+    let lo = 0, hi = this.segs.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.starts[mid] <= t) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+
+  /** Lage zur Zeit t: Spielerpositionen in out (Index wie Recorder.roster), Ball mit Höhe in m */
+  frame(t: number, out: Float32Array): { x: number; y: number; z: number; held: number } | null {
+    if (!this.segs.length) return null;
+    t = Math.max(0, Math.min(this.end, t));
+    const i = this.find(t), g = this.segs[i], u = Math.min(1, Math.max(0, (t - this.starts[i]) / g.ms));
+    const prev = this.segs[i - 1], next = this.segs[i + 1];
+    const n = Math.min(out.length, g.a.length);
+    const h00 = 2 * u ** 3 - 3 * u ** 2 + 1, h10 = u ** 3 - 2 * u ** 2 + u, h01 = -2 * u ** 3 + 3 * u ** 2, h11 = u ** 3 - u ** 2;
+    for (let j = 0; j < out.length; j++) {
+      if (j >= n) { out[j] = NaN; continue; }
+      const p1 = g.a[j], p2 = g.b[j];
+      if (Number.isNaN(p1) || Number.isNaN(p2)) { out[j] = Number.isNaN(p2) ? p1 : p2; continue; }
+      // Tempo am Anfang und Ende aus den Nachbarabschnitten, nur wenn der Weg dort nahtlos weitergeht
+      const p0 = prev && Math.abs((prev.b[j] ?? NaN) - p1) < 0.05 && !Number.isNaN(prev.a[j]) ? prev.a[j] : NaN;
+      const p3 = next && Math.abs((next.a[j] ?? NaN) - p2) < 0.05 && !Number.isNaN(next.b[j]) ? next.b[j] : NaN;
+      const m1 = Number.isNaN(p0) ? (p2 - p1) * 0.5 : ((p2 - p0) / (prev.ms + g.ms)) * g.ms;
+      const m2 = Number.isNaN(p3) ? (p2 - p1) * 0.5 : ((p3 - p1) / (g.ms + next.ms)) * g.ms;
+      out[j] = h00 * p1 + h10 * m1 + h01 * p2 + h11 * m2;
+    }
+    if (g.held >= 0 && g.held * 2 + 1 < out.length) return { x: out[g.held * 2], y: out[g.held * 2 + 1], z: 1, held: g.held };
+    const x = g.ball0.x + (g.ball1.x - g.ball0.x) * u, y = g.ball0.y + (g.ball1.y - g.ball0.y) * u;
+    return { x, y, z: 1 + Math.max(0, g.h * 6 * 4 * u * (1 - u)) - (g.h >= 0.5 ? 0.8 * u : 0), held: -1 };
+  }
+}
