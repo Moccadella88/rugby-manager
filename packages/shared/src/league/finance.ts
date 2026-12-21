@@ -1,0 +1,224 @@
+/**
+ * Finanzen des eigenen Vereins: Verträge, Marktwerte, Vereinshistorie der Spieler, Budget,
+ * Transferliste und Leihliste. Alle Beträge in Tausend Euro (T€).
+ *
+ * Grundstock für spätere Vertragsverhandlungen, Transfers und Leihgeschäfte: Verlängerungen
+ * sind schon spielbar; Spieler auf der Transfer- oder Leihliste bekommen Interesse angezeigt,
+ * Angebote anderer Vereine folgen in einer späteren Ausbaustufe.
+ */
+import { overall, salaryOf, type Squad, type SquadPlayer } from '../squad.ts';
+import { RuleError } from '../match/rules.ts';
+import { COUNTRIES } from './world.ts';
+import { LEAGUE_TEAMS, teamById, tierTeamIds } from './teams.ts';
+import type { Season } from './season.ts';
+
+export interface Contract {
+  /** Gehalt in T€ pro Jahr */
+  salary: number;
+  /** Vertrag läuft bis zum 30. Juni dieses Jahres */
+  until: number;
+  /** Im Verein seit (Jahr) */
+  since: number;
+  /** Ausstiegsklausel in T€ (nur bei manchen Verträgen) */
+  clause?: number;
+}
+
+export type MarketStatus = 'transfer' | 'loan';
+export const MARKET_LABEL: Record<MarketStatus, string> = { transfer: 'Transferliste', loan: 'Leihliste' };
+
+export interface LedgerEntry { date: string; text: string; amount: number }
+
+export interface Finances {
+  v: 1;
+  /** Kontostand T€ */
+  balance: number;
+  /** Gehaltsbudget pro Jahr T€ (Obergrenze für die Summe der Gehälter) */
+  wageBudget: number;
+  /** Transferbudget T€ */
+  transferBudget: number;
+  contracts: Record<string, Contract>;
+  /** Spieler auf der Transfer- oder Leihliste */
+  market: Record<string, MarketStatus>;
+  /** Buchungen und Vertragsereignisse, neueste zuerst */
+  ledger: LedgerEntry[];
+}
+
+const hash = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const r5 = (v: number) => Math.round(v / 5) * 5;
+
+/** Jahr, in dem die laufende Saison endet (Saison 2026/27 → 2027) */
+export function seasonEnd(s: Pick<Season, 'date'>): number {
+  const [y, m] = s.date.split('-').map(Number);
+  return m >= 7 ? y + 1 : y;
+}
+
+/** Restlaufzeit in Spielzeiten (0 = läuft am Saisonende aus) */
+export const yearsLeft = (c: Contract, end: number): number => Math.max(0, c.until - end);
+
+/** Vertrag bei Spielbeginn: Laufzeit 1 bis 4 Jahre, junge Talente und Stars länger gebunden */
+export function initialContract(p: SquadPlayer, age: number, end: number): Contract {
+  const h = hash(p.name + '#contract');
+  const ovr = overall(p);
+  const len = clamp(1 + (h % 3) + (age <= 23 || ovr >= 70 ? 1 : 0) - (age >= 32 ? 1 : 0), 1, 4);
+  const until = end + len - 1;
+  const since = Math.max(end - 1 - ((h >>> 4) % 6), end - 1 - Math.max(0, age - 19));
+  const salary = p.salary ?? salaryOf(p, age, true);
+  return { salary, until, since, ...(ovr >= 68 && h % 3 === 0 ? { clause: r5(salary * 6) } : {}) };
+}
+
+/** Stadionkapazität des Vereins (eigener Verein: aus seinen Daten) */
+const capacityOf = (user: string): number => { try { return teamById(user).capacity; } catch { return 5000; } };
+
+/** Einnahmen pro Saison (Prognose) in T€: Zuschauer, Sponsoren, TV/Verband */
+export function incomeForecast(season: Season): { label: string; amount: number }[] {
+  const cap = capacityOf(season.user);
+  const home = season.fixtures.filter(f => f.home === season.user && f.stage === 'league').length;
+  const tier = season.league?.tier ?? 1, country = season.league?.country ?? 'fr';
+  const tv = { fr: [9000, 2200, 400], de: [250, 80, 20], en: [6000, 1500, 300] }[country][tier - 1];
+  const ticket = { fr: 24, de: 12, en: 26 }[country];
+  return [
+    { label: `Zuschauer (${home} Heimspiele, ${Math.round(cap * 0.82).toLocaleString('de-DE')} im Schnitt)`, amount: r5((cap * 0.82 * ticket * home) / 1000) },
+    { label: 'Sponsoren und Trikotwerbung', amount: r5(cap * 0.35 + tv * 0.5) },
+    { label: 'TV-Gelder und Verband', amount: tv },
+  ];
+}
+
+/** Gehaltssumme aller Verträge pro Jahr */
+export const payroll = (f: Finances): number => Object.values(f.contracts).reduce((a, c) => a + c.salary, 0);
+
+/** Finanzen bei Spielbeginn (oder für alte Spielstände): Verträge für alle Spieler, Budget nach Liga und Stadion */
+export function createFinances(squad: Squad, ages: Record<string, number>, season: Season): Finances {
+  const end = seasonEnd(season);
+  const contracts: Record<string, Contract> = {};
+  for (const p of squad.players) contracts[p.id] = initialContract(p, ages[p.id] ?? p.age ?? 26, end);
+  const sum = Object.values(contracts).reduce((a, c) => a + c.salary, 0);
+  const income = incomeForecast(season).reduce((a, x) => a + x.amount, 0);
+  return {
+    v: 1,
+    balance: r5(Math.max(300, income * 0.25)),
+    wageBudget: r5(sum * 1.08),
+    transferBudget: r5(Math.max(100, income * 0.08)),
+    contracts, market: {},
+    ledger: [{ date: season.date, text: 'Saisonstart: Budget vom Vorstand freigegeben', amount: 0 }],
+  };
+}
+
+/** Fehlende Verträge ergänzen (neue Spieler, alte Stände) */
+export function syncFinances(f: Finances, squad: Squad, ages: Record<string, number>, season: Season): Finances {
+  const end = seasonEnd(season);
+  const missing = squad.players.filter(p => !f.contracts[p.id]);
+  if (!missing.length) return f;
+  const contracts = { ...f.contracts };
+  for (const p of missing) contracts[p.id] = initialContract(p, ages[p.id] ?? p.age ?? 26, end);
+  return { ...f, contracts };
+}
+
+/**
+ * Marktwert in T€: Qualität, Alter und Restlaufzeit. Ein auslaufender Vertrag drückt den Wert,
+ * denn im Sommer kann der Spieler ablösefrei gehen.
+ */
+export function marketValue(p: SquadPlayer, age: number, c: Contract | undefined, end: number): number {
+  const q = Math.max(0, overall(p) - 35);
+  const base = 20 + q * q * 0.9;
+  const ageF = age <= 21 ? 1.3 : age <= 25 ? 1.2 : age <= 29 ? 1 : age <= 32 ? 0.6 : 0.3;
+  const formF = 0.85 + (p.form / 100) * 0.3;
+  const yl = c ? yearsLeft(c, end) : 1;
+  const contractF = yl === 0 ? 0.35 : yl === 1 ? 0.75 : 1;
+  return r5(base * ageF * formF * contractF);
+}
+
+/** Loyalität 0–1 (fest je Spieler): wie leicht er sich bei Verhandlungen mit etwas weniger zufriedengibt */
+export const loyaltyOf = (p: { name: string }): number => (hash(p.name + '#loyal') % 100) / 100;
+
+/**
+ * Gehaltsforderung für eine Verlängerung um years Jahre: Marktgehalt aus der aktuellen Stärke,
+ * gute Form erhöht sie, ältere Spieler wollen für lange Verträge mehr Sicherheit (Aufschlag).
+ */
+export function salaryDemand(p: SquadPlayer, age: number, years: number): number {
+  const base = salaryOf(p, age, true);
+  const form = 1 + (p.form - 50) / 250;
+  const long = age >= 30 && years >= 3 ? 1.1 : years >= 3 ? 0.97 : 1;
+  return r5(base * form * long);
+}
+
+export type OfferAnswer = { ok: true; text: string } | { ok: false; text: string; demand: number };
+
+/** Antwort auf ein Angebot: ab der Forderung sicher, bis 10 % darunter nur bei loyalen Spielern */
+export function answerOffer(p: SquadPlayer, age: number, years: number, salary: number): OfferAnswer {
+  const demand = salaryDemand(p, age, years);
+  if (years < 1 || years > 5) return { ok: false, text: 'Verträge laufen 1 bis 5 Jahre.', demand };
+  if (age >= 34 && years > 2) return { ok: false, text: `${p.name} will in seinem Alter höchstens noch zwei Jahre unterschreiben.`, demand };
+  if (salary >= demand) return { ok: true, text: `${p.name} ist einverstanden und unterschreibt.` };
+  const gap = salary / demand;
+  if (gap >= 0.9 && loyaltyOf(p) >= 0.5) return { ok: true, text: `${p.name} fühlt sich dem Verein verbunden und unterschreibt etwas unter seiner Forderung.` };
+  return { ok: false, text: `${p.name} lehnt ab. Er fordert ${demand.toLocaleString('de-DE')} T€ pro Jahr.`, demand };
+}
+
+/** Vertrag verlängern: prüft Antwort des Spielers und Gehaltsbudget, liefert die neuen Finanzen */
+export function extendContract(f: Finances, p: SquadPlayer, age: number, years: number, salary: number, season: Season): { fin: Finances; text: string } {
+  const c = f.contracts[p.id];
+  if (!c) throw new RuleError('Kein Vertrag gefunden.');
+  const ans = answerOffer(p, age, years, salary);
+  if (!ans.ok) throw new RuleError(ans.text);
+  const newSum = payroll(f) - c.salary + salary;
+  if (newSum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${newSum.toLocaleString('de-DE')} von ${f.wageBudget.toLocaleString('de-DE')} T€ pro Jahr.`);
+  const end = seasonEnd(season);
+  const until = end + years;
+  const contracts = { ...f.contracts, [p.id]: { ...c, salary, until } };
+  const entry = { date: season.date, text: `Vertrag mit ${p.name} bis 30.6.${until} verlängert (${salary.toLocaleString('de-DE')} T€ pro Jahr)`, amount: 0 };
+  return { fin: { ...f, contracts, ledger: [entry, ...f.ledger].slice(0, 50) }, text: ans.text };
+}
+
+/** Spieler auf die Transfer- oder Leihliste setzen bzw. herunternehmen (null) */
+export function setMarket(f: Finances, p: SquadPlayer, status: MarketStatus | null, season: Season): Finances {
+  const market = { ...f.market };
+  const was = market[p.id];
+  if (status) market[p.id] = status; else delete market[p.id];
+  const text = status ? `${p.name} auf die ${MARKET_LABEL[status]} gesetzt` : `${p.name} von der ${MARKET_LABEL[was ?? 'transfer']} genommen`;
+  return { ...f, market, ledger: [{ date: season.date, text, amount: 0 }, ...f.ledger].slice(0, 50) };
+}
+
+/** Wie viele Vereine einen gelisteten Spieler beobachten (fest je Spieler, mehr bei hohem Marktwert) */
+export function interestOf(p: SquadPlayer, value: number): number {
+  return clamp(Math.round(value / 400) + (hash(p.name + '#interest') % 3), 0, 6);
+}
+
+/* ---------- Vereinshistorie ---------- */
+
+export interface CareerStep { from: number; to: number | null; club: string; games: number; tries: number; loan?: boolean }
+
+/** Erfundene Vereine anderer Länder und Ligen für die Historie */
+function pastClubs(): string[] {
+  const out = LEAGUE_TEAMS.map(t => t.name);
+  for (const c of COUNTRIES) for (let t = 1; t <= c.tiers.length; t++) {
+    if (c.id === 'fr' && t === 1) continue;
+    for (const id of tierTeamIds(c.id, t).slice(0, 4)) { try { out.push(teamById(id).name); } catch { /* übersprungen */ } }
+  }
+  return out;
+}
+let CLUBS: string[] | null = null;
+
+/** Laufbahn: Profi ab etwa 19, davor bis zu drei frühere Vereine (eine Station oft als Leihe), dann der eigene Verein */
+export function careerOf(p: SquadPlayer, age: number, c: Contract | undefined, end: number, userClub: string): CareerStep[] {
+  CLUBS ??= pastClubs();
+  const h = hash(p.name + '#career');
+  const since = c?.since ?? end - 1;
+  const start = since - Math.max(0, age - (end - since) - 19);
+  const tryRate = p.natural >= 11 ? 0.35 : p.natural >= 9 ? 0.15 : p.natural === 8 || p.natural === 7 ? 0.12 : 0.05;
+  const perYear = clamp(Math.round(8 + (overall(p) - 40) / 3), 4, 22);
+  const steps: CareerStep[] = [];
+  let y = start, i = 0;
+  // Bis zu fünf Stationen von 1 bis 4 Jahren; die letzte reicht bis zum Wechsel zum eigenen Verein
+  while (y < since && i < 5) {
+    const len = i === 4 ? since - y : Math.min(since - y, 1 + ((h >>> (i * 4)) % 4));
+    if (len <= 0) break;
+    const club = CLUBS[(h >>> (i * 5 + 3)) % CLUBS.length];
+    const games = Math.round(perYear * len * (0.6 + ((h >>> (i + 7)) % 5) / 10));
+    steps.push({ from: y, to: y + len, club: club === userClub ? CLUBS[(h + 1) % CLUBS.length] : club, games, tries: Math.round(games * tryRate), loan: i === 0 && age <= 25 && len === 1 && h % 2 === 0 });
+    y += len; i++;
+  }
+  const here = Math.round(perYear * Math.max(0, end - 1 - since));
+  steps.push({ from: since, to: null, club: userClub, games: here, tries: Math.round(here * tryRate) });
+  return steps.reverse();
+}

@@ -22,7 +22,7 @@ const SECTIONS: { id: SectionId; title: string; from: number; to: number }[] = [
 ];
 
 /** Gesamtspielstärke als Ampel (etwa 40 schwach bis 70 Spitze) */
-function OvrChip({ v }: { v: number }) {
+export function OvrChip({ v }: { v: number }) {
   return <span className="ovr" style={ampelStyle(Math.max(1, Math.min(100, (v - 40) * 3.3)))} title={`Gesamtspielstärke: ${v} von 100 (Durchschnitt aller Werte mit Trainingsstand)`}><small>Stärke</small> {v}</span>;
 }
 
@@ -30,7 +30,7 @@ function OvrChip({ v }: { v: number }) {
 const pct = (v: number, r: { min?: number; max: number }) => Math.max(4, Math.min(100, ((v - (r.min ?? 0)) / (r.max - (r.min ?? 0))) * 100));
 
 /** Form als Ampel: Rot (schlecht) über Gelb (50) bis Grün (gut), stufenlos */
-function FormChip({ form }: { form: number }) {
+export function FormChip({ form }: { form: number }) {
   return <span className="form" style={ampelStyle(form)} title={`Aktuelle Form: ${form} von 100`}>{form} · {formLabel(form)}</span>;
 }
 
@@ -56,6 +56,10 @@ interface Props {
   club?: Club;
   error?: string | null;
   onTraining?: () => void;
+  /** Spielerdetails öffnen (Reiter: Übersicht oder Vertrag) */
+  onPlayer?: (id: string, tab?: 'overview' | 'contract') => void;
+  /** Finanzbereich öffnen */
+  onFinance?: () => void;
 }
 
 /** Frische und Verletzung als kleiner Hinweis in der Zeile */
@@ -75,7 +79,7 @@ function ModChip({ m }: { m?: { morale: number; focus: number } }) {
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mods, lineup, onChange, onReset, onStart, onTicker, onWatch, minutes, onMinutes, club, error, onTraining }: Props) {
+export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mods, lineup, onChange, onReset, onStart, onTicker, onWatch, minutes, onMinutes, club, error, onTraining, onPlayer, onFinance }: Props) {
   const [sel, setSel] = useState<string[]>([]);
   const [open, setOpen] = useState<Record<SectionId, boolean>>({ start: true, bench: true, res: false });
   /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
@@ -144,6 +148,7 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
         {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>{res ? 'Einwechseln' : 'Tauschen'}</button>}
         {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
         {on && sel.length === 1 && <PlayerDetails p={p} ovr={strength(p)} />}
+        {on && sel.length === 1 && onPlayer && <div className="lu-links"><button className="ghost sm" onClick={() => onPlayer(id)}>Spielerdetails ▸</button><button className="ghost sm" onClick={() => onPlayer(id, 'contract')}>Vertrag ▸</button></div>}
       </li>
     );
   };
@@ -177,7 +182,7 @@ export function LineupView({ squad, opponent, context = 'Freundschaftsspiel', mo
             <span>Form der Startformation: <b>{Math.round(avgForm)}</b></span>
             <span>Scrum-Packung: <b>{kg} kg</b></span>
             <span>Lineout-Springer: <b>{jumper.name} ({jumper.ht} cm)</b></span>
-            <span title="Summe aller Jahresgehälter des Kaders">Gehälter: <b>{(payroll / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. € pro Jahr</b></span>
+            <span title="Summe aller Jahresgehälter des Kaders">Gehälter: <b>{(payroll / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. € pro Jahr</b>{onFinance && <> · <button className="linkish" onClick={onFinance}>Finanzen ▸</button></>}</span>
             <span>{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
             <span className={leaders >= LEADER_CROWD ? 'warn' : ''} title="1 bis 2 Führungsspieler in der Startformation: +0,25 Moral. Ab 3 gibt es Reibereien: −0,25.">Führungsspieler: <b>{leaders}</b>{leaders === 0 ? ' (kein Bonus)' : leaders >= LEADER_CROWD ? ' · zu viele, Reibereien (−0,25 Moral)' : ' · +0,25 Moral'}</span>
           </div>

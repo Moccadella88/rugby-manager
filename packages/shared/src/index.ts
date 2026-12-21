@@ -31,3 +31,4 @@ export * from './match/kicking.ts';
 export * from './match/fieldpos.ts';
 export * from './league/world.ts';
 export * from './league/newgame.ts';
+export * from './league/finance.ts';

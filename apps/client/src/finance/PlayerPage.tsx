@@ -1,0 +1,211 @@
+import { useState, type JSX } from 'react';
+import {
+  MARKET_LABEL, RATING_KEYS, RuleError, STAT_LABELS, answerOffer, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
+  marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentHint, teamById, yearsLeft,
+  type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
+} from '@rugby/shared';
+import { FormChip, OvrChip } from '../lineup/LineupView.tsx';
+import { TraitList } from '../ui/TraitChips.tsx';
+
+export type PlayerTab = 'overview' | 'ratings' | 'form' | 'contract' | 'history';
+const TABS: [PlayerTab, string][] = [['overview', 'Übersicht'], ['ratings', 'Werte'], ['form', 'Form & Fitness'], ['contract', 'Vertrag'], ['history', 'Vereinshistorie']];
+
+const T = (v: number) => `${v.toLocaleString('de-DE')} T€`;
+const club$ = (c: Season) => { try { return teamById(c.user).name; } catch { return 'Eigener Verein'; } };
+
+interface Props {
+  season: Season;
+  club: Club;
+  fin: Finances;
+  id: string;
+  tab: PlayerTab;
+  onTab: (t: PlayerTab) => void;
+  onPlayer: (id: string) => void;
+  onFin: (f: Finances) => void;
+  onBack: () => void;
+  backLabel: string;
+  onFinance: (tab: 'contracts' | 'market', id?: string) => void;
+  onLineup: () => void;
+}
+
+/** Spielerdetails mit Reitern: Übersicht, Werte, Form, Vertrag, Vereinshistorie. Querverweise zu Finanzen und Kader. */
+export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin, onBack, backLabel, onFinance, onLineup }: Props) {
+  const players = club.squad.players;
+  const idx = Math.max(0, players.findIndex(p => p.id === id));
+  const p: SquadPlayer = players[idx];
+  const d = club.dev[p.id], age = d?.age ?? p.age ?? 26;
+  const c = fin.contracts[p.id], end = seasonEnd(season);
+  const value = marketValue(p, age, c, end);
+  const r = club.rt[p.id];
+  const ovr = r ? Math.round(RATING_KEYS.reduce((a, k) => a + r[k], 0) / RATING_KEYS.length) : 50;
+  const sc = season.scorers[`${season.user}:${p.id}`] ?? { tries: 0, points: 0 };
+  const st = fin.market[p.id];
+
+  const bar = (label: string, v: number, max: number, txt?: string) => (
+    <div className="st" key={label}><span>{label}</span><i><em style={{ width: `${Math.max(2, (v / max) * 100)}%` }} /></i><b>{txt ?? v}</b></div>
+  );
+  const fact = (k: string, v: JSX.Element | string | number) => <div className="pd-fact"><small>{k}</small><b>{v}</b></div>;
+
+  let body: JSX.Element;
+  if (tab === 'ratings') {
+    body = (
+      <div className="panel">
+        <h2>Werte</h2>
+        <TraitList traits={p.traits} />
+        <p className="muted">✋ {handText(p)} · 🦶 {footText(p)} · Talent: {talentHint(club, p.id)}</p>
+        {RATING_KEYS.map(k => bar(STAT_LABELS[k], Math.round(r?.[k] ?? ratingOf(p, k)), 100))}
+        {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
+        {bar('Kickweite', kickRange(p), 50, `${kickRange(p)} m`)}
+      </div>
+    );
+  } else if (tab === 'form') {
+    const mods = season.mods.filter(m => m.player === p.id && m.until >= season.date);
+    body = (
+      <div className="panel">
+        <h2>Form & Fitness</h2>
+        <div className="pd-facts">
+          {fact('Form', <FormChip form={p.form} />)}
+          {fact('Frische', `${Math.round(d?.fresh ?? 100)} %`)}
+          {fact('Kondition', Math.round(d?.cond ?? 50))}
+          {fact('Konstitution', d?.kon ?? '–')}
+          {fact('Saison: Versuche', sc.tries)}
+          {fact('Saison: Punkte', sc.points)}
+        </div>
+        {bar('Form', p.form, 100, `${p.form} · ${formLabel(p.form)}`)}
+        {bar('Frische', d?.fresh ?? 100, 100, `${Math.round(d?.fresh ?? 100)} %`)}
+        {bar('Kondition', d?.cond ?? 50, 100, String(Math.round(d?.cond ?? 50)))}
+        {d?.injury ? <p className="tr-err">Verletzt: {d.injury.what}, noch {d.injury.weeks} Woche{d.injury.weeks === 1 ? '' : 'n'}.</p> : <p className="muted">Einsatzbereit.{(d?.fresh ?? 100) < 70 ? ' Unter 70 % Frische: schwächer und höheres Verletzungsrisiko.' : ''}</p>}
+        {mods.length ? <><h3>Besondere Ereignisse</h3><ul className="pd-list">{mods.map((m, i) => <li key={i}>{m.label}{m.morale ? ` · Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : ''}{m.focus ? ` · Konzentration −${Math.abs(m.focus)}` : ''}</li>)}</ul></> : null}
+      </div>
+    );
+  } else if (tab === 'contract') {
+    body = <ContractTab season={season} fin={fin} p={p} age={age} onFin={onFin} onFinance={onFinance} />;
+  } else if (tab === 'history') {
+    const car = careerOf(p, age, c, end, club$(season));
+    body = (
+      <div className="panel">
+        <h2>Vereinshistorie</h2>
+        <table className="pd-table">
+          <thead><tr><th>Zeitraum</th><th>Verein</th><th>Spiele</th><th>Versuche</th></tr></thead>
+          <tbody>{car.map((s, i) => (
+            <tr key={i} className={s.to === null ? 'cur' : ''}>
+              <td>{s.from}{s.to === null ? ' bis heute' : `–${s.to}`}</td>
+              <td>{s.club}{s.loan ? <small className="muted"> (Leihe)</small> : null}</td>
+              <td>{s.games}</td>
+              <td>{s.tries + (s.to === null ? sc.tries : 0)}</td>
+            </tr>))}</tbody>
+        </table>
+        <p className="muted">Profi seit {car[car.length - 1].from}, {car.reduce((a, s) => a + s.games, 0)} Spiele vor dieser Saison. Versuche der laufenden Saison sind eingerechnet.</p>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="panel">
+        <h2>Übersicht</h2>
+        <div className="pd-facts">
+          {fact('Position', naturalPos(p))}
+          {fact('Alter', `${age} Jahre`)}
+          {fact('Größe / Gewicht', `${p.ht} cm · ${p.wt} kg`)}
+          {fact('Stärke', <OvrChip v={ovr} />)}
+          {fact('Form', <FormChip form={p.form} />)}
+          {fact('Marktwert', T(value))}
+          {fact('Gehalt', c ? `${T(c.salary)} / Jahr` : '–')}
+          {fact('Vertrag bis', c ? `30.6.${c.until}` : '–')}
+        </div>
+        <TraitList traits={p.traits} />
+        {st && <p className="pd-flag">Auf der {MARKET_LABEL[st]} · {interestOf(p, value)} Vereine beobachten ihn</p>}
+        {c && yearsLeft(c, end) === 0 && <p className="warn">Der Vertrag läuft am Saisonende aus. <button className="linkish" onClick={() => onTab('contract')}>Jetzt verlängern ▸</button></p>}
+        <div className="pd-links">
+          <button className="ghost" onClick={onLineup}>Zur Aufstellung</button>
+          <button className="ghost" onClick={() => onFinance('contracts', p.id)}>Verträge im Finanzbereich ▸</button>
+        </div>
+      </div>
+    );
+  }
+
+  const prev = players[(idx - 1 + players.length) % players.length], next = players[(idx + 1) % players.length];
+  return (
+    <>
+      <header className="top">
+        <div className="ttl"><h1>{p.name}</h1><p>{naturalPos(p)} · {age} Jahre · {club$(season)}</p></div>
+        <div className="btns">
+          <button className="ghost" onClick={onBack}>← {backLabel}</button>
+          <button className="ghost" onClick={() => onPlayer(prev.id)} aria-label={`Vorheriger Spieler: ${prev.name}`}>‹ {prev.name}</button>
+          <button className="ghost" onClick={() => onPlayer(next.id)} aria-label={`Nächster Spieler: ${next.name}`}>{next.name} ›</button>
+        </div>
+      </header>
+      <main className="game pd">
+        <section>
+          <div className="tabs" role="tablist" aria-label="Spielerdetails">
+            {TABS.map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => onTab(t)}>{l}</button>)}
+          </div>
+          {body}
+        </section>
+        <aside>
+          <div className="panel">
+            <h2>Kurzprofil</h2>
+            <p className="pd-big"><OvrChip v={ovr} /> <FormChip form={p.form} /></p>
+            <p className="muted">Marktwert {T(value)}{c ? ` · Vertrag bis 30.6.${c.until}` : ''}{st ? ` · ${MARKET_LABEL[st]}` : ''}</p>
+            <label className="pd-jump">Spieler wechseln
+              <select value={p.id} onChange={e => onPlayer(e.target.value)}>
+                {players.map(x => <option key={x.id} value={x.id}>{x.name} ({naturalPos(x)})</option>)}
+              </select>
+            </label>
+          </div>
+        </aside>
+      </main>
+    </>
+  );
+}
+
+/** Reiter Vertrag: Laufzeit, Gehalt, Verlängerung verhandeln, Transfer- und Leihliste */
+function ContractTab({ season, fin, p, age, onFin, onFinance }: { season: Season; fin: Finances; p: SquadPlayer; age: number; onFin: (f: Finances) => void; onFinance: (tab: 'contracts' | 'market', id?: string) => void }) {
+  const c = fin.contracts[p.id], end = seasonEnd(season);
+  const [years, setYears] = useState(2);
+  const demand = salaryDemand(p, age, years);
+  const [offer, setOffer] = useState<number | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!c) return <div className="panel"><p className="muted">Kein Vertrag gefunden.</p></div>;
+  const sal = offer ?? demand;
+  const ans = answerOffer(p, age, years, sal);
+  const st = fin.market[p.id];
+  const send = () => {
+    try { const r = extendContract(fin, p, age, years, sal, season); onFin(r.fin); setMsg({ ok: true, text: r.text }); setOffer(null); }
+    catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Verhandlung fehlgeschlagen.' }); }
+  };
+  const list = (s: MarketStatus | null) => { onFin(setMarket(fin, p, s, season)); setMsg(null); };
+  return (
+    <div className="panel">
+      <h2>Vertrag</h2>
+      <div className="pd-facts">
+        <div className="pd-fact"><small>Gehalt</small><b>{T(c.salary)} / Jahr</b></div>
+        <div className="pd-fact"><small>Läuft bis</small><b>30.6.{c.until}</b></div>
+        <div className="pd-fact"><small>Restlaufzeit</small><b>{yearsLeft(c, end) === 0 ? 'endet nach dieser Saison' : `${yearsLeft(c, end)} weitere Saison${yearsLeft(c, end) === 1 ? '' : 's'}`}</b></div>
+        <div className="pd-fact"><small>Im Verein seit</small><b>{c.since}</b></div>
+        <div className="pd-fact"><small>Ausstiegsklausel</small><b>{c.clause ? T(c.clause) : 'keine'}</b></div>
+      </div>
+      <h3>Verlängerung verhandeln</h3>
+      <div className="pd-nego">
+        <label>Laufzeit ab Sommer {end}
+          <select value={years} onChange={e => { setYears(Number(e.target.value)); setOffer(null); setMsg(null); }}>
+            {[1, 2, 3, 4, 5].map(y => <option key={y} value={y}>{y} Jahr{y === 1 ? '' : 'e'} (bis 30.6.{end + y})</option>)}
+          </select>
+        </label>
+        <label>Angebot pro Jahr (T€)
+          <input type="number" min={10} step={5} value={sal} onChange={e => { setOffer(Math.max(0, Number(e.target.value) || 0)); setMsg(null); }} />
+        </label>
+        <p className="muted">Forderung des Spielers: <b>{T(demand)}</b> pro Jahr. {ans.ok ? 'Mit diesem Angebot würde er unterschreiben.' : 'So wird er nicht unterschreiben.'}</p>
+        <button className="go" onClick={send}>Angebot machen</button>
+      </div>
+      {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
+      <h3>Transfer und Leihe</h3>
+      <p className="muted">{st ? `${p.name} steht auf der ${MARKET_LABEL[st]}.` : 'Nicht gelistet.'} Angebote anderer Vereine kommen in einer späteren Ausbaustufe.</p>
+      <div className="pd-links">
+        <button className={st === 'transfer' ? 'on' : 'ghost'} onClick={() => list(st === 'transfer' ? null : 'transfer')}>{st === 'transfer' ? 'Von der Transferliste nehmen' : 'Auf die Transferliste'}</button>
+        <button className={st === 'loan' ? 'on' : 'ghost'} onClick={() => list(st === 'loan' ? null : 'loan')}>{st === 'loan' ? 'Von der Leihliste nehmen' : 'Zur Leihe anbieten'}</button>
+        <button className="ghost" onClick={() => onFinance('market', p.id)}>Transfer- und Leihliste ▸</button>
+        <button className="ghost" onClick={() => onFinance('contracts', p.id)}>Alle Verträge ▸</button>
+      </div>
+    </div>
+  );
+}

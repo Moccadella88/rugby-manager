@@ -771,3 +771,28 @@ Am Ruck zählt, wer zuerst über dem Ball ist. Für jede Sekunde, die der erste 
 ## Vollbild der grafischen Anzeige
 
 Der Knopf mit den vier Ecken unten rechts im Spielfeld schaltet das Vollbild ein und aus (auch mit Esc). Das Spielfeld passt sich automatisch an die Bildschirmgröße an. Auf dem Handy dreht die Anzeige nach Möglichkeit ins Querformat, die Steuerung steht dann als schmale Spalte rechts neben dem Feld; im Hochformat steht sie darunter. Erlaubt der Browser kein echtes Vollbild (etwa in einem eingebetteten Fenster), füllt das Spielfeld das ganze Fenster.
+
+## Spielerdetails
+
+Jeder Spieler hat eine eigene Detailseite mit fünf Reitern. Du erreichst sie über den Kader (Spieler anklicken, „Spielerdetails ▸“ oder „Vertrag ▸“) oder über einen Namen im Finanzbereich. Oben bleibt die Navigation mit dem Hauptmenü ☰, mit ‹ › blätterst du durch den Kader, „←“ führt zurück zur Seite, von der du kamst.
+
+- **Übersicht:** Position, Alter, Größe, Gewicht, Stärke, Form, Marktwert, Gehalt, Vertragsende. Ein Hinweis erscheint, wenn der Vertrag ausläuft oder der Spieler gelistet ist.
+- **Werte:** alle Bewertungen mit Trainingsstand, starke Hand und Fuß, Talent, Pass- und Kickweite.
+- **Form & Fitness:** Form, Frische, Kondition, Konstitution, Verletzung, besondere Ereignisse, Versuche und Punkte der Saison.
+- **Vertrag:** Gehalt, Laufzeit, im Verein seit, Ausstiegsklausel, Verlängerung verhandeln, Transfer- und Leihliste.
+- **Vereinshistorie:** frühere Vereine mit Zeitraum, Spielen und Versuchen, Leihstationen markiert.
+
+## Finanzbereich
+
+Unter „Finanzen“ in der Navigation (auch erreichbar aus dem Kader und den Spielerdetails):
+
+- **Übersicht:** Kontostand, Transferbudget, Gehaltsbudget und dessen Auslastung, Prognose für die Saison (Zuschauer, Sponsoren, TV-Gelder gegen Gehälter, Staff und Betrieb), letzte Vorgänge.
+- **Verträge:** alle Spieler mit Gehalt, Vertragsende und Marktwert, sortierbar. Auslaufende Verträge stehen oben und sind markiert.
+- **Transferliste** und **Leihen:** Spieler aufnehmen oder herunternehmen; angezeigt wird, wie viele Vereine sie beobachten.
+- **Kaderplanung:** je Positionsgruppe Anzahl, Durchschnittsalter, Durchschnittsstärke und auslaufende Verträge.
+
+**Vertragsverlängerung:** Der Spieler fordert ein Gehalt nach seiner aktuellen Stärke, sein Alter und seiner Form (ältere Spieler wollen für lange Verträge mehr). Ab der Forderung unterschreibt er, bis 10 % darunter nur, wenn er dem Verein verbunden ist. Ab 34 Jahren unterschreibt niemand mehr als zwei Jahre. Die Summe der Gehälter darf das Gehaltsbudget nicht übersteigen.
+
+**Marktwert:** steigt mit der Stärke, ist bei jungen Spielern höher und bei älteren niedriger; ein auslaufender Vertrag drückt ihn stark, weil der Spieler im Sommer ablösefrei gehen kann.
+
+Noch nicht enthalten: Angebote anderer Vereine, Ablöseverhandlungen, Leihverträge mit Laufzeit, Neuverpflichtungen und das Ende auslaufender Verträge beim Saisonwechsel.

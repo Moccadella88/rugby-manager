@@ -3,6 +3,7 @@
  * Teamtraining, Einzeltraining, Abbau ohne Training, Spiel-Nachbereitung und Verletzungen.
  * Reine Funktionen: Sie geben einen neuen Vereinsstand zurück und verändern den übergebenen nicht.
  */
+import type { Finances } from './league/finance.ts';
 import { MENTAL_KEYS, RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, type PlayerDef, TEAM_NEUTRAL } from './players.ts';
 import { Rng } from './rng.ts';
 import { STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
@@ -124,6 +125,8 @@ export interface Club {
   schedule?: Schedule;
   /** Laufende Trainingswoche */
   wk?: WeekProgress | null;
+  /** Finanzen: Verträge, Budget, Transfer- und Leihliste (fehlt in alten Ständen: wird beim Laden angelegt) */
+  fin?: Finances;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));

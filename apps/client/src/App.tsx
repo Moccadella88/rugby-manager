@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SAMPLE_SQUADS, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  isTeam, userSquad, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
+  isTeam, userSquad, createFinances, syncFinances, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
@@ -10,6 +10,8 @@ import { playedMinutes } from './match/MatchExtras.tsx';
 import { LineupView } from './lineup/LineupView.tsx';
 import { TrainingView } from './training/TrainingView.tsx';
 import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
+import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
+import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
 import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, type ManagerPage } from './league/LeagueViews.tsx';
 
 const STORE_KEY = KEYS.lineup;
@@ -68,6 +70,9 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   const [lineup, setLineup] = useState<Lineup>(() => loadLineup(squad));
   const [club, setClubState] = useState<Club>(() => loadClub(squad));
   const [page, setPage] = useState<ManagerPage>('season');
+  // Spielerdetails und Finanzbereich: gewählter Spieler, Reiter und die Seite, von der man kam
+  const [player, setPlayer] = useState<{ id: string; tab: PlayerTab; back: ManagerPage }>({ id: '', tab: 'overview', back: 'lineup' });
+  const [finTab, setFinTab] = useState<{ tab: FinanceTab; focus: string | null }>({ tab: 'overview', focus: null });
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [popup, setPopup] = useState<SeasonEvent[]>([]);
@@ -112,6 +117,14 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
     const t = setTimeout(() => { if (step()) setRunning(false); }, DAY_MS);
     return () => clearTimeout(t);
   });
+
+  // Finanzen anlegen (neues Spiel, alte Spielstände) und neue Spieler mit Verträgen versorgen
+  const ages = Object.fromEntries(Object.entries(club.dev).map(([id, d]) => [id, d.age]));
+  const fin = club.fin ? syncFinances(club.fin, club.squad, ages, season) : createFinances(club.squad, ages, season);
+  useEffect(() => { if (club.fin !== fin) setClub({ ...club, fin }); }); // eslint-disable-line react-hooks/exhaustive-deps
+  const setFin = (f: Finances) => setClub({ ...live.current.club, fin: f });
+  const openPlayer = (id: string, tab: PlayerTab = 'overview') => { setError(null); setPlayer({ id, tab, back: page === 'player' ? player.back : page }); setPage('player'); };
+  const openFinance = (tab: FinanceTab = 'overview', focus: string | null = null) => { setError(null); setFinTab({ tab, focus }); setPage('finance'); };
 
   const due = dueFixture(season);
   const leagueOf = (): LeagueMatch | undefined => due ? { opp: due.home === season.user ? due.away : due.home, away: due.away === season.user, final: due.stage === 'final', user: season.user, ...(season.custom ? { custom: season.custom } : {}) } : undefined;
@@ -187,6 +200,12 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
     body = <TrainingView club={club} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(squad, Math.floor(Math.random() * 2 ** 31)))} />;
   } else if (page === 'table') body = <TableView season={season} />;
   else if (page === 'fixtures') body = <FixturesView season={season} />;
+  else if (page === 'finance') body = <FinanceView season={season} club={club} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onPlayer={openPlayer} onLineup={() => setPage('lineup')} />;
+  else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {
+    const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', season: 'Kalender', preview: 'Spieltag' };
+    body = <PlayerPage season={season} club={club} fin={fin} id={player.id} tab={player.tab} onTab={t => setPlayer(x => ({ ...x, tab: t }))} onPlayer={id => setPlayer(x => ({ ...x, id }))}
+      onFin={setFin} onBack={() => setPage(player.back)} backLabel={BACK[player.back] ?? 'Zurück'} onFinance={(t, id) => openFinance(t, id ?? null)} onLineup={() => setPage('lineup')} />;
+  }
   else if (page === 'preview') {
     let issue: string | null = null;
     try { checkFit(club, lineup); } catch (e) { issue = e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'; }
@@ -208,6 +227,8 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
         onTicker={() => start(true)}
         onWatch={() => start(true, true)}
         onTraining={() => setPage('training')}
+        onPlayer={openPlayer}
+        onFinance={() => openFinance('overview')}
         minutes={minutes}
         onMinutes={pickMinutes}
       />
