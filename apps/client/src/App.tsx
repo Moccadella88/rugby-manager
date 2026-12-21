@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
-  MATCH_MINUTES, RATING_KEYS, RuleError, SAMPLE_SQUADS, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
+  MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
   isTeam, userSquad, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
@@ -237,28 +237,20 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   else if (page === 'preview') {
     let issue: string | null = null;
     try { checkFit(club, lineup); } catch (e) { issue = e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'; }
-    body = <PreviewView season={season} club={club} busy={busy} error={error} lineupIssue={issue} onFix={() => best()} onLineup={() => setPage('lineup')} onStart={() => start(false)} onTicker={() => start(true)} onWatch={() => start(true, true)} onSimulate={simulate} />;
+    body = <PreviewView season={season} club={club} busy={busy} error={error} lineupIssue={issue} onFix={() => best()} onLineup={() => setPage('lineup')} onStart={() => start(false)} onTicker={() => start(true)} onWatch={() => start(true, true)} onSimulate={simulate} minutes={minutes} onMinutes={pickMinutes} />;
   } else if (page === 'lineup') {
-    const opp = due ? (due.home === season.user ? due.away : due.home) : null;
     body = (
       <LineupView
         squad={club.squad}
-        opponent={opp ? opponentSquad(opp) : SAMPLE_SQUADS.g}
-        context={due ? 'Ligaspiel' : 'Freundschaftsspiel'}
         lineup={lineup}
         club={club}
         mods={allMods()}
         error={error}
         onChange={save}
         onReset={best}
-        onStart={due ? () => start(false) : undefined}
-        onTicker={due ? () => start(true) : undefined}
-        onWatch={due ? () => start(true, true) : undefined}
         onTraining={() => setPage('training')}
         onPlayer={openPlayer}
         onFinance={() => openFinance('overview')}
-        minutes={minutes}
-        onMinutes={pickMinutes}
       />
     );
   } else {

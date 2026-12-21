@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { teamsOf,
   SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, sessionLabel, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
+  MATCH_MINUTES,
 } from '@rugby/shared';
 
 export type ManagerPage = 'season' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth';
@@ -255,6 +256,9 @@ interface PreviewProps {
   season: Season;
   club: Club;
   busy: string | null;
+  /** Spieldauer in Minuten (nur am Spieltag wählbar) */
+  minutes: number;
+  onMinutes: (m: number) => void;
   error: string | null;
   onLineup: () => void;
   onStart: () => void;
@@ -271,7 +275,7 @@ interface PreviewProps {
  * Spielvorschau vor dem Anstoß (wie die Match-Center großer Ligen): Tabellenplatz, Form, Mannschaftsstärke,
  * Saisonwerte, Spieler im Blick, bisherige Duelle, Prognose und kurze Fakten.
  */
-export function PreviewView({ season, club, busy, error, onLineup, onStart, onTicker, onWatch, onSimulate, lineupIssue, onFix }: PreviewProps) {
+export function PreviewView({ season, club, busy, error, onLineup, onStart, onTicker, onWatch, onSimulate, lineupIssue, onFix, minutes, onMinutes }: PreviewProps) {
   const f = dueFixture(season) ?? nextUserFixture(season);
   if (!f) return <main className="game single"><div className="panel"><p>Kein Spiel angesetzt.</p></div></main>;
   const pv: MatchPreview = matchPreview(season, club, f.id);
@@ -283,6 +287,11 @@ export function PreviewView({ season, club, busy, error, onLineup, onStart, onTi
         <div className="btns lu-top">
           <button className="ghost" onClick={onLineup}>Aufstellung</button>
           {due && <>
+            <label className="lu-min" title="Jedes Spiel hat realistisch viele Phasen (offizielle 80 Minuten). Die Spieldauer bestimmt, wie lange es ungefähr dauert: kurze Spiele laufen mit schnelleren Animationen.">Spieldauer
+              <select value={minutes} onChange={e => onMinutes(Number(e.target.value))}>
+                {MATCH_MINUTES.map(m => <option key={m} value={m}>{m} Minuten</option>)}
+              </select>
+            </label>
             <button className="ghost" onClick={onSimulate} disabled={!!busy} title="Das Spiel wird komplett mit dem Autopiloten berechnet, nur das Ergebnis zählt.">Simulieren</button>
             <button className="ghost" onClick={onTicker} disabled={!!busy} title="Der Autopilot spielt, jede Szene wird im Text kommentiert">Liveticker</button>
             {onWatch && <button className="ghost" onClick={onWatch} disabled={!!busy} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
