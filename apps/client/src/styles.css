@@ -689,3 +689,13 @@ button.sm{padding:4px 10px;font-size:13px}
 .sp-act input{width:90px}
 .sp-final{color:#ffcc00}
 .sp-ok{color:#7be38b}
+
+/* Ganzes Spiel im Vollbild */
+.app-fs{display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;min-width:36px}
+.app-fs[aria-pressed=true]{background:#1c4a2c}
+.mnav .nav-fs{margin-left:auto}
+.start .start-fs{position:absolute;top:10px;right:10px;z-index:5}
+.start{position:relative}
+.app-fs-hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:200;max-width:min(520px,92vw);background:#151b17f2;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.4}
+:fullscreen{background:var(--bg,#0b0f0d)}
+::backdrop{background:#0b0f0d}

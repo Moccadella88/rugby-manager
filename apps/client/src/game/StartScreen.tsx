@@ -1,3 +1,4 @@
+import { FullscreenButton } from './Fullscreen.tsx';
 import { useMemo, useState } from 'react';
 import {
   COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, type CountryId, type NewGame,
@@ -30,6 +31,7 @@ export function StartScreen(p: Props) {
   const go = (v: View) => { setNote(null); setView(v); };
   return (
     <main className="start" aria-label="Hauptmenü">
+      <FullscreenButton className="start-fs" />
       <div className="start-box">
         <h1 className="start-title">Rugby-Manager</h1>
         {view === 'main' && (

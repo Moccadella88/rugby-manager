@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FullscreenButton } from '../game/Fullscreen.tsx';
 import { teamsOf,
   SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, AREA_LABEL, plannedOn, planLabel, ROLE_TEXT, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
@@ -17,6 +18,7 @@ export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage
       {onMenu && <button className="menu-btn" onClick={onMenu} title="Hauptmenü: Speichern, Laden, Einstellungen, neues Spiel" aria-label="Hauptmenü">☰</button>}
       {PAGES.map(([id, label]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)}>{label}</button>)}
       {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')}>Spieltag ▸</button>}
+      <FullscreenButton className="nav-fs" />
     </nav>
   );
 }
