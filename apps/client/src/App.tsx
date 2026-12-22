@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from '
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  isTeam, userSquad, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
+  isTeam, userSquad, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
@@ -16,7 +16,7 @@ import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
 import { YouthView } from './finance/YouthView.tsx';
-import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, type ManagerPage } from './league/LeagueViews.tsx';
+import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, drillSessions, type ManagerPage } from './league/LeagueViews.tsx';
 
 const STORE_KEY = KEYS.lineup;
 const MIN_KEY = KEYS.minutes;
@@ -88,6 +88,10 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   const [finTab, setFinTab] = useState<{ tab: FinanceTab; focus: string | null }>({ tab: 'overview', focus: null });
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [drillStop, setDrillStopState] = useState<boolean>(() => { try { return localStorage.getItem(KEYS.drillStop) === '1'; } catch { return false; } });
+  const pickDrillStop = (v: boolean) => { setDrillStopState(v); store(KEYS.drillStop, v ? '1' : '0'); };
+  const drillStopRef = useRef(drillStop);
+  drillStopRef.current = drillStop;
   const [popup, setPopup] = useState<SeasonEvent[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [minutes, setMinutes] = useState<number>(() => {
@@ -116,7 +120,9 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
       live.current = { season: r.season, club: r.club };
       const stop = r.events.filter(e => e.pause);
       if (stop.length) setPopup(stop);
-      return r.pause || weekday(r.season.date) === 6 || !!dueFixture(r.season);
+      // Auf Wunsch vor einem Tag mit Mannschaftstraining anhalten (Minispiel nur am jeweiligen Tag)
+      const trainNext = drillStopRef.current && !dueFixture(r.season) && drillSessions(r.club, addDays(r.season.date, 1)).some(x => x.factor === undefined);
+      return r.pause || weekday(r.season.date) === 6 || !!dueFixture(r.season) || trainNext;
     } catch (e) {
       setError(e instanceof RuleError ? e.message : 'Der Tag konnte nicht berechnet werden.');
       if (!(e instanceof RuleError)) console.error(e);
@@ -263,6 +269,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
       <SeasonView season={season} club={club} running={running} popup={popup} error={error}
         onRun={() => { setError(null); setRunning(true); }} onStop={() => setRunning(false)} onDay={() => { step(); }}
         onClosePopup={() => setPopup([])} onPreview={() => setPage('preview')}
+        drillStop={drillStop} onDrillStop={pickDrillStop}
         onDrill={(dow, index, area, date) => { setRunning(false); setDrill({ dow, index, area, date }); }}
         onNewSeason={() => {
           const r = startNextSeason(season, { ...club, fin }, Math.floor(Math.random() * 2 ** 31));

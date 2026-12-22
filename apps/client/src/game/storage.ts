@@ -24,6 +24,7 @@ export const KEYS = {
   minutes: `${PREFIX}minutes`,
   club: `${PREFIX}club.v3`,
   season: `${PREFIX}season.v1`,
+  drillStop: `${PREFIX}drillstop`,
 } as const;
 const SAVES_KEY = `${PREFIX}saves.v1`;
 const SETTINGS_KEY = `${PREFIX}settings.v1`;

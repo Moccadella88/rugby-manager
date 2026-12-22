@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { teamsOf,
-  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
+  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, AREA_LABEL, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
   MATCH_MINUTES,
 } from '@rugby/shared';
@@ -45,6 +45,15 @@ function EventCard({ e }: { e: SeasonEvent }) {
   );
 }
 
+/** Mannschaftseinheiten eines Tages, die sich als Minispiel spielen lassen (nicht leicht, kein Einzeltraining) */
+export function drillSessions(club: Club, date: string): { slot: number; index: number; area: Area; factor?: number }[] {
+  const dow = weekday(date);
+  return daySessions(club, dow).flatMap(x => {
+    const sc = sessionContent(club, x.index);
+    return sc.kind === 'team' && sc.unit !== 'light' ? [{ slot: x.slot, index: x.index, area: sc.unit, factor: club.drills?.[drillKey(dow, x.index)] }] : [];
+  });
+}
+
 interface SeasonProps {
   season: Season;
   club: Club;
@@ -60,13 +69,16 @@ interface SeasonProps {
   onNewSeason: () => void;
   /** Trainingseinheit als Minispiel spielen (Wochentag, Nummer der Einheit, Bereich, Datum) */
   onDrill?: (dow: number, index: number, area: Area, date: string) => void;
+  /** Ablauf vor jedem Trainingstag anhalten, damit man die Einheiten selbst spielen kann */
+  drillStop?: boolean;
+  onDrillStop?: (v: boolean) => void;
 }
 
 /**
  * Kalender: aktuelle Woche Tag für Tag mit Training, Spieltag und Ereignissen,
  * Steuerung (Woche starten, Stopp, nächster Tag), Nachrichten und Tabellenausschnitt.
  */
-export function SeasonView({ season, club, running, popup, error, onRun, onStop, onDay, onClosePopup, onPreview, onNewSeason, onDrill }: SeasonProps) {
+export function SeasonView({ season, club, running, popup, error, onRun, onStop, onDay, onClosePopup, onPreview, onNewSeason, onDrill, drillStop, onDrillStop }: SeasonProps) {
   const due = dueFixture(season), next = nextUserFixture(season);
   const mon = weekStart(weekday(season.date) === 6 && !running ? addDays(season.date, 1) : season.date);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
@@ -105,6 +117,25 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
               <button className="ghost" onClick={onNewSeason}>Neue Saison starten</button>
             </div>
           )}
+          {onDrill && !due && !season.champion && (() => {
+            const nd = addDays(season.date, 1), list = drillSessions(club, nd);
+            return (
+              <div className="panel drill-next">
+                <h2>Als Nächstes: Training am {WEEKDAYS[weekday(nd)]}, {shortDate(nd)}</h2>
+                {list.length
+                  ? <div className="drill-list">{list.map(x => (
+                    <div key={x.slot} className="drill-item">
+                      <span>{SLOTS[x.slot as 0 | 1 | 2]}: <b>{AREA_LABEL[x.area]}</b></span>
+                      {x.factor !== undefined
+                        ? <b className={`drill-f ${x.factor >= 1 ? 'pos' : 'neg'}`}>Faktor ×{x.factor.toFixed(2).replace('.', ',')}</b>
+                        : <button className="ghost" disabled={running} onClick={() => onDrill(weekday(nd), x.index, x.area, nd)}>🎮 Selbst spielen</button>}
+                    </div>))}</div>
+                  : <p className="muted">Kein Mannschaftstraining zum Selbstspielen.</p>}
+                <label className="drill-stop"><input type="checkbox" checked={!!drillStop} onChange={e => onDrillStop?.(e.target.checked)} /> „Woche starten“ hält vor jedem Trainingstag an</label>
+                <p className="muted">Gespielt wird immer nur das Training des nächsten Tages. Mit „Nächster Tag“ läuft es ab; nicht gespielte Einheiten zählen automatisch (Faktor 1,0).</p>
+              </div>
+            );
+          })()}
           <div className="panel">
             <h2>Woche vom {shortDate(mon)} bis {shortDate(days[6])}</h2>
             <ol className="week">
@@ -117,7 +148,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
                     <span className="day-h">{WEEKDAYS[weekday(d)].slice(0, 2)} <small>{shortDate(d).split(' ')[1]}</small></span>
                     {daySessions(club, weekday(d)).map(x => {
                       const sc = sessionContent(club, x.index), f = club.drills?.[drillKey(weekday(d), x.index)];
-                      const playable = onDrill && d > season.date && sc.kind === 'team' && sc.unit !== 'light';
+                      const playable = onDrill && d === addDays(season.date, 1) && !running && sc.kind === 'team' && sc.unit !== 'light';
                       return (
                         <span key={x.slot} className="tag train" title={`Training ${SLOTS[x.slot]}`}>
                           {SLOTS[x.slot].slice(0, 3)}. {sessionLabel(club, x.index)}
@@ -133,7 +164,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
                 );
               })}
             </ol>
-            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Trainiert wird nur an den Tagen und zu den Zeiten aus dem Trainingsplan. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand. Mit 🎮 spielst du eine kommende Mannschaftseinheit selbst als Minispiel: Automatisch zählt sie einfach (Faktor 1,0), gespielt je nach Leistung 0,9 bis 1,2.</p>
+            <p className="muted">„Woche starten“ geht Tag für Tag bis Sonntag. Trainiert wird nur an den Tagen und zu den Zeiten aus dem Trainingsplan. Bei besonderen Ereignissen und am Spieltag hält der Kalender an, mit „Stopp“ jederzeit auch von Hand. Mit 🎮 spielst du die Mannschaftseinheiten des nächsten Tages selbst als Minispiel: Automatisch zählt sie einfach (Faktor 1,0), gespielt je nach Leistung 0,9 bis 1,2.</p>
           </div>
           <div className="panel">
             <h2>Nachrichten</h2>

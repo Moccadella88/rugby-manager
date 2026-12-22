@@ -384,7 +384,7 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 
 ### Training als Minispiel
 
-Jede kommende Mannschaftseinheit (nicht leicht, nicht Einzeltraining) lässt sich im Kalender mit 🎮 selbst spielen, im 3D-Trainingsplatz (`apps/client/src/training/drills.ts`, `Drill3D.tsx`). Automatisch gilt Faktor 1,0. Gespielt ergeben 5 Versuche einen Schnitt von 0 bis 100 %, daraus Faktor 0,9 + 0,3 × Schnitt (0,9 bis 1,2, `drillFactor`). Der Faktor multipliziert Haupt- und Nebenzuwachs dieser einen Einheit und verfällt, sobald sie gelaufen ist.
+Nur die Mannschaftseinheiten des nächsten Kalendertags (nicht leicht, nicht Einzeltraining) lassen sich mit 🎮 selbst spielen, so geht es Tag für Tag durch die Woche. Auf Wunsch hält „Woche starten“ vor jedem Trainingstag an. Gespielt wird im 3D-Trainingsplatz (`apps/client/src/training/drills.ts`, `Drill3D.tsx`). Automatisch gilt Faktor 1,0. Gespielt ergeben 5 Versuche einen Schnitt von 0 bis 100 %, daraus Faktor 0,9 + 0,3 × Schnitt (0,9 bis 1,2, `drillFactor`). Der Faktor multipliziert Haupt- und Nebenzuwachs dieser einen Einheit und verfällt, sobald sie gelaufen ist.
 
 - **Kicken:** Zielscheibe 22 bis 44 m entfernt, seitlich versetzt. Richtung per Regler, Kraft per pendelnder Leiste, Abflug 38°. Wind (0 bis 25 km/h, beliebige Richtung) versetzt den Ball um 0,45 × Wind × Flugzeit. Punkte 1 − Abstand/7 m.
 - **Passen (Ballhandling):** Ein Läufer kommt mit 5,5 bis 8 m/s, 8 bis 14 m seitlich. Winkel und Zeitpunkt wählen; Ball 13 m/s. Punkte 1 − Abstand/2,5 m. Nach vorn gespielt ist ein Vorpass (Law 11) und zählt 0.

@@ -645,3 +645,6 @@ button.sm{padding:4px 10px;font-size:13px}
 .dr-ctl{flex:0 0 auto;align-content:flex-start;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 @media (max-width:600px){.dr-go{flex:1 1 100%}.dr-aim,.dr-meter{flex:1 1 100%}}
 .dr-aim input[type=range]{flex:0 0 auto;width:100%}
+.drill-next .drill-list{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.drill-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.drill-stop{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0}
