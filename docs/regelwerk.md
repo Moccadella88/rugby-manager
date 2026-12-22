@@ -382,6 +382,10 @@ Umgesetzt in `packages/shared/src/club.ts` nach dem Konzept „Trainingsplan“.
 - **Ballwechsel nach Kick:** Nimmt der Gegner einen Kick auf, ist das ein normaler Ballwechsel und kein Turnover; es gibt keine Turnover-Meldung.
 
 
+### Regeneration
+
+Eigener Bereich „Regeneration“ (in der eigenen Verteilung wählbar, im Plan „Regeneration“ zweimal enthalten). Die Regenerationseinheiten einer Woche wechseln reihum: aktive Regeneration (Auslaufen, Rad, Mobilisation, +4 %), Wassergymnastik (+4 %), Massage (+3 %), Eisbad (+5 %), jeweils plus die üblichen 3 % je Einheit. Keine Wertzuwächse, keine Belastung, kein Verletzungsrisiko. Ein Tag nur mit Regeneration zählt über Nacht wie ein Ruhetag. Kein Minispiel.
+
 ### Training als Minispiel
 
 Nur die Mannschaftseinheiten des nächsten Kalendertags (nicht leicht, nicht Einzeltraining) lassen sich mit 🎮 selbst spielen, so geht es Tag für Tag durch die Woche. Auf Wunsch hält „Woche starten“ vor jedem Trainingstag an. Gespielt wird im 3D-Trainingsplatz (`apps/client/src/training/drills.ts`, `Drill3D.tsx`). Automatisch gilt Faktor 1,0. Gespielt ergeben 5 Versuche einen Schnitt von 0 bis 100 %, daraus Faktor 0,9 + 0,3 × Schnitt (0,9 bis 1,2, `drillFactor`). Der Faktor multipliziert Haupt- und Nebenzuwachs dieser einen Einheit und verfällt, sobald sie gelaufen ist.

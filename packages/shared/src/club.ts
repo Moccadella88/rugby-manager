@@ -15,10 +15,10 @@ import { TRAITS, cleanTraits, injuryFactor, trainFactor, type TraitId } from './
 /* ---------- Werte ---------- */
 
 /** Trainingsbereiche */
-export type Area = 'cond' | 'str' | 'speed' | 'contact' | 'ball' | 'kick' | 'set' | 'setplay' | 'pod';
-export const AREAS: Area[] = ['cond', 'str', 'speed', 'contact', 'ball', 'kick', 'set', 'setplay', 'pod'];
+export type Area = 'cond' | 'str' | 'speed' | 'contact' | 'ball' | 'kick' | 'set' | 'setplay' | 'pod' | 'regen';
+export const AREAS: Area[] = ['cond', 'str', 'speed', 'contact', 'ball', 'kick', 'set', 'setplay', 'pod', 'regen'];
 export const AREA_LABEL: Record<Area, string> = {
-  cond: 'Kondition', str: 'Kraft', speed: 'Schnelligkeit', contact: 'Kontakt und Tackling', ball: 'Ballhandling', kick: 'Kicken', set: 'Standards', setplay: 'Set-Plays', pod: 'Pod-Play',
+  cond: 'Kondition', str: 'Kraft', speed: 'Schnelligkeit', contact: 'Kontakt und Tackling', ball: 'Ballhandling', kick: 'Kicken', set: 'Standards', setplay: 'Set-Plays', pod: 'Pod-Play', regen: 'Regeneration',
 };
 /** Trainierbare Einzelwerte: die neun Bewertungen und die Kondition */
 export type TrainKey = RatingKey | 'cond';
@@ -37,7 +37,29 @@ export const AREA_DEF: Record<Area, { main: TrainKey[]; side: TrainKey[]; cost: 
   set: { main: [], side: ['str', 'dis'], cost: 6, hard: false },
   setplay: { main: [], side: ['pas', 'sst', 'vis', 'cre'], cost: 6, hard: false },
   pod: { main: [], side: ['pas', 'str'], cost: 8, hard: false },
+  // Regeneration: keine Werte, gibt Frische zurück statt sie zu kosten (siehe REGEN_METHODS)
+  regen: { main: [], side: [], cost: 0, hard: false },
 };
+
+/**
+ * Regenerationsmaßnahmen, reihum je Regenerationseinheit: Frische zusätzlich zur normalen Erholung (% je Einheit).
+ * Aktive Erholung und Kältebad senken Ermüdung und Muskelkater nach Belastung etwas stärker als Ruhe allein, Massage und Wassergymnastik vor allem das Erschöpfungsgefühl.
+ * Ein Tag nur mit Regeneration zählt über Nacht wie ein Ruhetag (volle Erholung).
+ */
+export const REGEN_METHODS = [
+  { id: 'active', label: 'Aktive Regeneration', info: 'lockeres Auslaufen, Radfahren, Mobilisation', fresh: 4 },
+  { id: 'aqua', label: 'Wassergymnastik', info: 'Bewegung im Wasser, schont die Gelenke', fresh: 4 },
+  { id: 'massage', label: 'Massage', info: 'lockert die Muskulatur', fresh: 3 },
+  { id: 'ice', label: 'Eisbad', info: 'Kältebad nach harter Belastung', fresh: 5 },
+] as const;
+/** Maßnahme der n-ten Regenerationseinheit der Woche (reihum) */
+export const regenMethod = (n: number) => REGEN_METHODS[n % REGEN_METHODS.length];
+/** Maßnahme der Einheit i (gezählt werden nur Regenerationseinheiten davor) */
+export function regenOf(c: Club, i: number): (typeof REGEN_METHODS)[number] {
+  let n = 0;
+  for (let j = 0; j < i; j++) { const x = sessionContent(c, j); if (x.kind === 'team' && x.unit === 'regen') n++; }
+  return regenMethod(n);
+}
 
 /** Grundzuwachs eines Hauptwerts pro Einheit (Bewertungspunkte) */
 export const BASE_GAIN = 0.6;
@@ -95,7 +117,7 @@ export const PLANS: Record<Exclude<PlanId, 'custom'>, { label: string; units: (A
   balanced: { label: 'Ausgewogen', units: ['cond', 'str', 'contact', 'ball', 'set'], info: 'Normale Spielwoche' },
   preseason: { label: 'Saisonvorbereitung', units: ['cond', 'cond', 'str', 'str', 'speed'], info: 'Grundlage, am besten ohne Spiele' },
   matchprep: { label: 'Spielvorbereitung', units: ['contact', 'ball', 'set', 'setplay', 'pod'], info: 'Woche vor einem wichtigen Spiel' },
-  regen: { label: 'Regeneration', units: ['light'], info: 'Nach harten Spielen: eine leichte Einheit, sonst Ruhe' },
+  regen: { label: 'Regeneration', units: ['regen', 'light', 'regen'], info: 'Nach harten Spielen: aktive Regeneration, Wassergymnastik, Massage, Eisbad und eine leichte Einheit' },
 };
 export const PLAN_LABEL: Record<PlanId, string> = { ...Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [k, v.label])), custom: 'Eigene Verteilung' } as Record<PlanId, string>;
 
@@ -158,6 +180,7 @@ export const DRILL_MIN = 0.9, DRILL_MAX = 1.2;
 export const drillFactor = (score: number): number => Math.round((DRILL_MIN + (DRILL_MAX - DRILL_MIN) * Math.max(0, Math.min(1, score))) * 100) / 100;
 export const drillKey = (dow: number, index: number): string => `${dow}:${index}`;
 /** Bereiche, die sich als Minispiel leiten lassen (alle Teameinheiten außer der leichten) */
+/** Bereiche mit Minispiel (Regeneration nicht) */
 export const DRILL_AREAS: Area[] = ['cond', 'str', 'speed', 'contact', 'ball', 'kick', 'set', 'setplay', 'pod'];
 /** Ergebnis eines Minispiels für eine Einheit eintragen */
 export function setDrill(c: Club, dow: number, index: number, score: number): Club {
@@ -185,7 +208,7 @@ export function createClub(squad: Squad, seed = 1): Club {
   }
   return {
     week: 1, rng: seed | 0, squad, rt, dev, plan: 'balanced',
-    custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, setplay: 0, pod: 0 },
+    custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, setplay: 0, pod: 0, regen: 0 },
     individual: {}, sync: 50, setplay: 50, pod: 50, report: null, schedule: defaultSchedule(), wk: null,
   };
 }
@@ -347,7 +370,7 @@ export function sessionContent(c: Club, i: number, id?: string): { kind: 'team';
 /** Bezeichnung einer Einheit für Kalender und Plan */
 export function sessionLabel(c: Club, i: number): string {
   const x = sessionContent(c, i);
-  return x.kind === 'free' ? 'frei' : x.kind === 'ind' ? 'Einzeltraining' : x.unit === 'light' ? 'leichte Einheit' : AREA_LABEL[x.unit];
+  return x.kind === 'free' ? 'frei' : x.kind === 'ind' ? 'Einzeltraining' : x.unit === 'light' ? 'leichte Einheit' : x.unit === 'regen' ? regenOf(c, i).label : AREA_LABEL[x.unit];
 }
 
 /** Nummern der Einheiten an einem Wochentag (in der Reihenfolge der Woche) */
@@ -394,6 +417,12 @@ export function trainDay(club: Club, dow: number): Club {
       };
       if (x.kind === 'team') {
         if (x.unit === 'light') { doUnit([['cond', 0.3]], 2, false); continue; }
+        if (x.unit === 'regen') {
+          // Regeneration: keine Belastung, kein Verletzungsrisiko, Frische zurück; zählt nicht als Trainingseinheit für die Nacht
+          d.fresh = clamp(d.fresh + regenOf(c, s.index).fresh + SESSION_RECOVER, 0, 100);
+          if (!trained.includes('regen')) trained.push('regen');
+          continue;
+        }
         const def = AREA_DEF[x.unit];
         // Selbst geleitet (Minispiel): Faktor 0,9 bis 1,2 auf den Zuwachs der Einheit, sonst 1
         const f = c.drills?.[drillKey(dow, s.index)] ?? 1;
@@ -450,10 +479,11 @@ export function endWeek(club: Club): Club {
       if (d.injury.weeks <= 0) { line.note = `wieder fit nach ${d.injury.what}`; d.injury = null; d.fresh = 70; }
       else line.note = `verletzt (${d.injury.what}), noch ${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'}`;
     }
-    for (const a of AREAS) d.since[a] = trained.has(a) ? 0 : d.since[a] + 1;
+    for (const a of AREAS) d.since[a] = trained.has(a) ? 0 : (d.since[a] ?? 0) + 1;
     decay(c, id, line);
     line.fresh = r1(d.fresh);
     if (!trained.size && !line.note) line.note = 'nur Ruhe';
+    else if (trained.size === 1 && trained.has('regen') && !line.note) line.note = 'nur Regeneration';
     report.lines.push(line);
   }
   // Teamwerte: Standards (Forwards) → Lineout-Abstimmung, Set-Plays (alle) → Set-Plays, Pod-Play (Forwards) → Pod-Play.
@@ -509,7 +539,7 @@ function decay(c: Club, id: string, line: WeekLine): void {
     if (loss > 0) addValue(c, id, 'cond', -loss, line);
   }
   for (const a of AREAS) {
-    if (a === 'cond' || d.since[a] < 8) continue;
+    if (a === 'cond' || a === 'regen' || (d.since[a] ?? 0) < 8) continue;
     for (const k of AREA_DEF[a].main) {
       if (k === 'cond') continue;
       const floor = 0.9 * d.peak[k], loss = Math.min(0.125, Math.max(0, c.rt[id][k] - floor));

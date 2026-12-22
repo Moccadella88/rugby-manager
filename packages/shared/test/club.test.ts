@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   SAMPLE_SQUADS, RuleError, STARTERS, createClub, trainWeek, afterMatch, matchSquad, checkFit, minutesFromLineup, defaultLineup,
-  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, teamBonus, SAMPLE_TEAMS, clubMatchData, clubTeam, type Club,
+  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, teamBonus, SAMPLE_TEAMS, clubMatchData, clubTeam, regenMethod, DRILL_AREAS, trainDay, type Club,
 } from '../src/index.ts';
 
 const club = () => createClub(SAMPLE_SQUADS.h, 7);
@@ -53,6 +53,19 @@ test('Regeneration erholt besser als Spielvorbereitung', () => {
   assert.ok(avg(regen) > avg(prep));
 });
 
+test('Regeneration: Maßnahmen reihum, Frische zurück, keine Werte, kein Minispiel', () => {
+  let c = club();
+  for (const id of Object.keys(c.dev)) c.dev[id].fresh = 50;
+  const custom = { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0, regen: 5 };
+  const r = trainDay({ ...c, plan: 'custom', custom }, 0), rest = trainDay({ ...c, schedule: c.schedule!.map(d => d.map(() => false)) as typeof c.schedule }, 0);
+  const avg = (x: typeof c) => Object.values(x.dev).reduce((s, d) => s + d.fresh, 0) / Object.keys(x.dev).length;
+  assert.ok(avg(r) > avg(rest), `Regeneration ${avg(r)} > Ruhe ${avg(rest)}`);
+  const id = c.squad.players[0].id;
+  assert.equal(r.rt[id].str, c.rt[id].str);
+  assert.deepEqual([0, 1, 2, 3, 4].map(i => regenMethod(i).label), ['Aktive Regeneration', 'Wassergymnastik', 'Massage', 'Eisbad', 'Aktive Regeneration']);
+  assert.ok(!DRILL_AREAS.includes('regen'));
+});
+
 test('Müdigkeit: Frische unter 70 % verringert Werte im Spiel', () => {
   const c = club();
   const p = c.squad.players[0];
@@ -77,8 +90,8 @@ test('Verletzung: Risiko steigt mit Müdigkeit, Verletzte dürfen nicht starten 
 });
 
 test('Eigene Verteilung braucht genau 5 Einheiten', () => {
-  assert.throws(() => validateCustom({ cond: 1, str: 1, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0 }), RuleError);
-  assert.doesNotThrow(() => trainWeek({ ...club(), plan: 'custom', custom: { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 1, setplay: 2, pod: 2 } }));
+  assert.throws(() => validateCustom({ cond: 1, str: 1, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0, regen: 0 }), RuleError);
+  assert.doesNotThrow(() => trainWeek({ ...club(), plan: 'custom', custom: { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 1, setplay: 2, pod: 2, regen: 0 } }));
 });
 
 test('Teamwerte: Standards, Set-Plays und Pod-Play steigen mit Training, sinken ohne und wirken als Bonus oder Malus', () => {

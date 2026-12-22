@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  AREAS, AREA_DEF, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
+  AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
   naturalPos, scheduleOf, sessionLabel, sessionsPerWeek, talentHint, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
@@ -73,7 +73,7 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
               <div className="tr-custom">
                 {AREAS.map(a => (
                   <label key={a}>
-                    <span>{AREA_LABEL[a]}<small>{AREA_DEF[a].hard ? 'hart' : 'leicht'} · −{AREA_DEF[a].cost} % Frische</small></span>
+                    <span>{AREA_LABEL[a]}<small>{a === 'regen' ? `${REGEN_METHODS.map(m => m.label).join(', ')} · +${Math.min(...REGEN_METHODS.map(m => m.fresh)) + 3} bis +${Math.max(...REGEN_METHODS.map(m => m.fresh)) + 3} % Frische` : `${AREA_DEF[a].hard ? 'hart' : 'leicht'} · −${AREA_DEF[a].cost} % Frische`}</small></span>
                     <span className="tr-step">
                       <button aria-label={`${AREA_LABEL[a]} weniger`} onClick={() => setCustom(a, (club.custom[a] ?? 0) - 1)} disabled={!club.custom[a]}>−</button>
                       <b>{club.custom[a] ?? 0}</b>

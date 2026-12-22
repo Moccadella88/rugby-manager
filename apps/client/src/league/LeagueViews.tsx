@@ -50,7 +50,7 @@ export function drillSessions(club: Club, date: string): { slot: number; index: 
   const dow = weekday(date);
   return daySessions(club, dow).flatMap(x => {
     const sc = sessionContent(club, x.index);
-    return sc.kind === 'team' && sc.unit !== 'light' ? [{ slot: x.slot, index: x.index, area: sc.unit, factor: club.drills?.[drillKey(dow, x.index)] }] : [];
+    return sc.kind === 'team' && sc.unit !== 'light' && sc.unit !== 'regen' ? [{ slot: x.slot, index: x.index, area: sc.unit, factor: club.drills?.[drillKey(dow, x.index)] }] : [];
   });
 }
 
@@ -148,7 +148,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
                     <span className="day-h">{WEEKDAYS[weekday(d)].slice(0, 2)} <small>{shortDate(d).split(' ')[1]}</small></span>
                     {daySessions(club, weekday(d)).map(x => {
                       const sc = sessionContent(club, x.index), f = club.drills?.[drillKey(weekday(d), x.index)];
-                      const playable = onDrill && d === addDays(season.date, 1) && !running && sc.kind === 'team' && sc.unit !== 'light';
+                      const playable = onDrill && d === addDays(season.date, 1) && !running && sc.kind === 'team' && sc.unit !== 'light' && sc.unit !== 'regen';
                       return (
                         <span key={x.slot} className="tag train" title={`Training ${SLOTS[x.slot]}`}>
                           {SLOTS[x.slot].slice(0, 3)}. {sessionLabel(club, x.index)}
