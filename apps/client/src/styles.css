@@ -756,3 +756,9 @@ td.bad{color:#ff8a8a}
 .mnav button{padding:0 10px;font-size:14px}
 .sd-card button{font-size:13px;min-height:32px;padding:4px 10px;text-align:left}
 @media (max-width:700px){.mnav button{padding:0 8px;font-size:13px;min-height:34px}.nav-ic{width:16px;height:16px}}
+.sd-lv i.lock{background:repeating-linear-gradient(90deg,#ffffff14 0 2px,transparent 2px 5px)}
+.sd-found{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--acc);border-radius:10px;background:#1a2018;margin-top:10px}
+.sd-found p{margin:0;font-size:13px}
+.sd-new{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.sd-newc{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px dashed var(--ln);border-radius:8px}
+.sd-newc button{align-self:flex-start;font-size:13px}

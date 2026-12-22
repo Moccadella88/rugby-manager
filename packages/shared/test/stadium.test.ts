@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   Rng, SAMPLE_SQUADS, advanceDay, attendance, capacityOf, createClub, createFinances, createSeason, fireStaff, hireStaff, incomeForecast, leagueCrowd,
-  merchWeek, orderMerch, refTicket, seatStep, setOnline, setTicket, stadiumOf, staffCandidates, staffEffects, startBuild, stadiumDay, weeklyDemand, type Club, type Season,
+  merchWeek, orderMerch, refTicket, seatStep, setOnline, setTicket, stadiumOf, staffCandidates, staffEffects, startBuild, stadiumDay, weeklyDemand, levelCap, newStadiumOffer, startNewStadium, tierOf, attraction, type Club, type Season,
 } from '../src/index.ts';
 
 const setup = (): { season: Season; club: Club } => {
@@ -45,7 +45,7 @@ test('Stadionausbau: zahlt sofort, fertig nach der Bauzeit, mehr Plätze im 3D-S
   assert.equal(capacityOf(st), capacityOf(st0) + seatStep(st0));
   assert.ok(!st.build);
   // Kleine Baustelle im Tagesablauf
-  let s = season, c: Club = { ...club, fin: startBuild(f0, season, 'parking').fin };
+  let s = season, c: Club = { ...club, fin: startBuild(f0, season, 'stewards').fin };
   for (let i = 0; i < 30 && c.fin!.stadium!.build; i++) { const d = advanceDay(s, c); s = d.season; c = d.club; }
   assert.ok(s.events.some(e => e.title === 'Stadionausbau fertig'));
   const crowd = leagueCrowd('haf', false, false, s.user, { capacity: capacityOf(st), fans: attendance(st, s, 50), look: { lights: 2 } })!;
@@ -86,4 +86,24 @@ test('Mitarbeiterstab: Kompetenz bringt Boni, Entlassung kostet Abfindung', () =
   const good = staffEffects({ members: [{ id: 'a', name: 'A', role: 'head', skill: 90, salary: 1, until: 2030 }], nextId: 2 });
   const bad = staffEffects({ members: [{ id: 'a', name: 'A', role: 'head', skill: 25, salary: 1, until: 2030 }], nextId: 2 });
   assert.ok(good.train.str > bad.train.str);
+});
+
+test('Neubau: höheres Fundament, viel mehr Plätze, weitere Ausbaustufen', () => {
+  const { season, club } = setup();
+  const f0 = { ...club.fin!, balance: 1e7 };
+  const st0 = stadiumOf(f0, season);
+  assert.equal(levelCap(st0, 'catering'), 2);
+  const o = newStadiumOffer(st0, season, 3)!;
+  assert.ok(o.capacity > capacityOf(st0) * 1.5);
+  const r = startNewStadium(f0, season, 3);
+  assert.equal(r.fin.balance, f0.balance - o.cost);
+  assert.throws(() => startBuild(r.fin, season, 'catering'), /schon gebaut/);
+  const st = stadiumDay(r.fin, { ...season, date: r.fin.stadium!.build!.done }).fin.stadium!;
+  assert.equal(tierOf(st), 3);
+  assert.equal(capacityOf(st), o.capacity);
+  assert.equal(levelCap(st, 'catering'), 4);
+  assert.ok(attraction(st) > attraction(st0));
+  // Fans der Region bleiben: das neue Stadion füllt sich nicht von selbst
+  assert.ok(attendance(st, season, 50) < capacityOf(st));
+  assert.equal(newStadiumOffer(st, season, 2), null);
 });
