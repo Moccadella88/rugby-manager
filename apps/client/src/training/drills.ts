@@ -14,12 +14,12 @@ export interface View {
   /** Zielscheiben auf dem Boden (Mitte, Ringe) */
   rings?: { x: number; y: number; r: number[] } | null;
   /** Hütchen */
-  cones?: { x: number; y: number }[];
+  cones?: { x: number; y: number; mark?: boolean }[];
   /** Schlitten der Scrum-Maschine */
   sled?: { x: number; y: number } | null;
 }
 export type Ctl = 'kick' | 'pass' | 'tap' | 'hold' | 'side' | 'seq' | 'throw';
-export type Input = { k: 'aim'; v: number } | { k: 'go' } | { k: 'down' } | { k: 'up' } | { k: 'side'; v: -1 | 1 } | { k: 'pick'; v: number };
+export type Input = { k: 'aim'; v: number } | { k: 'aim2'; v: number } | { k: 'go' } | { k: 'down' } | { k: 'up' } | { k: 'side'; v: -1 | 1 } | { k: 'pick'; v: number };
 
 export interface Drill {
   title: string;
@@ -35,6 +35,8 @@ export interface Drill {
   /** Ziel des Zielreglers (−1 bis 1) */
   aim: number;
   aimLabel: string;
+  /** Zweiter Regler (Passweite in m), nur wenn gesetzt */
+  aim2?: { v: number; min: number; max: number; label: string };
   /** Auswahlknöpfe (Spielzug-Gedächtnis) */
   options: number[];
   /** Wind (Kicken): km/h und Richtung in Grad (0 = Rückenwind nach +x, 90 = von rechts nach links … wie Feld-y) */
@@ -162,56 +164,63 @@ export class KickDrill extends Base {
 
 export class PassDrill extends Base {
   title = 'Passtraining: Läufer treffen';
-  help = 'Ein Mitspieler läuft von hinten an. Stelle die Passrichtung ein und tippe „Passen“, damit der Ball genau in seine Hände fliegt. Nach vorn gepasst ist ein Vorpass (Law 11) und zählt nicht.';
+  help = 'Ein Mitspieler steht schräg hinter dir und läuft los, sobald du passt. Stelle vorher in Ruhe Passweite und Winkel ein: Der Ball muss dort ankommen, wo der Läufer nach der Flugzeit ist. Die gelbe Markierung zeigt, wo dein Ball landet. Nach vorn gepasst ist ein Vorpass (Law 11) und zählt nicht.';
   ctl: Ctl = 'pass';
-  aimLabel = 'Winkel (← nach hinten · flach →)';
+  aimLabel = 'Winkel (← weiter nach hinten · flacher →)';
+  aim2 = { v: 10, min: 5, max: 16, label: 'Passweite (m)' };
   private p = { x: 60, y: 35 };
-  private side = 1; private L = 10; private v = 6.5; private x0 = 50;
+  private side = 1; private L = 10; private v = 6.5; private x0 = 55;
   private fl: { T: number; t: number; to: { x: number; y: number }; fwd: boolean } | null = null;
-  private rx = 50;
-  constructor(r: () => number) { super(r); this.aim = -0.3; this.next(); }
+  private rx = 55;
+  constructor(r: () => number) { super(r); this.aim = 0; this.next(); }
   protected next(): void {
-    this.side = this.r() < 0.5 ? -1 : 1; this.L = 8 + this.r() * 6; this.v = 5.5 + this.r() * 2.5; this.x0 = 46 + this.r() * 4;
+    this.side = this.r() < 0.5 ? -1 : 1; this.L = 7 + Math.round(this.r() * 7); this.v = 5 + Math.round(this.r() * 6) / 2; this.x0 = this.p.x - (3 + Math.round(this.r() * 4));
     this.rx = this.x0; this.fl = null; this.t = 0;
-    this.status = `Versuch ${this.scores.length + 1} von 5: Pass nach ${this.side > 0 ? 'rechts' : 'links'}, ${Math.round(this.L)} m`;
+    this.status = `Versuch ${this.scores.length + 1} von 5: Läufer ${this.side > 0 ? 'rechts' : 'links'}, ${this.L} m neben dir, ${this.p.x - this.x0} m hinter dir, läuft ${String(this.v).replace('.', ',')} m/s. Einstellen, dann „Passen“.`;
     this.phase = 'play'; this.ready = true;
   }
-  /** Passwinkel in Grad: −30 (deutlich nach hinten) bis +15 (nach vorn) */
-  private angle(): number { return -30 + (this.aim + 1) / 2 * 45; }
+  /** Passwinkel in Grad: −35 (deutlich nach hinten) bis +10 (nach vorn) */
+  private angle(): number { return -35 + (this.aim + 1) / 2 * 45; }
+  private landing(): { x: number; y: number; T: number; phi: number } {
+    const phi = (this.angle() * Math.PI) / 180, w = this.aim2.v, speed = 13;
+    return { x: this.p.x + Math.tan(phi) * w, y: this.p.y + this.side * w, T: w / (speed * Math.cos(phi)), phi };
+  }
   input(i: Input): void {
-    if (i.k === 'aim') { this.aim = clamp(i.v, -1, 1); return; }
+    if (i.k === 'aim') { if (this.phase === 'play') this.aim = clamp(i.v, -1, 1); return; }
+    if (i.k === 'aim2') { if (this.phase === 'play') this.aim2 = { ...this.aim2, v: clamp(Math.round(i.v * 2) / 2, this.aim2.min, this.aim2.max) }; return; }
     if (i.k !== 'go' || !this.ready || this.phase !== 'play') return;
-    const phi = (this.angle() * Math.PI) / 180, speed = 13;
-    const T = this.L / (speed * Math.cos(phi));
-    this.fl = { T, t: 0, to: { x: this.p.x + Math.tan(phi) * this.L, y: this.p.y + this.side * this.L }, fwd: phi > 0.02 };
+    const l = this.landing();
+    this.fl = { T: l.T, t: 0, to: { x: l.x, y: l.y }, fwd: l.phi > 0.02 };
     this.phase = 'fly'; this.ready = false;
   }
   step(dt: number): View {
     this.tick(dt);
-    if (this.phase === 'play' || this.phase === 'fly') this.rx += this.v * dt;
-    if (this.phase === 'play' && this.rx > this.p.x + 12) this.finish(0, 'Zu spät: Der Läufer ist schon vorbei');
+    // Der Läufer wartet, bis gepasst wird, dann läuft er los
+    if (this.phase === 'fly' || (this.phase === 'show' && this.fl)) this.rx += this.v * dt;
     let ball = { x: this.p.x + 0.3, y: this.p.y + this.side * 0.4, z: 1.1 };
-    const f = this.fl;
+    const f = this.fl, ry = this.p.y + this.side * this.L;
     if (f) {
       if (this.phase === 'fly') f.t = Math.min(f.T, f.t + dt);
       const u = f.t / f.T;
       ball = { x: this.p.x + (f.to.x - this.p.x) * u, y: this.p.y + (f.to.y - this.p.y) * u, z: 1.1 + Math.sin(Math.PI * u) * 0.6 };
       if (this.phase === 'fly' && f.t >= f.T) {
-        const d = Math.abs(f.to.x - this.rx);
+        const d = Math.hypot(f.to.x - this.rx, f.to.y - ry);
         if (f.fwd) this.finish(0, 'Vorpass (Law 11): Der Ball ging nach vorn, Scrum für den Gegner');
         else this.finish(1 - d / 2.5, d < 0.6 ? 'Perfekt in die Hände!' : d < 1.5 ? `Gefangen, ${d.toFixed(1).replace('.', ',')} m daneben` : `${d.toFixed(1).replace('.', ',')} m daneben, kaum zu fangen`);
       }
-      if (this.phase === 'show' && f.t >= f.T) ball = { x: this.rx + 0.3, y: this.p.y + this.side * this.L, z: 1.1 };
+      if (this.phase === 'show' && f.t >= f.T && this.last && this.last.score > 0.35) ball = { x: this.rx + 0.3, y: ry, z: 1.1 };
     }
-    const ry = this.p.y + this.side * this.L;
+    const l = this.landing();
     return {
       figs: [
         { id: 'p', n: 9, x: this.p.x - 0.5, y: this.p.y, face: { x: this.p.x, y: ry }, arms: this.phase === 'play' ? 0.3 : 0 },
-        { id: 'r', n: 12, x: this.rx, y: ry, arms: f && this.phase !== 'play' ? 0.6 : 0.2 },
+        { id: 'r', n: 12, x: this.rx, y: ry, face: { x: this.rx + 5, y: ry }, arms: f && this.phase !== 'play' ? 0.6 : 0.2 },
       ],
       ball,
-      cones: [{ x: this.p.x, y: ry }],
-      cam: { pos: { x: this.p.x - 11, y: this.p.y + this.side * this.L * 0.5, h: 5.5 }, look: { x: this.p.x + 1, y: this.p.y + this.side * this.L * 0.5, h: 0.5 } },
+      // Hütchen: Laufweg des Läufers; Zielmarke: wo der Ball landet (solange eingestellt wird)
+      cones: [{ x: this.x0, y: ry }, { x: this.p.x + 8, y: ry }, ...(this.phase === 'play' ? [{ x: l.x, y: l.y, mark: true }] : [])],
+      // Hoch und weit hinten: Passgeber, Läufer und Zielmarke sind auch hochkant im Bild
+      cam: { pos: { x: this.p.x - 17, y: this.p.y + this.side * this.L * 0.5, h: 19 }, look: { x: this.p.x - 0.5, y: this.p.y + this.side * this.L * 0.5, h: 0 } },
     };
   }
 }

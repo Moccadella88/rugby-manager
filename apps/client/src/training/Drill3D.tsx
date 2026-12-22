@@ -11,13 +11,15 @@ const fmt = (v: number) => v.toFixed(2).replace('.', ',');
  * 5 Versuche; der Durchschnitt ergibt den Trainingsfaktor 0,9 bis 1,2.
  * Wird erst beim Öffnen geladen (three.js ist ein eigenes Paket).
  */
-export default function Drill3D({ area, kit, seed, when, onDone, onClose }: { area: Area; kit: Kit; seed: number; when: string; onDone: (score: number) => void; onClose: () => void }) {
+export default function Drill3D({ area, kit, seed, when, onDone, onClose: close0 }: { area: Area; kit: Kit; seed: number; when: string; onDone: (score: number) => void; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const drill = useRef<Drill>(makeDrill(area, seed));
   const d = drill.current;
   const [, setTick] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
+  // Gespielt ist gespielt: Wer nach dem ersten Versuch schließt, bekommt das Ergebnis (fehlende Versuche zählen 0)
+  const onClose = () => { if (d.scores.length) onDone(d.scores.reduce((a, b) => a + b, 0) / (d.done ? d.scores.length : d.tries)); else close0(); };
   const run = useRef(false);
   run.current = started;
 
@@ -31,6 +33,9 @@ export default function Drill3D({ area, kit, seed, when, onDone, onClose }: { ar
     let ringsFor = '';
     const cones: THREE.Mesh[] = [];
     const coneMat = toon({ color: '#ff8a1f' });
+    // Zielmarke (wo der Ball landet): gelber Ring am Boden
+    const mark = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.75, 32), new THREE.MeshBasicMaterial({ color: '#ffd400', side: THREE.DoubleSide }));
+    mark.rotation.x = -Math.PI / 2; mark.visible = false; sc.scene.add(mark);
     const sled = new THREE.Group();
     const pad = outline(new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 4.4), toon({ color: '#1f4fbf' })), 0.03); pad.position.set(0.2, 1, 0); sled.add(pad);
     const base = outline(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 4.8), toon({ color: '#9aa3ad' })), 0.03); base.position.set(1.2, 0.1, 0); sled.add(base);
@@ -48,7 +53,8 @@ export default function Drill3D({ area, kit, seed, when, onDone, onClose }: { ar
         }
         ringsG.visible = true; ringsG.position.set(v.rings.x, 0, v.rings.y);
       } else ringsG.visible = false;
-      const cs = v.cones ?? [];
+      const all = v.cones ?? [], cs = all.filter(c => !c.mark), mk = all.find(c => c.mark);
+      mark.visible = !!mk; if (mk) mark.position.set(mk.x, 0.03, mk.y);
       while (cones.length < cs.length) { const c = outline(new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 10), coneMat), 0.02); c.position.y = 0.22; sc.scene.add(c); cones.push(c); }
       cones.forEach((c, i) => { c.visible = i < cs.length; if (cs[i]) c.position.set(cs[i].x, 0.22, cs[i].y); });
       sled.visible = !!v.sled; if (v.sled) sled.position.set(v.sled.x, 0, v.sled.y);
@@ -94,7 +100,7 @@ export default function Drill3D({ area, kit, seed, when, onDone, onClose }: { ar
       <div className="r3d-top">
         <b>🎮 {AREA_LABEL[area]}</b>
         <span>{when}</span>
-        <button className="ghost" onClick={onClose} aria-label="Schließen">✕</button>
+        <button className="ghost" onClick={onClose} aria-label="Schließen" title={d.scores.length ? 'Schließen: Das bisherige Ergebnis zählt' : 'Schließen'}>✕</button>
       </div>
       <div className="r3d-stage" ref={host}>
         {err && <p className="r3d-err">{err}</p>}
@@ -108,23 +114,27 @@ export default function Drill3D({ area, kit, seed, when, onDone, onClose }: { ar
           <div className="dr-intro">
             <h3>{d.title}</h3>
             <p>{d.help}</p>
-            <p className="mu">5 Versuche. Automatisch gilt Faktor 1,0. Gespielt sind 0,9 (schwach) bis 1,2 (perfekt) möglich.</p>
+            <p className="mu">5 Versuche. Automatisch gilt Faktor 1,0. Gespielt sind 0,9 (schwach) bis 1,2 (perfekt) möglich. Sobald der erste Versuch gespielt ist, zählt das Ergebnis; wer abbricht, bekommt für die fehlenden Versuche 0 %.</p>
             <button className="go" onClick={() => setStarted(true)}>Los geht's</button>
           </div>
         )}
         {d.done && (
           <div className="dr-intro">
             <h3>Ergebnis: {Math.round(mean * 100)} %</h3>
-            <p>Trainingsfaktor <b className={drillFactor(mean) >= 1 ? 'pos' : 'neg'}>×{fmt(drillFactor(mean))}</b> für diese Einheit.</p>
+            <p>Trainingsfaktor <b className={drillFactor(mean) >= 1 ? 'pos' : 'neg'}>×{fmt(drillFactor(mean))}</b> für diese Einheit. Er zählt, die Einheit ist gespielt.</p>
             <div className="dr-row">
-              <button className="go" onClick={() => onDone(mean)}>Übernehmen</button>
-              <button className="ghost" onClick={onClose}>Verwerfen</button>
+              <button className="go" onClick={() => onDone(mean)}>Fertig</button>
             </div>
           </div>
         )}
       </div>
       {started && !d.done && (
         <div className="r3d-ctl dr-ctl">
+          {d.aim2 && (
+            <label className="dr-aim">{d.aim2.label}: {String(d.aim2.v).replace('.', ',')} m
+              <input type="range" min={d.aim2.min * 2} max={d.aim2.max * 2} step={1} value={Math.round(d.aim2.v * 2)} disabled={!d.ready} onChange={e => d.input({ k: 'aim2', v: Number(e.target.value) / 2 })} />
+            </label>
+          )}
           {(d.ctl === 'kick' || d.ctl === 'pass' || d.ctl === 'throw') && (
             <label className="dr-aim">{d.aimLabel || 'Richtung'}
               <input type="range" min={-100} max={100} value={Math.round(d.aim * 100)} onChange={e => d.input({ k: 'aim', v: Number(e.target.value) / 100 })} />
