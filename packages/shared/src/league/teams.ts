@@ -53,6 +53,21 @@ const CUSTOM = new Map<string, LeagueTeam>();
 /** Eigenen Verein bekannt machen (nach dem Laden eines Spielstands oder auf dem Server für ein Match) */
 export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); baseCache.clear(); }
 
+/* ---------- Eigene Kader (Import aus einer Datei des Spielers) ---------- */
+
+export interface ImportedPlayer { name: string; pos: number; age?: number; nat?: string; rating?: number }
+export interface ImportedClub { name?: string; short?: string; players: ImportedPlayer[] }
+const IMPORTED = new Map<string, ImportedClub>();
+/** Importierte Kader und Vereinsnamen setzen (ersetzt den bisherigen Import) */
+export function setImported(clubs: Record<string, ImportedClub> | null | undefined): void {
+  IMPORTED.clear();
+  for (const [id, c] of Object.entries(clubs ?? {})) IMPORTED.set(id, c);
+  baseCache.clear();
+}
+export const importedClub = (id: string): ImportedClub | undefined => IMPORTED.get(id);
+/** Ursprünglicher Vereinsname (ohne Umbenennung aus einem Import) */
+export const baseTeamName = (id: string): string => (LEAGUE_TEAMS.find(x => x.id === id) ?? CUSTOM.get(id) ?? tryGen(id))?.name ?? id;
+
 /** Erzeugte Vereine je Spielklasse: id „de3-04“ = Deutschland, 3. Liga, Verein 4 */
 const GEN_ID = /^([a-z]{2})([1-9])-(\d{2})$/;
 const genCache = new Map<string, LeagueTeam>();
@@ -73,7 +88,8 @@ function tryGen(id: string): LeagueTeam | null {
 export const teamById = (id: string): LeagueTeam => {
   const t = LEAGUE_TEAMS.find(x => x.id === id) ?? CUSTOM.get(id) ?? tryGen(id);
   if (!t) throw new Error(`Unbekanntes Team ${id}`);
-  return t;
+  const im = IMPORTED.get(id);
+  return im?.name ? { ...t, name: im.name, short: im.short ?? t.short } : t;
 };
 
 /** Vereine einer Spielklasse (Frankreich, 1. Liga: die bekannte 14er-Liga) */
@@ -220,6 +236,36 @@ export function makePlayer(o: { id: string; team: TeamId; name: string; nat: str
   };
 }
 
+/**
+ * Kader aus einem Import: Name, Position, Alter, Nation und Stärke (Durchschnitt der Bewertungen) wie in der Datei,
+ * Größe, Gewicht und Einzelwerte passend zur Position. Fehlen Spieler (weniger als 30), füllt der Verein mit eigenen auf.
+ */
+function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
+  const t = teamById(id), lv = Math.round(t.level * LEVEL_SCALE);
+  const players: SquadPlayer[] = im.players.slice(0, 45).map((x, i) => {
+    const age = x.age ?? 26, nat = x.nat ?? (t.names === 'mix' ? 'fr' : t.names);
+    const base = makePlayer({ id: `${side}-${i + 1}`, team: side, name: x.name, nat, natural: x.pos, shift: 0, age, salt: t.id });
+    let shift = x.rating ? x.rating - overall(base) : lv + (i < 23 ? 1 : -3), p = base;
+    // Einzelwerte stoßen an 1 bzw. 99: nachjustieren, bis der Schnitt passt
+    for (let k = 0; k < 4 && shift; k++) {
+      p = makePlayer({ id: `${side}-${i + 1}`, team: side, name: x.name, nat, natural: x.pos, shift, age, salt: t.id });
+      const miss = x.rating ? x.rating - overall(p) : 0;
+      if (!miss) break;
+      shift += miss;
+    }
+    return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) };
+  });
+  const used = new Set(players.map(p => p.name));
+  for (let i = players.length; i < 30; i++) {
+    const [natural, q] = PLAN[i];
+    const { name, nat } = playerName(t, i, used);
+    const age = 20 + (hashOf(name) % 10);
+    const p = makePlayer({ id: `${side}-${i + 1}`, team: side, name, nat, natural, shift: lv + q, age, salt: t.id });
+    players.push({ ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) });
+  }
+  return { team: side, name: t.name, players };
+}
+
 /** Zufälliger Name einer Nation (für vereinslose Spieler und Jugendliche) */
 export function nationName(nat: NatId, seed: string): string {
   const h = hashOf(seed), pool = namesOf(nat);
@@ -264,6 +310,8 @@ export function baseSquad(id: string, side: TeamId = 'g'): Squad {
 }
 
 function makeBaseSquad(id: string, side: TeamId): Squad {
+  const im = IMPORTED.get(id);
+  if (im?.players.length) return importedSquad(id, side, im);
   if (id === USER_TEAM && side === 'h') return SAMPLE_SQUADS.h;
   const t = teamById(id), used = new Set<string>();
   let leaders = 0;

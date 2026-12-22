@@ -3,11 +3,13 @@ import { useMemo, useState } from 'react';
 import { ManagerForm } from './ManagerForm.tsx';
 import { OfferCard } from './OfferCard.tsx';
 import {
+  parseRoster, rosterTemplate, teamById, type RosterResult,
   COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, careerOffers, createManager, type CountryId, type NewGame, type MgrInput, type MgrOffer,
 } from '@rugby/shared';
+import { loadRoster, saveRoster } from './storage.ts';
 import { CYCLE_LABEL, IS_TEST, SLOTS, deleteSave, exportCurrent, exportName, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
 
-type View = 'main' | 'new' | 'load' | 'save' | 'settings' | 'file';
+type View = 'main' | 'new' | 'load' | 'save' | 'settings' | 'file' | 'roster';
 
 interface Props {
   /** Aus dem laufenden Spiel geöffnet: „Zurück zum Spiel“ und „Spiel speichern“ */
@@ -46,6 +48,7 @@ export function StartScreen(p: Props) {
             <button onClick={() => go('load')}>Spiel laden</button>
             {p.inGame && <button onClick={() => go('save')}>Spiel speichern</button>}
             <button onClick={() => go('file')}>Spielstand als Datei</button>
+            <button onClick={() => go('roster')}>Eigene Kader importieren</button>
             <button onClick={() => go('settings')}>Einstellungen</button>
             <p className="start-ver">{IS_TEST ? 'Testversion: Änderungen zum Ausprobieren, eigener Speicher' : 'Spielversion'}</p>
           </div>
@@ -56,6 +59,7 @@ export function StartScreen(p: Props) {
         {view === 'load' && <SlotList mode="load" onPick={slot => { const err = p.onLoad(slot); if (err) setNote(err); }} />}
         {view === 'save' && <SlotList mode="save" onPick={slot => { const err = p.onSave(slot); setNote(err ?? `Gespeichert in Platz ${slot}.`); }} />}
         {view === 'settings' && <SettingsView s={p.settings} onChange={p.onSettings} />}
+        {view === 'roster' && <RosterView />}
         {view === 'file' && <FileView hasCurrent={p.hasCurrent || p.inGame} onImport={text => { const err = p.onImport(text); if (err) setNote(err); }} />}
       </div>
     </main>
@@ -233,6 +237,66 @@ function FileView({ hasCurrent, onImport }: { hasCurrent: boolean; onImport: (te
       <label className="ghost file-pick">Datei wählen<input type="file" accept=".json,application/json,text/plain" onChange={e => void file(e.target.files?.[0])} /></label>
       <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={3} placeholder="… oder kopierten Spielstand hier einfügen" aria-label="Spielstand einfügen" />
       <button className="go" disabled={!paste.trim()} onClick={() => onImport(paste)}>Eingefügten Spielstand laden</button>
+    </div>
+  );
+}
+
+/** Eigene Kader: Datei (JSON oder CSV) laden, prüfen, übernehmen; Vorlage einer Liga herunterladen */
+function RosterView() {
+  const [res, setRes] = useState<RosterResult | null>(null);
+  const [cur, setCur] = useState(() => loadRoster());
+  const [paste, setPaste] = useState('');
+  const [country, setCountry] = useState<CountryId>('fr');
+  const [tier, setTier] = useState(1);
+  const [msg, setMsg] = useState<string | null>(null);
+  const c = countryById(country);
+  const check = (text: string) => { setMsg(null); setRes(parseRoster(text)); };
+  const file = async (f: File | undefined) => { if (f) check(await f.text()); };
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([rosterTemplate(country, tier)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `kader-${country}${tier}.json`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  const apply = () => {
+    if (!res) return;
+    const all = { ...(cur ?? {}), ...res.clubs };
+    if (!saveRoster(all)) { setMsg('Der Speicher des Browsers ist voll.'); return; }
+    setCur(all); setRes(null); setPaste('');
+    setMsg(`Übernommen: ${Object.keys(res.clubs).length} Vereine. Die Seite lädt neu, damit alle Kader neu aufgebaut werden.`);
+    setTimeout(() => location.reload(), 1200);
+  };
+  return (
+    <div className="panel slots file-io">
+      <h2>Eigene Kader importieren</h2>
+      <p className="muted">Alle Spieler im Spiel sind erfunden. Hier kannst du eine eigene Datei mit Vereinen und Spielern laden (JSON oder CSV). Sie bleibt nur in diesem Browser und gilt für Gegner, Transfermarkt und neue Spiele. Der Kader deines laufenden Vereins bleibt, wie er ist; für ihn gilt der Import ab einem neuen Spiel.</p>
+      <h3>Vorlage</h3>
+      <p className="muted">Die Vorlage enthält die Vereine einer Liga mit ihren Kadern. Ändere Namen, Positionen (1–15), Alter, Nation (Kürzel wie fr, nz, za) und Stärke (20–99); mit „name“ und „kurz“ kannst du auch den Verein umbenennen. Die Spalte „verein“ bleibt, wie sie ist.</p>
+      <div className="pd-links">
+        <select value={country} onChange={e => { setCountry(e.target.value as CountryId); setTier(1); }} aria-label="Land">{COUNTRIES.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        <select value={tier} onChange={e => setTier(Number(e.target.value))} aria-label="Liga">{c.tiers.map((t, i) => <option key={t.name} value={i + 1}>{t.name}</option>)}</select>
+        <button className="ghost" onClick={download}>Vorlage herunterladen</button>
+      </div>
+      <h3>Datei laden</h3>
+      <input type="file" accept=".json,.csv,.txt,application/json,text/csv" onChange={e => void file(e.target.files?.[0])} />
+      <textarea className="file-paste" rows={4} placeholder="… oder Inhalt hier einfügen" value={paste} onChange={e => setPaste(e.target.value)} />
+      {paste.trim() && <div className="pd-links"><button className="ghost" onClick={() => check(paste)}>Prüfen</button></div>}
+      {res && (
+        <div>
+          <p>{Object.keys(res.clubs).length} Vereine, {res.players} Spieler erkannt.</p>
+          {res.errors.length > 0 && <details open><summary className="tr-err">{res.errors.length} Fehler (werden übersprungen)</summary><ul>{res.errors.slice(0, 30).map((e, i) => <li key={i}>{e}</li>)}</ul></details>}
+          {res.warnings.length > 0 && <details><summary>{res.warnings.length} Hinweise</summary><ul>{res.warnings.slice(0, 30).map((e, i) => <li key={i}>{e}</li>)}</ul></details>}
+          {Object.keys(res.clubs).length > 0 && <div className="pd-links"><button className="go" onClick={apply}>Übernehmen</button></div>}
+        </div>
+      )}
+      {cur && Object.keys(cur).length > 0 && (
+        <>
+          <h3>Aktiver Import</h3>
+          <p className="muted">{Object.entries(cur).map(([id, x]) => x.name ?? teamById(id).name).join(', ')}</p>
+          <div className="pd-links"><button className="ghost" onClick={() => { saveRoster(null); setCur(null); setMsg('Import entfernt. Die Seite lädt neu.'); setTimeout(() => location.reload(), 1200); }}>Import entfernen</button></div>
+        </>
+      )}
+      {msg && <p className="start-note" role="status">{msg}</p>}
     </div>
   );
 }

@@ -950,3 +950,9 @@ Umgesetzt in `packages/shared/src/league/planner.ts` und `sponsors.ts`, Oberflä
 
 - Bei Vertragsgesprächen (Transfermarkt und Verlängerung) kannst du eine Siegprämie (je Sieg) und eine Titelprämie (je Meisterschaft oder Vereinspokal) anbieten.
 - Der Spieler rechnet die Prämien mit etwa neun Siegen pro Saison und 30 % der Titelprämie an; so lässt sich Grundgehalt sparen. Prämien zählen nicht zum Gehaltsbudget, sondern werden bei Erfolg vom Konto bezahlt: Siegprämien nach jedem eigenen Sieg, Titelprämien beim Saisonwechsel.
+
+## Eigene Kader importieren
+
+- Alle Spieler und Vereine im Spiel sind erfunden. Unter „Eigene Kader importieren“ im Hauptmenü lässt sich eine eigene Datei laden (JSON oder CSV); sie bleibt im Browser und wird nicht mit dem Spiel verteilt.
+- Die Vorlage einer Liga enthält alle Vereine mit Kader. Je Spieler: Name, Position (1–15 oder Positionsname), Alter, Nation, Stärke (20–99, Durchschnitt der Bewertungen). Je Verein optional ein neuer Name und ein Kürzel.
+- Der Import gilt für Gegner, Transfermarkt und neue Spiele. Der Kader des laufenden eigenen Vereins bleibt unverändert. Vereine mit weniger als 30 Spielern werden mit erfundenen Spielern aufgefüllt, höchstens 45 werden übernommen.

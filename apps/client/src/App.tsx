@@ -47,7 +47,7 @@ function loadClub(squad: Squad): Club {
   try {
     const c = JSON.parse(localStorage.getItem(CLUB_KEY) ?? 'null') as Club | null;
     const own = c?.squad?.players;
-    if (c && Array.isArray(own) && own.length >= SQUAD_SIZE && c.squad.name === squad.name && own.every(p => c.dev?.[p.id] && c.rt?.[p.id])) return syncSquad(c);
+    if (c && Array.isArray(own) && own.length >= SQUAD_SIZE && own.every(p => c.dev?.[p.id] && c.rt?.[p.id])) return syncSquad(c);
     // Alte Spielstände ohne eigenen Kader
     if (c && squad.players.every(p => c.dev?.[p.id] && c.rt?.[p.id])) return syncSquad({ ...c, squad: { ...squad, players: squad.players } });
   } catch { /* neu anlegen */ }

@@ -824,7 +824,12 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   /** Liveticker als Grafik: Feld auf den aktuellen Stand bringen, Autopilot läuft weiter */
   function watchGfx() { setTickPaused(false); setTickGfx(true); setTicker(true); setMode('idle'); setSel([]); setOrders([]); if (state) rendRef.current?.sync(state); }
   /** Erst „Selbst spielen“ gibt die Steuerung frei */
-  function takeOver() { setTicker(false); setTickGfx(false); if (state) rendRef.current?.sync(state); }
+  function takeOver() {
+    // Gesteuert wird auf der Draufsicht (Spieler anklicken); ein noch laufender Autopilot-Zug wird erst abgewartet
+    setTicker(false); setTickGfx(false); setView3d(false); setMode('idle'); setSel([]); setOrders([]);
+    if (inFlight.current) setBusy(true);
+    if (state) rendRef.current?.sync(state);
+  }
   function endTicker() {
     if (!state) return;
     if (state.clock?.over) return setFinal({ s: state, simulated: false });

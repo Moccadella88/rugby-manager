@@ -2,7 +2,7 @@
  * Spielstände im Browser (localStorage): der laufende Stand (wird bei jeder Änderung geschrieben),
  * fünf Speicherplätze, ein Platz für automatisches Speichern und die Einstellungen.
  */
-import { longDate, registerTeam, sanitizeCustomTeam, teamById, type Club, type Lineup, type Season } from '@rugby/shared';
+import { longDate, registerTeam, sanitizeCustomTeam, setImported, teamById, type ImportedClub, type Club, type Lineup, type Season } from '@rugby/shared';
 
 /**
  * Spielversion und Server-Version speichern unter „rugby-manager.“, die Testversion (Demo) getrennt unter
@@ -28,6 +28,15 @@ export const KEYS = {
 } as const;
 const SAVES_KEY = `${PREFIX}saves.v1`;
 const SETTINGS_KEY = `${PREFIX}settings.v1`;
+const ROSTER_KEY = `${PREFIX}roster.v1`;
+
+/** Eigene Kader (Import): geprüfte Vereine, gelten für alle Spielstände in diesem Browser */
+export function loadRoster(): Record<string, ImportedClub> | null { return read<Record<string, ImportedClub>>(ROSTER_KEY); }
+export function saveRoster(clubs: Record<string, ImportedClub> | null): boolean {
+  if (!clubs) { try { localStorage.removeItem(ROSTER_KEY); } catch { /* egal */ } setImported(null); return true; }
+  setImported(clubs);
+  return write(ROSTER_KEY, clubs);
+}
 
 export const SLOTS = ['1', '2', '3', '4', '5'] as const;
 export type SlotId = (typeof SLOTS)[number] | 'auto';
