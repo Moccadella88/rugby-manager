@@ -17,6 +17,7 @@ import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
 import { StadiumView } from './club/StadiumView.tsx';
+import { StatsView } from './league/StatsView';
 import { StaffView } from './club/StaffView.tsx';
 import { YouthView } from './finance/YouthView.tsx';
 import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, drillSessions, type ManagerPage } from './league/LeagueViews.tsx';
@@ -245,6 +246,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   else if (page === 'finance') body = <FinanceView season={season} club={{ ...club, fin }} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onClub={changeClub} onPlayer={openPlayer} onLineup={() => setPage('lineup')} onYouth={() => setPage('youth')} />;
   else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} />;
   else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} />;
+  else if (page === 'stats') body = <StatsView season={season} club={club} />;
   else if (page === 'youth') body = <YouthView season={season} club={{ ...club, fin }} onClub={changeClub} onPlayer={openPlayer} onFinance={() => openFinance('overview')} />;
   else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {
     const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', season: 'Kalender', preview: 'Spieltag', youth: 'Jugend' };

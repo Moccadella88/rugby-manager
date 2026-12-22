@@ -13,9 +13,10 @@ import { MAX_SQUAD, SQUAD_SIZE, overall, type SquadPlayer } from '../squad.ts';
 import { addPlayer, removePlayer, type Club, type PlayerDev } from '../club.ts';
 import { sponsorSeason } from './sponsors.ts';
 import { merchSeason } from './merch.ts';
+import { recordSeason, seasonRecord } from './history.ts';
 import { staffSeason } from './staff.ts';
 import { costForecast, incomeForecast, interestOf, loyaltyOf, marketValue, payroll, salaryDemand, seasonEnd, yearsLeft, type Finances, type Loan, type Offer, type WorldMove } from './finance.ts';
-import { addEvent, createSeason, weekStart, type Season, type SeasonEvent } from './season.ts';
+import { addEvent, createSeason, table, weekStart, type Season, type SeasonEvent } from './season.ts';
 import { baseSquad, leagueSquad, makePlayer, setSquadMoves, type SquadMoves, nationName, squadStrength, teamById, tierTeamIds } from './teams.ts';
 import { COUNTRIES } from './world.ts';
 import { FOREIGN, type NatId } from './nations.ts';
@@ -536,9 +537,11 @@ const joined = (c: Club, id: string, date: string): Club => ({ ...c, dev: { ...c
  */
 export function startNextSeason(season: Season, club0: Club, seed: number): { season: Season; club: Club; events: SeasonEvent[] } {
   const year = seasonEnd(season);
-  const s = createSeason(seed, season.user, { teams: season.teams, league: season.league, custom: season.custom, year });
+  const order = table(season).map(r => r.team); if (season.champion) order.sort((a, b) => (b === season.champion ? 1 : 0) - (a === season.champion ? 1 : 0));
+  const s = createSeason(seed, season.user, { teams: season.teams, league: season.league, custom: season.custom, year, order });
   const first = s.nextId;
-  let c = club0;
+  // Vereinsgeschichte: die abgelaufene Saison festhalten
+  let c = recordSeason(club0, seasonRecord(season, club0));
   const ev: Ev[] = [];
   if (c.fin) {
     let f = finOf(c);

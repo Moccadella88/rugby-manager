@@ -764,3 +764,11 @@ td.bad{color:#ff8a8a}
 .sd-newc button{align-self:flex-start;font-size:13px}
 .tr-unit{display:block;width:100%;margin-top:3px;font-size:11px;padding:2px;border-radius:5px;border:1px solid #3a4048;background:#1c2026;color:inherit}
 .tr-slot.own{outline:2px solid var(--acc);outline-offset:-2px}
+/* Statistik */
+.st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
+.st-t tr.me td{background:#7be38b1a}
+.st-t tr.st-q td:first-child{box-shadow:inset 3px 0 #ffd23f}
+.st-t td small{font-size:11px}
+.fx .st-w{font-weight:700;color:#ffd23f}
+.panel h3{font-size:14px;margin:10px 0 4px;color:var(--mu)}
+.st-grid > .panel{margin:0}

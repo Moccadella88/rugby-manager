@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { NavIcon, type NavIconName } from './NavIcon.tsx';
 import { FullscreenButton } from '../game/Fullscreen.tsx';
 import { teamsOf,
-  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, AREA_LABEL, plannedOn, planLabel, ROLE_TEXT, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
+  SLOTS, STAGE_LABEL, fixtureLabel, WEEKDAYS, addDays, daySessions, AREA_LABEL, plannedOn, planLabel, ROLE_TEXT, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
   MATCH_MINUTES,
 } from '@rugby/shared';
 
-export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth' | 'stadium' | 'staff';
+export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth' | 'stadium' | 'staff' | 'stats';
 
-const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen'], ['stadium', 'Stadion'], ['staff', 'Mitarbeiter']];
+const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen'], ['stadium', 'Stadion'], ['staff', 'Mitarbeiter'], ['stats', 'Statistik']];
 
 /** Navigation zwischen den Managerseiten */
 export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {
@@ -109,7 +109,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
           {due && (
             <div className="panel due">
               <h2>Heute ist Spieltag</h2>
-              <p>{STAGE_LABEL[due.stage]}{due.stage === 'league' ? ` ${due.round}` : ''}: {teamById(due.home).name} gegen {teamById(due.away).name}.</p>
+              <p>{fixtureLabel(due)}: {teamById(due.home).name} gegen {teamById(due.away).name}.</p>
               <button className="go" onClick={onPreview}>Zur Spielvorschau ▸</button>
             </div>
           )}
@@ -180,7 +180,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
             <div className="panel">
               <h2>Nächstes Spiel</h2>
               <p className="nx"><Crest id={next.home} /> {teamById(next.home).name}<br /><Crest id={next.away} /> {teamById(next.away).name}</p>
-              <p className="muted">{longDate(next.date)} · {STAGE_LABEL[next.stage]}{next.stage === 'league' ? ` ${next.round}` : ''}</p>
+              <p className="muted">{longDate(next.date)} · {fixtureLabel(next)}</p>
             </div>
           )}
           <div className="panel">
@@ -265,7 +265,8 @@ export function TableView({ season }: { season: Season }) {
 }
 
 /** Spielplan nach Spieltagen */
-export function FixturesView({ season }: { season: Season }) {
+export function FixturesView({ season: s0 }: { season: Season }) {
+  const season = { ...s0, fixtures: s0.fixtures.filter(f => f.stage !== 'cup') };
   const rounds = [...new Set(season.fixtures.map(f => f.round))].sort((a, b) => a - b);
   const cur = season.fixtures.filter(f => !f.result).sort((a, b) => a.date.localeCompare(b.date))[0]?.round ?? rounds[rounds.length - 1];
   const [round, setRound] = useState(cur);

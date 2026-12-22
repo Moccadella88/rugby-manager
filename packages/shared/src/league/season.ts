@@ -18,16 +18,20 @@ import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLin
 import { effectText, rollPlayerEvent } from './events.ts';
 import { watchText, type WatchInfo } from './watch.ts';
 import type { CountryId } from './world.ts';
-import { marketDay, syncMoves } from './transfers.ts';
+import { clubStrength, marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
 import { moraleWeek } from './morale.ts';
 import { planDay, planWeek, popularityOf, type Planned } from './planner.ts';
 import { stadiumDay } from './stadium.ts';
 import { merchWeek } from './merch.ts';
 import { sponsorDay } from './sponsors.ts';
+import { createIntl, intlDay, userCups, type CompId, type CompRun, type IMatch } from './intl.ts';
+import { NATIONAL_TEAMS } from './history.ts';
 
-export type Stage = 'league' | 'barrage' | 'semi' | 'final';
-export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale' };
+export type Stage = 'league' | 'barrage' | 'semi' | 'final' | 'cup';
+export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale', cup: 'Pokal' };
+/** Bezeichnung eines Spiels (Pokal: Wettbewerb und Runde) */
+export const fixtureLabel = (f: Fixture): string => f.stage === 'cup' ? (f.label ?? 'Pokal') : `${STAGE_LABEL[f.stage]}${f.stage === 'league' ? ` ${f.round}` : ''}`;
 
 export interface Result {
   /** Punkte Heim und Gast */
@@ -51,6 +55,10 @@ export interface Fixture {
   away: string;
   stage: Stage;
   result?: Result;
+  /** Pokalspiel: Wettbewerb, Runde (Anzeige) und K.-o.-Spiel */
+  comp?: CompId;
+  label?: string;
+  ko?: boolean;
 }
 
 export type EventKind = 'match' | 'results' | 'training' | 'player' | 'stage' | 'info';
@@ -97,6 +105,8 @@ export interface Season {
   plans?: Planned[];
   /** Sponsorenabend: Angebote besser bis zum Datum */
   sponsorBoost?: { until: string; bonus: number };
+  /** Internationale Wettbewerbe dieser Saison (Vereinspokale, Länderturniere) */
+  intl?: CompRun[];
 }
 
 /** Vereine der Saison */
@@ -122,7 +132,7 @@ export const weekStart = (iso: string): string => addDays(iso, -weekday(iso));
 /** Saisonstart: Montag vor dem ersten Spieltag */
 export const SEASON_START = '2026-08-31';
 /** Spielfreie Wochenenden (Europapokal, Länderspiele) */
-export const BREAKS = ['2026-12-12', '2026-12-19', '2027-01-16', '2027-01-23', '2027-02-13', '2027-03-06'];
+export const BREAKS = ['2026-12-12', '2026-12-19', '2027-01-16', '2027-01-23', '2027-02-13', '2027-03-06', '2027-03-27'];
 export const LEAGUE_ROUNDS = 26;
 
 /**
@@ -163,7 +173,7 @@ export function matchDates(count: number, from = SEASON_START): string[] {
 export const seasonStart = (year: number): string => { const d = `${year}-08-31`; return addDays(d, -weekday(d)); };
 export const seasonLabel = (year: number): string => `${year}/${String(year + 1).slice(2)}`;
 
-export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: string[]; league?: Season['league']; custom?: LeagueTeam; year?: number } = {}): Season {
+export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: string[]; league?: Season['league']; custom?: LeagueTeam; year?: number; /** Abschlusstabelle der Vorsaison (Startplätze im Pokal) */ order?: string[] } = {}): Season {
   const year = opts.year ?? 2026, start = seasonStart(year), label = seasonLabel(year);
   if (opts.custom) registerTeam(opts.custom);
   const ids = opts.teams ?? LEAGUE_TEAMS.map(t => t.id);
@@ -174,11 +184,19 @@ export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: str
   // Die Saison beginnt mitten in der Sommerpause am 1. August: rund vier Wochen Vorbereitung bis zum ersten Spieltag
   const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label, date: `${year}-08-01`, fixtures, events: [], mods: [], scorers: {}, nextId: 1,
     ...(opts.teams ? { teams: ids } : {}), ...(opts.league ? { league: opts.league } : {}), ...(opts.custom ? { custom: opts.custom } : {}) };
+  // Internationale Wettbewerbe: Startplätze nach Vorsaison bzw. Stärke; eigene Pokalspiele in den Spielplan
+  const shift = Math.round((toDate(start).getTime() - toDate(SEASON_START).getTime()) / 864e5);
+  s.intl = createIntl(year, BREAKS.map(b => addDays(b, shift)), opts.league && opts.league.tier === 1 && opts.order?.length ? { country: opts.league.country, order: opts.order } : undefined);
+  for (const run of userCups(s.intl, user)) for (const m of run.matches) if (m.home === user || m.away === user) fixtures.push(cupFixture(run, m));
+  fixtures.sort((a, b) => a.date.localeCompare(b.date));
   const first = fixtures.find(f => f.home === user || f.away === user)!;
   push(s, { date: s.date, kind: 'info', title: `Willkommen zur Saison ${label}`, pause: false,
-    text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}. Bis dahin ist Saisonvorbereitung: Zeit für Trainingslager, Kondition (Plan „Saisonvorbereitung“), Transfers und Verträge.` });
+    text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}. Bis dahin ist Saisonvorbereitung: Zeit für Trainingslager, Kondition (Plan „Saisonvorbereitung“), Transfers und Verträge.${userCups(s.intl, user).map(r => ` Dazu spielst du ${r.id === 'challenge' ? 'in der' : 'im'} ${r.name} (Gruppe ${r.groups.findIndex(g => g.includes(user)) + 1}).`).join('')}` });
   return s;
 }
+
+/** Eigenes Pokalspiel als Ansetzung im Spielplan */
+export const cupFixture = (run: CompRun, m: IMatch): Fixture => ({ id: m.id, round: 0, date: m.date, home: m.home, away: m.away, stage: 'cup', comp: run.id, label: `${run.name}, ${m.round}`, ...(m.ko ? { ko: true } : {}) });
 
 /** Ereignis in den Kalender eintragen (auch für Transfers und Jugend) */
 export const addEvent = (s: Season, e: Omit<SeasonEvent, 'id'>): SeasonEvent => push(s, e);
@@ -251,7 +269,7 @@ export function winner(f: Fixture): string | null {
   const r = f.result;
   if (!r) return null;
   if (r.h !== r.a) return r.h > r.a ? f.home : f.away;
-  if (f.stage === 'league') return null;
+  if (f.stage === 'league' || (f.stage === 'cup' && !f.ko)) return null;
   return r.th !== r.ta ? (r.th > r.ta ? f.home : f.away) : f.home;
 }
 
@@ -277,10 +295,25 @@ export function addScore(s: Season, team: string, sid: string, tries: number, po
 
 function simulate(s: Season, f: Fixture, club: Club, r: Rng): void {
   const sh = teamStrength(f.home, club, s).overall, sa = teamStrength(f.away, club, s).overall;
-  f.result = quickResult(r, sh, sa, f.stage !== 'league');
+  f.result = quickResult(r, sh, sa, f.stage !== 'league' && (f.stage !== 'cup' || !!f.ko));
   for (const [team, pts, tries] of [[f.home, f.result.h, f.result.th], [f.away, f.result.a, f.result.ta]] as const) {
     const user = team === s.user;
     creditScorers(s, r, team, user ? club.squad : opponentSquad(team), user ? injuredOf(club) : new Set(), tries, pts);
+  }
+}
+
+/** Internationale Spiele des Tages simulieren, eigene Ergebnisse übernehmen, nächste Runden ansetzen */
+function runIntl(s: Season, club: Club, r: Rng): void {
+  if (!s.intl?.length) return;
+  const own = teamStrength(s.user, club, s).overall;
+  const strength = (run: CompRun, id: string) => run.kind === 'nation' ? 30 + (NATIONAL_TEAMS[id]?.rating ?? 50) * 0.3 : id === s.user ? own : clubStrength(id);
+  const sim = (h: number, a: number, ko: boolean) => { const x = quickResult(r, h, a, ko); return { h: x.h, a: x.a, th: x.th, ta: x.ta, ...(x.decided ? { decided: x.decided } : {}) }; };
+  const userResult = (id: string) => { const f = s.fixtures.find(x => x.id === id); return f?.result ? { id, date: f.date, home: f.home, away: f.away, round: '', h: f.result.h, a: f.result.a, th: f.result.th, ta: f.result.ta, decided: f.result.decided } : undefined; };
+  const res = intlDay(s.intl, s.date, s.user, strength, sim, userResult, run => run.groups.flat().includes(s.user));
+  for (const l of res.lines) push(s, { date: s.date, kind: 'stage', title: l.title, text: l.text, pause: l.pause });
+  for (const m of res.newUser) {
+    const run = s.intl.find(x => x.matches.includes(m))!;
+    if (!s.fixtures.some(f => f.id === m.id)) s.fixtures.push(cupFixture(run, m));
   }
 }
 
@@ -402,12 +435,14 @@ export function advanceDay(season: Season, club0: Club): DayResult {
     club = { ...club, fin: merchWeek(club.fin, s, popularityOf(club, s), homeGame, r) };
   }
   for (const e of mk.events) push(s, e);
+  // Internationale Wettbewerbe des Tages
+  runIntl(s, club, r);
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel
   const today = s.fixtures.filter(f => f.date === s.date && !f.result);
   const own = today.find(f => isUserFixture(s, f));
   if (own) {
     const opp = teamById(own.home === s.user ? own.away : own.home);
-    push(s, { date: s.date, kind: 'match', title: `${STAGE_LABEL[own.stage]}${own.stage === 'league' ? ` ${own.round}` : ''}: ${own.home === s.user ? 'Heimspiel' : 'Auswärtsspiel'}`, text: `Heute geht es ${own.home === s.user ? 'zu Hause' : `in ${opp.city}`} gegen ${opp.name}.`, pause: true, fixture: own.id });
+    push(s, { date: s.date, kind: 'match', title: `${fixtureLabel(own)}: ${own.home === s.user ? 'Heimspiel' : 'Auswärtsspiel'}`, text: `Heute geht es ${own.home === s.user ? 'zu Hause' : `in ${opp.city}`} gegen ${opp.name}.`, pause: true, fixture: own.id });
   } else if (today.length) {
     for (const f of today) simulate(s, f, club, r);
     resultsEvent(s, today);
@@ -464,7 +499,7 @@ export function recordUserResult(season: Season, club: Club, fixtureId: string, 
   if (!f || f.result) throw new RuleError('Dieses Spiel ist schon gespielt.');
   const r = new Rng(s.rng);
   f.result = { ...res, sim: !!res.sim };
-  if (f.stage !== 'league') decideKo(f.result);
+  if (f.stage !== 'league' && (f.stage !== 'cup' || f.ko)) decideKo(f.result);
   const opp = f.home === s.user ? f.away : f.home, home = f.home === s.user;
   if (own) {
     for (const [sid, t] of Object.entries(own.tries)) addScore(s, s.user, sid, t, 0);
@@ -475,8 +510,9 @@ export function recordUserResult(season: Season, club: Club, fixtureId: string, 
   push(s, { date: s.date, kind: 'info', title: w === s.user ? 'Sieg!' : w === null ? 'Unentschieden' : 'Niederlage', text: `${teamById(f.home).name} ${f.result.h}:${f.result.a} ${teamById(f.away).name}${f.result.decided ? ` (${f.result.decided})` : ''}. ${f.stage === 'league' ? `Ausbeute: ${matchPoints(my, their, home ? f.result.th : f.result.ta, home ? f.result.ta : f.result.th).points} Tabellenpunkte.` : ''}`, pause: false, fixture: f.id });
   const others = s.fixtures.filter(x => x.date === s.date && !x.result);
   for (const x of others) simulate(s, x, club, r);
-  const all = s.fixtures.filter(x => x.date === s.date);
-  resultsEvent(s, all);
+  const all = s.fixtures.filter(x => x.date === s.date && x.stage !== 'cup');
+  if (all.length) resultsEvent(s, all);
+  if (f.stage === 'cup') runIntl(s, club, r);
   progress(s, club, r);
   s.rng = r.state;
   return s;
@@ -549,7 +585,7 @@ export function matchPreview(s: Season, club: Club, fixtureId: string): MatchPre
   if (!f) throw new RuleError('Unbekanntes Spiel.');
   const tbl = table(s);
   const team = (id: string): TeamPreview => {
-    const t = teamById(id), pos = tbl.findIndex(x => x.team === id) + 1, row = tbl[pos - 1];
+    const t = teamById(id), pos = tbl.findIndex(x => x.team === id) + 1, row: TableRow = tbl[pos - 1] ?? { team: id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 };
     const user = id === s.user, squad = user ? club.squad : opponentSquad(id);
     const n = Math.max(1, row.played);
     const ratingOf = user ? clubOverall(club) : overall;

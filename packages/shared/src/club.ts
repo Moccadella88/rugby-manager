@@ -165,6 +165,8 @@ export interface Club {
   schedule?: Schedule;
   /** Laufende Trainingswoche */
   wk?: WeekProgress | null;
+  /** Vereinsgeschichte der eigenen Karriere (gespielte Saisons) */
+  hist?: import('./league/history.ts').ClubHistory;
   /** Selbst gewählte Inhalte je Tageszeit („Wochentag-Tageszeit“), überschreiben den Plan */
   slotUnits?: Record<string, Area | 'light'>;
   /** Finanzen: Verträge, Budget, Transfer- und Leihliste (fehlt in alten Ständen: wird beim Laden angelegt) */

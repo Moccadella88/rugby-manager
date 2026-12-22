@@ -41,3 +41,5 @@ export * from './league/sponsors.ts';
 export * from './league/stadium.ts';
 export * from './league/merch.ts';
 export * from './league/staff.ts';
+export * from './league/history.ts';
+export * from './league/intl.ts';
