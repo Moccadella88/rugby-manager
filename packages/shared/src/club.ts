@@ -10,7 +10,7 @@ import { Rng } from './rng.ts';
 import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
-import { TRAITS, cleanTraits, injuryFactor, trainFactor, type TraitId } from './traits.ts';
+import { TRAITS, cleanTraits, fitTraits, injuryFactor, trainFactor, type TraitId } from './traits.ts';
 
 /* ---------- Werte ---------- */
 
@@ -618,7 +618,7 @@ export function syncSquad(c: Club): Club {
   }
   c.squad = {
     ...c.squad,
-    players: c.squad.players.map(p => ({ ...p, traits: cleanTraits(p.traits), ...fromRatings(roundRatings(c.rt[p.id])), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
+    players: c.squad.players.map(p => ({ ...p, traits: fitTraits(p.traits, { natural: p.natural, rt: roundRatings(c.rt[p.id]), ht: p.ht, name: p.name }), ...fromRatings(roundRatings(c.rt[p.id])), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
   };
   return c;
 }

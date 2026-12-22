@@ -7,7 +7,7 @@
 import { Rng } from '../rng.ts';
 import { RuleError } from '../match/rules.ts';
 import { RATING_KEYS, fromRatings, type Ratings } from '../players.ts';
-import type { TraitId } from '../traits.ts';
+import { fitTraits, type TraitId } from '../traits.ts';
 import { MAX_SQUAD, SQUAD_SIZE, overall, salaryOf, type SquadPlayer } from '../squad.ts';
 import { addPlayer, newDev, type Club } from '../club.ts';
 import { payroll, seasonEnd, type Finances } from './finance.ts';
@@ -88,7 +88,11 @@ export function makeYouth(key: string, nat: NatId, natural: number, age: number,
 
 /** Jugend des Vereins (wird beim ersten Aufruf angelegt: 14 Spieler von 16 bis 19, Akademie nach Vereinsgröße) */
 export function youthOf(c: Club, s: Season): Youth {
-  if (c.youth) return c.youth;
+  if (c.youth) {
+    // Fähigkeiten stimmig zu Position und Werten (alte Stände)
+    const fixed = c.youth.players.map(y => ({ ...y, traits: fitTraits(y.traits, { natural: y.natural, rt: y.rt, ht: y.ht, name: y.name }) }));
+    return fixed.some((y, i) => y.traits.join() !== c.youth!.players[i].traits.join()) ? { ...c.youth, players: fixed } : c.youth;
+  }
   let cap = 5000;
   try { cap = teamById(s.user).capacity; } catch { /* Standard */ }
   const level = cap >= 12000 ? 3 : cap >= 4000 ? 2 : 1, home = homeNat(s);
@@ -121,7 +125,7 @@ export const rookieSalary = (y: YouthPlayer): number => r5(Math.max(15, salaryOf
 
 function toSquad(y: YouthPlayer, id: string, team: SquadPlayer['team']): SquadPlayer {
   const rt = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(y.rt[k])])) as Ratings;
-  return { id, team, name: y.name, natural: y.natural, form: 55, ht: y.ht, wt: y.wt, ...fromRatings(rt), traits: y.traits, nat: y.nat };
+  return { id, team, name: y.name, natural: y.natural, form: 55, ht: y.ht, wt: y.wt, ...fromRatings(rt), traits: fitTraits(y.traits, { natural: y.natural, rt, ht: y.ht, name: y.name }), nat: y.nat };
 }
 
 /** Jugendspieler in den Profikader hochziehen: erster Profivertrag über drei Jahre, Talent bleibt erhalten */

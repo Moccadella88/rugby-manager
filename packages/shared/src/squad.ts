@@ -1,6 +1,6 @@
 import { POSITIONS, fromRatings, jitter, physique, mentalBase, ratingsFrom, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
 import { RuleError } from './match/rules.ts';
-import { SAMPLE_TRAITS } from './traits.ts';
+import { SAMPLE_TRAITS, fitTraits } from './traits.ts';
 
 /** Anzahl Spieler in der Startformation und auf der Ersatzbank. */
 export const STARTERS = 15;
@@ -65,10 +65,11 @@ type Row = [string, number, number, number, number, number, number, number, numb
 function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
   return rows.map(([name, natural, spd, str, tck, pas, kck, sst, bsi, fng, form], i) => {
     const ph = physique(natural, name);
+    const fr = fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) }));
     const p: SquadPlayer = {
       id: `${team}-${i + 1}`, team, name, natural, form: Math.max(1, Math.min(100, form * 10 + jitter(name, 'form', 4))), ht: ph.ht, wt: ph.wt,
-      ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) })),
-      traits: [...(SAMPLE_TRAITS[name] ?? [])],
+      ...fr,
+      traits: fitTraits(SAMPLE_TRAITS[name], { natural, rt: fr.rt, ht: ph.ht, name }),
     };
     return { ...p, salary: salaryOf(p, 24 + (jitter(name, 'age', 6) + 6) % 10, i < STARTERS) };
   });

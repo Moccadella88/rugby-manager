@@ -1,5 +1,5 @@
 import type { Vec } from './geometry.ts';
-import { SAMPLE_TRAITS, type TraitId } from './traits.ts';
+import { SAMPLE_TRAITS, fitTraits, type TraitId } from './traits.ts';
 
 export type TeamId = 'h' | 'g';
 
@@ -212,7 +212,8 @@ export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
     const n = i + 1;
     const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[n];
     const ph = physique(n, name);
-    return { id: team + n, team, n, name, pos: POSITIONS[i], ht: ph.ht, wt: ph.wt, ...fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(n) })), traits: [...(SAMPLE_TRAITS[name] ?? [])] };
+    const fr = fromRatings(ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(n) }));
+    return { id: team + n, team, n, name, pos: POSITIONS[i], ht: ph.ht, wt: ph.wt, ...fr, traits: fitTraits(SAMPLE_TRAITS[name], { natural: n, rt: fr.rt, ht: ph.ht, name }) };
   });
 }
 

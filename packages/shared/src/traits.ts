@@ -61,6 +61,58 @@ export function cleanTraits(ts: readonly TraitId[] | undefined): TraitId[] {
 const isTraitId = (t: unknown): t is TraitId => typeof t === 'string' && t in TRAITS;
 export const isTrait = (t: unknown): t is TraitId => typeof t === 'string' && t in TRAITS;
 
+/* ---------- Passt die Fähigkeit zu Position und Werten? ---------- */
+
+/** Was zum Prüfen gebraucht wird: Stammposition (1–15), Bewertungen 1–100, Größe */
+export interface TraitHolder { natural: number; rt?: Partial<Record<'spd' | 'str' | 'tck' | 'pas' | 'kck' | 'sst' | 'bsi' | 'fng' | 'tec', number>>; ht?: number; name?: string }
+
+const FWD = (n: number) => n <= 8, BACK = (n: number) => n >= 9;
+/**
+ * Regeln je Fähigkeit: wer sie überhaupt im Spiel einsetzen kann (Position) und ob die Werte dazu passen.
+ * Box-Kicks schlägt der Gedrängehalb (selten der Verbinder), Torkicks die Kicker der Hintermannschaft,
+ * Lineout-Springer sind Zweite und Dritte Reihe, Gedrängespezialisten die Erste Reihe.
+ * Stärken brauchen einen ordentlichen Wert im passenden Bereich, Schwächen keinen Spitzenwert.
+ */
+const FIT: Partial<Record<TraitId, (p: TraitHolder, r: (k: keyof NonNullable<TraitHolder['rt']>) => number) => boolean>> = {
+  boxkick: (p, r) => (p.natural === 9 && r('kck') >= 40) || (p.natural === 10 && r('kck') >= 55),
+  goalkick: (p, r) => [9, 10, 11, 12, 13, 14, 15].includes(p.natural) && r('kck') >= 55 && r('tec') >= 45,
+  tactician: (p, r) => [9, 10, 12, 13, 15].includes(p.natural) && r('kck') >= 50,
+  kickshy: (p, r) => BACK(p.natural) && r('kck') <= 70,
+  jumper: (p) => [4, 5, 6, 7, 8].includes(p.natural) && (p.ht ?? 195) >= 188,
+  scrummer: (p) => p.natural <= 3,
+  jackal: (p, r) => [2, 6, 7, 8, 12, 13].includes(p.natural) && r('tck') >= 50,
+  hands: (_p, r) => r('fng') >= 50,
+  butter: (_p, r) => r('fng') <= 70,
+  power: (p, r) => (FWD(p.natural) || [11, 12, 13, 14].includes(p.natural)) && r('str') >= 50,
+  offload: (_p, r) => r('pas') >= 40,
+  tackler: (_p, r) => r('tck') >= 50,
+  armtackle: (_p, r) => r('tck') <= 70,
+  sidestep: (p, r) => (BACK(p.natural) || p.natural === 7 || p.natural === 8) && r('sst') >= 50,
+};
+
+/** Passt die Fähigkeit zum Spieler? (Fähigkeiten ohne Regel passen immer) */
+export function traitFits(t: TraitId, p: TraitHolder): boolean {
+  const f = FIT[t];
+  if (!f) return true;
+  return f(p, k => p.rt?.[k] ?? 50);
+}
+
+const hashT = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
+
+/**
+ * Fähigkeiten stimmig machen: unpassende werden durch eine passende derselben Art ersetzt (Stärke durch Stärke,
+ * Schwäche durch Schwäche, fest je Spieler), widersprüchliche fallen weg.
+ */
+export function fitTraits(ts: readonly TraitId[] | undefined, p: TraitHolder): TraitId[] {
+  const out: TraitId[] = [];
+  for (const t of cleanTraits(ts)) {
+    if (traitFits(t, p)) { if (!out.some(o => conflicts(o, t))) out.push(t); continue; }
+    const pool = (Object.keys(TRAITS) as TraitId[]).filter(x => TRAITS[x].weak === TRAITS[t].weak && x !== 'leader' && x !== t && !out.includes(x) && !(ts ?? []).includes(x) && !out.some(o => conflicts(o, x)) && FIT[x] && traitFits(x, p));
+    if (pool.length) out.push(pool[hashT(`${p.name ?? ''}#${t}`) % pool.length]);
+  }
+  return out;
+}
+
 /** Wo eine Fähigkeit wirkt */
 export type TraitCtx = 'carry' | 'step' | 'tackle' | 'jackal' | 'pass' | 'receive' | 'offload' | 'catch' | 'goal' | 'box' | 'kick' | 'jump';
 

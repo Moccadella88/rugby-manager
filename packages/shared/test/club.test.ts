@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   SAMPLE_SQUADS, RuleError, STARTERS, createClub, trainWeek, afterMatch, matchSquad, checkFit, minutesFromLineup, defaultLineup,
-  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, teamBonus, SAMPLE_TEAMS, clubMatchData, clubTeam, regenMethod, DRILL_AREAS, trainDay, type Club,
+  matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, teamBonus, SAMPLE_TEAMS, clubMatchData, clubTeam, regenMethod, DRILL_AREAS, trainDay, syncSquad, traitFits, type Club,
 } from '../src/index.ts';
 
 const club = () => createClub(SAMPLE_SQUADS.h, 7);
@@ -141,4 +141,17 @@ test('Training als Minispiel: Faktor 0,9 bis 1,2 auf die Einheit, danach verbrau
   assert.ok(gain(hi) - base > plain, 'Bonus bringt mehr');
   assert.ok(gain(lo) - base < plain, 'Malus bringt weniger');
   assert.equal(Object.keys(hi.drills ?? {}).length, 0, 'verbraucht');
+});
+
+test('Fähigkeiten passen zu Position und Werten: kein Box-Kick-Spezialist in der Zweiten Reihe', () => {
+  const c = createClub(SAMPLE_SQUADS.h, 3);
+  const lock = c.squad.players.find(p => p.natural === 4)!;
+  lock.traits = ['boxkick', 'jumper'];
+  const fixed = syncSquad(c).squad.players.find(p => p.id === lock.id)!;
+  assert.ok(!fixed.traits!.includes('boxkick'), `${fixed.traits}`);
+  assert.equal(fixed.traits!.length, 2);
+  for (const t of fixed.traits!) assert.ok(traitFits(t, { natural: fixed.natural, rt: fixed.rt, ht: fixed.ht }));
+  assert.ok(!traitFits('boxkick', { natural: 9, rt: { kck: 25 } }));
+  assert.ok(traitFits('boxkick', { natural: 9, rt: { kck: 60 } }));
+  assert.ok(!traitFits('scrummer', { natural: 10 }));
 });

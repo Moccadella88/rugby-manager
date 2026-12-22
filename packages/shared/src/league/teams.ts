@@ -4,7 +4,7 @@
  */
 import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
 import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
-import { TRAITS, cleanTraits, type TraitId } from '../traits.ts';
+import { TRAITS, cleanTraits, fitTraits, traitFits, type TraitId } from '../traits.ts';
 import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
 import { CITIES, CLUBS, FOREIGN, NAMES, type NatId } from './nations.ts';
 
@@ -206,14 +206,17 @@ export function makePlayer(o: { id: string; team: TeamId; name: string; nat: str
   const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(99, Math.round(v + o.shift + jitter(name, 'lv' + k, 2))))])) as Ratings;
   const h = hashOf(name + (o.salt ?? ''));
   const traits: TraitId[] = [];
+  // Nur Fähigkeiten, die zu Position und Werten passen (kein Box-Kick-Spezialist in der Zweiten Reihe)
+  const who = { natural, rt, ht: ph.ht, name };
+  const pos = POSITIVE.filter(t => traitFits(t, who)), neg = NEGATIVE.filter(t => traitFits(t, who));
   if (o.leader) traits.push('leader');
-  if (h % 4 === 0) traits.push(POSITIVE[(h >>> 4) % POSITIVE.length]);
-  else if (h % 7 === 0) traits.push(NEGATIVE[(h >>> 4) % NEGATIVE.length]);
+  if (h % 4 === 0) traits.push(pos[(h >>> 4) % pos.length]);
+  else if (h % 7 === 0) traits.push(neg[(h >>> 4) % neg.length]);
   // Manche haben eine Stärke und eine Schwäche (nie widersprüchlich)
-  if (h % 4 === 0 && (h >>> 12) % 4 === 0) traits.push(NEGATIVE[(h >>> 14) % NEGATIVE.length]);
+  if (h % 4 === 0 && (h >>> 12) % 4 === 0) traits.push(neg[(h >>> 14) % neg.length]);
   return {
     id: o.id, team: o.team, name, natural, form: Math.max(1, Math.min(100, 50 + jitter(name, 'form', 25))),
-    ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits: cleanTraits(traits), age: o.age, nat: o.nat,
+    ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits: fitTraits(traits, who), age: o.age, nat: o.nat,
   };
 }
 
