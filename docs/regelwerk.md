@@ -914,3 +914,39 @@ Umgesetzt in `packages/shared/src/league/planner.ts` und `sponsors.ts`, Oberflä
 - **Mitarbeiterstab:** Cheftrainer, Co-Trainer, Sturm- und Hintermannschaftstrainer, Athletiktrainer, Videoanalyst, Mannschaftsarzt, Physiotherapeut und Sportpsychologe. Kompetenz 50 ist neutral; Boni bzw. Abzüge auf Trainingseffizienz je Bereich, Verletzungsrisiko, Verletzungsdauer, Regeneration und Moral. Fehlende Pflichtstellen kosten Leistung, Entlassungen eine Abfindung.
 - **Stadion-Neubau:** Das Fundament (Vereinsstadion, Modernes Stadion, Großes Stadion, Arena) begrenzt, wie weit Tribünen und Einrichtungen ausgebaut werden können. Ein Neubau auf einem höheren Fundament bringt deutlich mehr Plätze, mehr Anziehungskraft und schaltet weitere Stufen frei (z. B. Gastronomie bis Premium-Restaurant). Er dauert 40 bis 70 Wochen, gespielt wird solange im alten Stadion. Die Fans der Region bleiben dieselben: Ein großes Stadion füllt sich erst mit Popularität und Erfolg.
 - **Verschiedene Einheiten am Tag:** Die Blöcke des Wochenplans verteilen sich reihum auf die Trainingszeiten, so dass morgens und abends verschiedene Inhalte trainiert werden. Jede Tageszeit kann im Trainingsplan zusätzlich selbst belegt werden („nach Plan“ oder ein bestimmter Bereich).
+
+## Statistik und Vereinsgeschichte
+
+- Der Reiter „Statistik“ zeigt vom ersten Tag an die Geschichte seit 2001/02: Meister und Rekordmeister jeder Liga, die Sieger der Vereinspokale, die Titel des eigenen Vereins, die ewigen Try-Scorer und den Direktvergleich mit jedem Gegner der Liga.
+- Die Geschichte vor Spielbeginn ist erfunden, aber immer gleich (abhängig von der Stärke der Vereine). Bei den Länderturnieren stehen bis 2025 die echten Sieger: Weltmeisterschaft seit 1987, Six Nations seit 2000 (mit Grand Slams), Rugby-Europameisterschaft seit 2017.
+- Jede gespielte Saison wird beim Saisonwechsel eingetragen: Meister, eigener Platz, Pokal- und Turniersieger, eigene Spiele (für den Direktvergleich) und die Versuche der eigenen Spieler (für die ewigen Try-Scorer).
+
+## Internationale Wettbewerbe
+
+- Vereinspokale: Europapokal (24 Erstligisten aus Frankreich, England, Irland, Wales, Schottland und Italien), Euro-Challenge (die nächsten 24, dazu Georgien) und Pazifik-Pokal (Neuseeland, Australien, Fidschi, Japan).
+- Startplätze: In der ersten Saison nach Vereinsstärke, danach nach der Abschlusstabelle der eigenen Liga (Meister zuerst).
+- Ablauf: Gruppen zu sechs (gesetzt nach Stärke), vier Gruppenspiele an den ligafreien Wochenenden im Dezember und Januar. Die beiden Besten jeder Gruppe (Pazifik-Pokal: die vier Besten) spielen Viertelfinale, Halbfinale und Finale (Februar und März).
+- Gruppenpunkte wie in der Liga: Sieg 4, Remis 2, Offensivbonus bei mindestens drei Versuchen mehr, Defensivbonus bei höchstens fünf Punkten Rückstand. K.-o.-Spiele werden bei Gleichstand entschieden (Versuche, dann Heimrecht).
+- Eigene Pokalspiele stehen im Kalender und werden wie Ligaspiele gespielt oder simuliert; alle anderen Spiele werden kurz berechnet.
+- Länderturniere: Six Nations jedes Jahr im Februar und März (fünf Spieltage, Grand Slam bei fünf Siegen), Rugby-Europameisterschaft (zwei Gruppen zu vier, Halbfinale, Finale), Weltmeisterschaft 2027, 2031 … mit 24 Mannschaften (sechs Gruppen zu vier, die beiden Besten und die vier besten Dritten im Achtelfinale).
+
+## Managerprofil und Karriere
+
+- Zu Beginn legst du ein Profil an: Name, Alter, Herkunft, Werdegang (gibt die Grundwerte) und 20 freie Punkte (je Kompetenz höchstens 10).
+- Kompetenzen 1–100: Trainingslehre (Trainingsgewinn in allen Bereichen), Taktik (Standards, Spielzüge, Pod-Play), Menschenführung (Moral), Nachwuchsförderung (Entwicklung der Akademie), Verhandlungsgeschick (Ablösen, Gehaltsforderungen, eigenes Gehalt), Athletik und Medizin (Kondition, Kraft, Schnelligkeit, Verletzungsrisiko, Erholung), Öffentlichkeitsarbeit (Popularität des Vereins, eigene Bekanntheit). 50 ist neutral.
+- Erfahrung: Trainingstage, eigene Spiele und die Arbeit mit der Jugend steigern die Werte langsam, je höher der Wert, desto langsamer. Eine Kompetenz, die sechs Wochen nicht genutzt wird, lässt langsam nach (nicht unter 20).
+- Lehrgänge im Reiter „Karriere“ kosten Privatgeld und dauern einige Tage; währenddessen leitet der Co-Trainer das Training (5 % schwächer). Die Trainerlizenzen bauen aufeinander auf (C, B, A, Master Coach).
+- Gehalt: Brutto zu Lasten des Vereins am Monatsersten, netto 60 % auf dein Privatkonto.
+
+## Echte Karriere
+
+- Nach dem Profil kommen Angebote von Vereinen, deren Anspruch zum Profilwert passt (Kompetenzen, Bekanntheit, Titel, Siegquote). Ein Neuling landet meist in einer zweiten Liga oder bei einem kleinen Erstligisten.
+- Verhandlung: Grundgehalt, Laufzeit (1–4 Jahre) und Prämien für Meisterschaft, Pokalsieg und Saisonziel. Der Verein rechnet die Prämien nach Wahrscheinlichkeit ein; Verhandlungsgeschick erhöht seine Schmerzgrenze. Höchstens drei Runden, dann zieht er zurück.
+- Präsidium: Jeder Verein hat einen Schwerpunkt (sportlicher Erfolg, wirtschaftliche Solidität oder eigene Talente) und ein Saisonziel nach seiner Stärke in der Liga. Das Vertrauen (0–100) nähert sich jede Woche der Zufriedenheit: sportlich nach Tabellenplatz und Form, wirtschaftlich nach dem Kontostand gegenüber dem Saisonbeginn. Ein wirtschaftlich orientierter Verein verzeiht eine sportliche Durststrecke, wenn die Kasse stimmt.
+- Unter 40 Vertrauen gibt es eine Warnung, unter 25 nach mindestens sechs Ligaspielen die Entlassung. Danach geht es erst weiter, wenn du ein Angebot annimmst; der neue Verein startet am selben Tag (seine bisherigen Spiele werden kurz berechnet).
+- Saisonende: Prämien werden ausgezahlt, die Bekanntheit steigt mit Titeln und erreichten Zielen. Läuft der Vertrag aus, verlängert das Präsidium bei gutem Vertrauen um zwei Jahre, sonst bist du frei und bekommst neue Angebote. Starke Manager bekommen auch während der Saison Angebote größerer Vereine.
+
+## Erfolgsprämien in Spielerverträgen
+
+- Bei Vertragsgesprächen (Transfermarkt und Verlängerung) kannst du eine Siegprämie (je Sieg) und eine Titelprämie (je Meisterschaft oder Vereinspokal) anbieten.
+- Der Spieler rechnet die Prämien mit etwa neun Siegen pro Saison und 30 % der Titelprämie an; so lässt sich Grundgehalt sparen. Prämien zählen nicht zum Gehaltsbudget, sondern werden bei Erfolg vom Konto bezahlt: Siegprämien nach jedem eigenen Sieg, Titelprämien beim Saisonwechsel.

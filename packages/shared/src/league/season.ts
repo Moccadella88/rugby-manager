@@ -27,6 +27,8 @@ import { merchWeek } from './merch.ts';
 import { sponsorDay } from './sponsors.ts';
 import { createIntl, intlDay, userCups, type CompId, type CompRun, type IMatch } from './intl.ts';
 import { NATIONAL_TEAMS } from './history.ts';
+import { mgrDay, mgrEffects } from './manager.ts';
+import { boardWeek } from './career.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final' | 'cup';
 export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale', cup: 'Pokal' };
@@ -389,6 +391,7 @@ export interface DayResult { season: Season; club: Club; events: SeasonEvent[]; 
 export function advanceDay(season: Season, club0: Club): DayResult {
   if (season.champion) throw new RuleError('Die Saison ist beendet.');
   if (dueFixture(season)) throw new RuleError('Heute ist Spieltag: Erst das Spiel bestreiten oder simulieren.');
+  if (club0.mgr?.job?.fired) throw new RuleError('Du bist entlassen. Wähle im Reiter „Karriere“ einen neuen Verein.');
   const s: Season = structuredClone(season);
   let club = club0;
   if (club.fin) syncMoves(club.fin);
@@ -435,6 +438,24 @@ export function advanceDay(season: Season, club0: Club): DayResult {
     club = { ...club, fin: merchWeek(club.fin, s, popularityOf(club, s), homeGame, r) };
   }
   for (const e of mk.events) push(s, e);
+  // Manager: Lehrgang, Erfahrung, Gehalt (Monatserster); Präsidium (sonntags)
+  if (club.mgr) {
+    const md = mgrDay(club.mgr, s, !!plan);
+    let fin = club.fin;
+    if (md.pay && fin) fin = { ...fin, balance: Math.round((fin.balance - md.pay) * 10) / 10, ledger: [{ date: s.date, text: 'Gehalt des Managers', amount: -md.pay }, ...fin.ledger].slice(0, 80) };
+    // Siegprämien aus den Spielerverträgen
+    const winPay = fin && md.wins ? Object.values(fin.contracts).reduce((a, ct) => a + (ct.bonus?.win ?? 0), 0) * md.wins : 0;
+    if (winPay && fin) fin = { ...fin, balance: Math.round((fin.balance - winPay) * 10) / 10, ledger: [{ date: s.date, text: 'Siegprämien der Spieler', amount: -winPay }, ...fin.ledger].slice(0, 80) };
+    let mgr = md.mgr;
+    // Öffentlichkeitsarbeit: Popularität des Vereins (sonntags)
+    if (dow === 6) club = { ...club, popularity: Math.max(1, Math.min(100, popularityOf(club, s) + mgrEffects(mgr).media)) };
+    if (mgr.job && mgr.job.startBalance === undefined && fin) mgr = { ...mgr, job: { ...mgr.job, startBalance: fin.balance } };
+    club = { ...club, mgr, fin };
+    for (const l of md.lines) push(s, { date: s.date, kind: 'info', title: l.title, text: l.text, pause: l.pause });
+    const bw = boardWeek(s, club, s.seed ^ s.nextId);
+    club = bw.club;
+    for (const l of bw.lines) push(s, { date: s.date, kind: 'info', title: l.title, text: l.text, pause: l.pause });
+  }
   // Internationale Wettbewerbe des Tages
   runIntl(s, club, r);
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel

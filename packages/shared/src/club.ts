@@ -11,6 +11,7 @@ import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, type Lineup, type Squad,
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
 import { staffEffects } from './league/staff.ts';
+import { withMgr } from './league/manager.ts';
 import { TRAITS, cleanTraits, fitTraits, injuryFactor, trainFactor, type TraitId } from './traits.ts';
 
 /* ---------- Werte ---------- */
@@ -169,6 +170,8 @@ export interface Club {
   hist?: import('./league/history.ts').ClubHistory;
   /** Selbst gewählte Inhalte je Tageszeit („Wochentag-Tageszeit“), überschreiben den Plan */
   slotUnits?: Record<string, Area | 'light'>;
+  /** Managerprofil (Kompetenzen, Privatgeld, Karriere); fehlt in alten Ständen */
+  mgr?: import('./league/manager.ts').Manager;
   /** Finanzen: Verträge, Budget, Transfer- und Leihliste (fehlt in alten Ständen: wird beim Laden angelegt) */
   fin?: Finances;
   /** Jugendmannschaft (fehlt in alten Ständen: wird beim Laden angelegt) */
@@ -434,7 +437,7 @@ export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
   const sessions = opts.skip ? [] : daySessions(c, dow);
   const dayF = opts.factor ?? 1, condF = opts.cond ?? 1;
   // Mitarbeiterstab: Trainingseffizienz je Bereich, Verletzungsrisiko und -dauer, Regeneration
-  const sx = staffEffects(c.fin?.staff);
+  const sx = withMgr(staffEffects(c.fin?.staff), c.mgr);
   for (const p of c.squad.players) {
     const id = p.id, d = c.dev[id];
     const line = wk.lines[id] ??= { id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
@@ -601,7 +604,7 @@ function decay(c: Club, id: string, line: WeekLine): void {
  */
 export function afterMatch(club: Club, minutes: Record<string, number>): Club {
   const c: Club = structuredClone(club);
-  const rng = new Rng(c.rng ^ 0x5bd1e995), sx = staffEffects(c.fin?.staff);
+  const rng = new Rng(c.rng ^ 0x5bd1e995), sx = withMgr(staffEffects(c.fin?.staff), c.mgr);
   const report: WeekReport = { week: c.week, title: 'Nach dem Spiel', lines: [], team: [] };
   for (const p of c.squad.players) {
     const m = clamp(minutes[p.id] ?? 0, 0, 80);

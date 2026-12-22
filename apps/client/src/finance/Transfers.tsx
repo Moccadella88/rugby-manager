@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  COUNTRIES, NATIONS, POSITIONS, RuleError, loanIn, loanMinShare, moveDemand, natFlag, natName, ownStrength, respondOffer, signPlayer, talkPlayer, askOf, expiring, preContractTime, transferMarket, transferWindow,
-  type Club, type Finances, type MarketPlayer, type OfferAction, type Season,
+  COUNTRIES, NATIONS, POSITIONS, RuleError, bonusWorth, loanIn, loanMinShare, moveDemand, natFlag, natName, ownStrength, respondOffer, signPlayer, talkPlayer, askOf, expiring, preContractTime, transferMarket, transferWindow,
+  type Club, type Finances, type MarketPlayer, type PlayerBonus, type OfferAction, type Season,
 } from '@rugby/shared';
 
 const T = (v: number) => `${Math.round(v).toLocaleString('de-DE')} T€`;
@@ -80,8 +80,9 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
   const list = all.filter(m => (!GROUPS[grp][1].length || GROUPS[grp][1].includes(m.p.natural))
     && (!nat || m.p.nat === nat) && (!land || (m.club ? m.club.startsWith(land) || (land === 'fr' && !/\d/.test(m.club)) : land === 'fa'))
     && (!maxFee || m.ask <= maxFee) && (!onlyLoan || m.loan));
+  const [bonus, setBonus] = useState<PlayerBonus>({ win: 0, title: 0 });
   const mp: MarketPlayer | undefined = all.find(m => m.key === sel);
-  const pick = (m: MarketPlayer) => { setSel(m.key); setFee(null); setSal(null); setShare(null); setMsg(null); };
+  const pick = (m: MarketPlayer) => { setBonus({ win: 0, title: 0 }); setSel(m.key); setFee(null); setSal(null); setShare(null); setMsg(null); };
   const demand = mp ? moveDemand(mp, years, own) : 0;
   const f$ = fee ?? (mp ? askOf(mp) : 0), s$ = sal ?? demand, sh = share ?? (mp ? loanMinShare(mp) : 0.5);
   const done = (r: { ok: boolean; club: Club; text: string; counter?: number }) => {
@@ -89,7 +90,7 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
     if (r.ok) setSel(null); else if (r.counter && mp?.club) { if (r.counter > 1) setFee(r.counter); else setShare(r.counter); }
   };
   const sign = () => { if (mp) try { done(signPlayer(club, season, mp, f$)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
-  const talkTo = () => { if (mp) try { done(talkPlayer(club, season, mp, years, s$)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
+  const talkTo = () => { if (mp) try { done(talkPlayer(club, season, mp, years, s$, bonus)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
   const loan = () => { if (mp) try { done(loanIn(club, season, mp, sh)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
   const talk = mp ? fin.talks?.[mp.key] : undefined;
   return (
@@ -130,10 +131,13 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
           <div className="pd-nego">
             <strong className="tr-step">1. Vertrag mit dem Spieler{talk?.agreed ? ' ✓' : ''}</strong>
             {talk?.agreed
-              ? <p className="pd-ok">Einigung: {talk.agreed.years} Jahr{talk.agreed.years === 1 ? '' : 'e'}, {T(talk.agreed.salary)} pro Jahr.</p>
+              ? <p className="pd-ok">Einigung: {talk.agreed.years} Jahr{talk.agreed.years === 1 ? '' : 'e'}, {T(talk.agreed.salary)} pro Jahr{talk.agreed.bonus ? `, Prämien ${T(talk.agreed.bonus.win)} je Sieg und ${T(talk.agreed.bonus.title)} je Titel` : ''}.</p>
               : <>
                 <label>Laufzeit<select value={years} onChange={e => { setYears(Number(e.target.value)); setSal(null); }}>{[1, 2, 3, 4, 5].map(y => <option key={y} value={y}>{y} Jahr{y === 1 ? '' : 'e'}</option>)}</select></label>
                 <label>Gehalt pro Jahr (T€)<input type="number" min={10} step={5} value={s$} onChange={e => { setSal(Number(e.target.value) || 0); setMsg(null); }} /></label>
+                <label>Siegprämie (T€ je Sieg)<input type="number" min={0} step={1} value={bonus.win} onChange={e => { setBonus(b => ({ ...b, win: Math.max(0, Number(e.target.value) || 0) })); setMsg(null); }} /></label>
+                <label>Titelprämie (T€ je Titel)<input type="number" min={0} step={5} value={bonus.title} onChange={e => { setBonus(b => ({ ...b, title: Math.max(0, Number(e.target.value) || 0) })); setMsg(null); }} /></label>
+                {bonusWorth(bonus) > 0 && <p className="muted">Die Prämien sind ihm etwa {T(bonusWorth(bonus))} pro Jahr wert. Gezahlt wird nur bei Erfolg und nicht aus dem Gehaltsbudget.</p>}
                 <p className="muted">Der Spieler fordert etwa {T(demand)} pro Jahr{mp.ovr > own + 5 ? ' (dein Team ist schwächer als er, das kostet einen Aufschlag)' : ''}.{talk?.rival ? ` ${mp.clubName} bietet ihm ${T(talk.rival)} für die Verlängerung.` : expiring(mp) ? ` Sein Vertrag läuft aus: ${mp.clubName} wird versuchen, ihn mit einem eigenen Angebot zu halten.` : ''}{talk?.prounds ? ` Gespräch ${talk.prounds} von 4.` : ''}</p>
                 <button className="go" onClick={talkTo}>{mp.club ? (expiring(mp) && preContractTime(season.date) ? 'Vorvertrag anbieten' : 'Vertrag anbieten') : 'Vertrag anbieten'}</button>
               </>}

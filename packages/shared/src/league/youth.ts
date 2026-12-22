@@ -12,6 +12,7 @@ import { MAX_SQUAD, SQUAD_SIZE, overall, salaryOf, type SquadPlayer } from '../s
 import { addPlayer, newDev, type Club } from '../club.ts';
 import { payroll, seasonEnd, type Finances } from './finance.ts';
 import { weekStart, type Season, type SeasonEvent } from './season.ts';
+import { mgrEffects } from './manager.ts';
 import { makePlayer, nationName, teamById, tierTeamIds } from './teams.ts';
 import { COUNTRIES } from './world.ts';
 import { FOREIGN, isNat, type NatId } from './nations.ts';
@@ -106,7 +107,7 @@ export function youthOf(c: Club, s: Season): Youth {
 /** Wöchentliche Entwicklung (sonntags): Richtung Potenzial, schneller in einer besseren Akademie */
 export function youthWeek(c: Club): Club {
   if (!c.youth) return c;
-  const rate = 0.011 * (0.7 + c.youth.level * 0.15);
+  const rate = 0.011 * (0.7 + c.youth.level * 0.15) * (c.mgr ? mgrEffects(c.mgr).youth : 1);
   const players = c.youth.players.map(y => {
     const gain = Math.max(0, y.pot - youthOvr(y)) * rate;
     return { ...y, rt: Object.fromEntries(RATING_KEYS.map(k => [k, Math.min(99, y.rt[k] + gain)])) as Ratings };

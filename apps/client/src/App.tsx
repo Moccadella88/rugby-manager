@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from '
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, venueOf, popularityOf, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  isTeam, userSquad, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
+  isTeam, userSquad, mgrOf, takeJob, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
@@ -18,6 +18,7 @@ import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
 import { StadiumView } from './club/StadiumView.tsx';
 import { StatsView } from './league/StatsView';
+import { CareerView } from './league/CareerView.tsx';
 import { StaffView } from './club/StaffView.tsx';
 import { YouthView } from './finance/YouthView.tsx';
 import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, drillSessions, type ManagerPage } from './league/LeagueViews.tsx';
@@ -77,7 +78,7 @@ const clubRating = (club: Club) => (p: SquadPlayer) => {
  * Einstieg: Kalender der Saison, Tabelle, Spielplan, Kader und Training, dann das Match.
  * Mit ?lokal läuft das Match ohne Server.
  */
-export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Settings }) {
+export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; settings?: Settings; onSwitch?: (s: Season, c: Club) => void }) {
   const [season, setSeasonState] = useState<Season>(loadSeason);
   // Grundkader des eigenen Vereins (Demo: der bekannte Beispielkader); im Spiel gilt der Kader des Vereinsstands
   const base = useMemo(() => userSquad(season.user), [season.user]);
@@ -144,7 +145,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   // Finanzen anlegen (neues Spiel, alte Spielstände) und neue Spieler mit Verträgen versorgen
   const ages = Object.fromEntries(Object.entries(club.dev).map(([id, d]) => [id, d.age]));
   const fin = club.fin ? syncFinances(club.fin, club.squad, ages, season) : createFinances(club.squad, ages, season);
-  useEffect(() => { if (club.fin !== fin || !club.youth) setClub({ ...club, fin, youth: youthOf(club, season) }); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (club.fin !== fin || !club.youth || !club.mgr) setClub({ ...club, fin, youth: youthOf(club, season), mgr: mgrOf(club, season) }); }); // eslint-disable-line react-hooks/exhaustive-deps
   // Kader geändert (Verkauf, Leihe, Vertragsende): Aufstellung reparieren
   useEffect(() => {
     try { validateLineup(club.squad, lineup); } catch { save(autoLineup(club.squad, injuredOf(club), clubRating(club))); }
@@ -247,6 +248,10 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} />;
   else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} />;
   else if (page === 'stats') body = <StatsView season={season} club={club} />;
+  else if (page === 'career') body = <CareerView season={season} club={club} onClub={changeClub} onSwitch={o => {
+    try { const r = takeJob(mgrOf(club, season), o, season, Math.floor(Math.random() * 2 ** 31)); setRunning(false); onSwitch?.(r.season, r.club); }
+    catch (e) { setError(e instanceof RuleError ? e.message : 'Der Wechsel hat nicht geklappt.'); }
+  }} />;
   else if (page === 'youth') body = <YouthView season={season} club={{ ...club, fin }} onClub={changeClub} onPlayer={openPlayer} onFinance={() => openFinance('overview')} />;
   else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {
     const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', season: 'Kalender', preview: 'Spieltag', youth: 'Jugend' };

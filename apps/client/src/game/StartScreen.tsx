@@ -1,7 +1,9 @@
 import { FullscreenButton } from './Fullscreen.tsx';
 import { useMemo, useState } from 'react';
+import { ManagerForm } from './ManagerForm.tsx';
+import { OfferCard } from './OfferCard.tsx';
 import {
-  COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, type CountryId, type NewGame,
+  COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, careerOffers, createManager, type CountryId, type NewGame, type MgrInput, type MgrOffer,
 } from '@rugby/shared';
 import { CYCLE_LABEL, IS_TEST, SLOTS, deleteSave, exportCurrent, exportName, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
 
@@ -15,7 +17,9 @@ interface Props {
   settings: Settings;
   onSettings: (s: Settings) => void;
   onContinue: () => void;
-  onNew: (ng: NewGame) => string | null;
+  onNew: (ng: NewGame, mgr: MgrInput) => string | null;
+  /** Echte Karriere: Profil und unterschriebenes Angebot */
+  onCareer: (mgr: MgrInput, offer: MgrOffer) => string | null;
   onLoad: (slot: SlotId) => string | null;
   onSave: (slot: SlotId) => string | null;
   /** Spielstand aus einer Datei oder eingefügtem Text übernehmen */
@@ -48,7 +52,7 @@ export function StartScreen(p: Props) {
         )}
         {view !== 'main' && <button className="ghost back" onClick={() => go('main')}>← Zurück</button>}
         {note && <p className="start-note" role="status">{note}</p>}
-        {view === 'new' && <NewGameView hasCurrent={p.hasCurrent} onStart={ng => { const err = p.onNew(ng); if (err) setNote(err); }} />}
+        {view === 'new' && <NewGameView hasCurrent={p.hasCurrent} onStart={(ng, mi) => { const err = p.onNew(ng, mi); if (err) setNote(err); }} onCareer={(mi, o) => { const err = p.onCareer(mi, o); if (err) setNote(err); }} />}
         {view === 'load' && <SlotList mode="load" onPick={slot => { const err = p.onLoad(slot); if (err) setNote(err); }} />}
         {view === 'save' && <SlotList mode="save" onPick={slot => { const err = p.onSave(slot); setNote(err ?? `Gespeichert in Platz ${slot}.`); }} />}
         {view === 'settings' && <SettingsView s={p.settings} onChange={p.onSettings} />}
@@ -99,8 +103,12 @@ function SettingsView({ s, onChange }: { s: Settings; onChange: (s: Settings) =>
   );
 }
 
-function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (ng: NewGame) => void }) {
-  const [mode, setMode] = useState<'takeover' | 'found' | null>(null);
+function NewGameView({ hasCurrent, onStart, onCareer }: { hasCurrent: boolean; onStart: (ng: NewGame, mi: MgrInput) => void; onCareer: (mi: MgrInput, o: MgrOffer) => void }) {
+  const [mode, setMode] = useState<'takeover' | 'found' | 'career' | null>(null);
+  /** Gewähltes Spiel, wartet auf das Managerprofil */
+  const [pending, setPending] = useState<NewGame | null>(null);
+  /** Echte Karriere: Profil und Angebote */
+  const [career, setCareer] = useState<{ mi: MgrInput; offers: MgrOffer[] } | null>(null);
   const [country, setCountry] = useState<CountryId>('fr');
   const [tier, setTier] = useState(1);
   const [team, setTeam] = useState<string | null>(null);
@@ -122,10 +130,27 @@ function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (n
       ))}
     </div>
   );
+  if (pending) return <ManagerForm cta="Spiel starten ▸" onBack={() => setPending(null)} onDone={mi => onStart(pending, mi)} />;
+  if (mode === 'career' && !career) return <ManagerForm cta="Angebote ansehen ▸" onBack={() => setMode(null)} onDone={mi => {
+    try { const m = createManager(mi, '2026-07-20'); setCareer({ mi, offers: careerOffers(m, '2026-07-20', Math.floor(Math.random() * 2 ** 31)) }); } catch { /* Eingaben prüft das Formular */ }
+  }} />;
+  if (mode === 'career' && career) {
+    const m = createManager(career.mi, '2026-07-20');
+    return (
+      <div className="panel ng">
+        <h2>Angebote für {m.name}</h2>
+        <p className="muted">Diese Vereine interessieren sich für dich, passend zu deinem Profil. Nimm an oder verhandle über Gehalt, Laufzeit und Prämien (höchstens drei Runden, dann zieht der Verein zurück).</p>
+        {warn}
+        <ul className="mg-offers">{career.offers.map(o => <OfferCard key={o.id} m={m} offer={o} onChange={x => setCareer(c => c && ({ ...c, offers: c.offers.map(y => y.id === x.id ? x : y) }))} onSign={x => onCareer(career.mi, x)} />)}</ul>
+        <div className="btns"><button className="ghost" onClick={() => setCareer(null)}>Profil ändern</button><button className="ghost" onClick={() => { setCareer(null); setMode(null); }}>Anderer Spielmodus</button></div>
+      </div>
+    );
+  }
   if (!mode) return (
     <div className="ng-modes">
       <button className="panel ng-mode" onClick={() => setMode('takeover')}><b>Verein übernehmen</b><span>Übernimm einen bestehenden Verein in einer von 31 Ligen in 16 Ländern: die Top 15 der Weltrangliste und Deutschland.</span></button>
       <button className="panel ng-mode" onClick={() => { setMode('found'); setTier(bottomTier(c)); }}><b>Eigenen Verein gründen</b><span>Name, Stadt und Vereinsfarbe wählst du selbst. Der Verein beginnt in der untersten Liga des gewählten Landes.</span></button>
+      <button className="panel ng-mode" onClick={() => setMode('career')}><b>Echte Karriere</b><span>Du legst dein Profil an und bekommst Angebote passend zu deinen Fähigkeiten. Das Präsidium hat Erwartungen: Wer sie verfehlt, fliegt. Gute Arbeit bringt Angebote größerer Vereine.</span></button>
     </div>
   );
   if (mode === 'takeover') return (
@@ -147,7 +172,7 @@ function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (n
         ))}
       </ul>
       {warn}
-      <div className="btns"><button className="go" disabled={!team} onClick={() => team && onStart({ mode: 'takeover', country, tier, team })}>Spiel starten ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
+      <div className="btns"><button className="go" disabled={!team} onClick={() => team && setPending({ mode: 'takeover', country, tier, team })}>Weiter: Managerprofil ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
     </div>
   );
   return (
@@ -163,7 +188,7 @@ function NewGameView({ hasCurrent, onStart }: { hasCurrent: boolean; onStart: (n
       {countryPick}
       <p className="muted">Start in der {c.tiers[bottomTier(c) - 1].name} ({c.name}), der untersten Spielklasse. Dein Verein ersetzt dort einen bestehenden Verein und ist zu Beginn eher schwach.</p>
       {warn}
-      <div className="btns"><button className="go" disabled={name.trim().length < 3 || city.trim().length < 2} onClick={() => onStart({ mode: 'found', club: { name, city, color, country } })}>Verein gründen ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
+      <div className="btns"><button className="go" disabled={name.trim().length < 3 || city.trim().length < 2} onClick={() => setPending({ mode: 'found', club: { name, city, color, country } })}>Weiter: Managerprofil ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
     </div>
   );
 }

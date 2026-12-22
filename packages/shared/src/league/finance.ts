@@ -27,7 +27,18 @@ export interface Contract {
   clause?: number;
   /** Leihvertrag (eingeliehener Spieler): Gehalt ist der eigene Anteil */
   loan?: boolean;
+  /** Erfolgsprämien: je Sieg und je Titel (Meisterschaft, Vereinspokal) in T€ */
+  bonus?: PlayerBonus;
 }
+export interface PlayerBonus { win: number; title: number }
+/** So viel ist dem Spieler die Prämie pro Jahr wert (er rechnet mit etwa neun Siegen und selten einem Titel) */
+export const bonusWorth = (b?: PlayerBonus): number => (b ? b.win * 9 + b.title * 0.3 : 0);
+const cleanBonus = (b?: PlayerBonus): PlayerBonus | undefined => {
+  if (!b) return undefined;
+  const win = Math.max(0, Math.round(Number(b.win) || 0)), title = Math.max(0, Math.round(Number(b.title) || 0));
+  return win || title ? { win, title } : undefined;
+};
+export { cleanBonus };
 
 /** Angebot eines anderen Vereins für einen eigenen Spieler */
 export interface Offer {
@@ -73,9 +84,9 @@ export interface WorldMove { key: string; name: string; from: string; fromName: 
  * Verhandlung auf dem Transfermarkt: erst Einigung mit dem Spieler (agreed), dann Ablöse mit dem Verein (rounds, counter).
  * rival: Gehalt, mit dem der bisherige Verein bei auslaufendem Vertrag nachzieht.
  */
-export interface Talk { rounds: number; counter?: number; closed?: boolean; agreed?: { years: number; salary: number }; prounds?: number; rival?: number }
+export interface Talk { rounds: number; counter?: number; closed?: boolean; agreed?: { years: number; salary: number; bonus?: PlayerBonus }; prounds?: number; rival?: number }
 /** Vorvertrag eines neuen Spielers: kommt zur neuen Saison ablösefrei */
-export interface Incoming { key: string; p: SquadPlayer; age: number; salary: number; years: number; fromName: string; date: string }
+export interface Incoming { key: string; p: SquadPlayer; age: number; salary: number; years: number; fromName: string; date: string; bonus?: PlayerBonus }
 /** Ein anderer Verein verhandelt mit einem eigenen Spieler mit auslaufendem Vertrag; der Verein darf bis expires nachziehen */
 export interface Poach { club: string; clubName: string; salary: number; years: number; expires: string }
 
@@ -261,7 +272,8 @@ export function answerOffer(p: SquadPlayer, age: number, years: number, salary: 
 }
 
 /** Vertrag verlängern: prüft Antwort des Spielers und Gehaltsbudget, liefert die neuen Finanzen */
-export function extendContract(f: Finances, p: SquadPlayer, age: number, years: number, salary: number, season: Season, morale = 60): { fin: Finances; text: string } {
+export function extendContract(f: Finances, p: SquadPlayer, age: number, years: number, salary: number, season: Season, morale = 60, bonus0?: PlayerBonus): { fin: Finances; text: string } {
+  const bonus = cleanBonus(bonus0);
   const c = f.contracts[p.id];
   if (!c) throw new RuleError('Kein Vertrag gefunden.');
   if (c.loan) throw new RuleError(`${p.name} ist nur ausgeliehen. Über einen festen Vertrag entscheidet sein Verein.`);
@@ -269,13 +281,13 @@ export function extendContract(f: Finances, p: SquadPlayer, age: number, years: 
   const po = f.poach?.[p.id];
   // Ein anderer Verein bietet: der eigene Verein darf nachziehen, muss aber mindestens gleich viel zahlen
   if (po && salary < po.salary) throw new RuleError(`${po.clubName} bietet ${p.name} ${po.salary.toLocaleString('de-DE')} T€ pro Jahr. Um ihn zu halten, musst du mindestens so viel bieten.`);
-  const ans = po && salary >= po.salary && years >= 1 && years <= 5 && !(age >= 34 && years > 2) ? { ok: true as const, text: `${p.name} bleibt: Du ziehst mit dem Angebot von ${po.clubName} gleich und er verlängert.` } : answerOffer(p, age, years, salary, morale);
+  const ans = po && salary >= po.salary && years >= 1 && years <= 5 && !(age >= 34 && years > 2) ? { ok: true as const, text: `${p.name} bleibt: Du ziehst mit dem Angebot von ${po.clubName} gleich und er verlängert.` } : answerOffer(p, age, years, salary + bonusWorth(bonus), morale);
   if (!ans.ok) throw new RuleError(ans.text);
   const newSum = payroll(f) - c.salary + salary;
   if (newSum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${newSum.toLocaleString('de-DE')} von ${f.wageBudget.toLocaleString('de-DE')} T€ pro Jahr.`);
   const end = seasonEnd(season);
   const until = end + years;
-  const contracts = { ...f.contracts, [p.id]: { ...c, salary, until } };
+  const contracts = { ...f.contracts, [p.id]: { ...c, salary, until, bonus } };
   const entry = { date: season.date, text: `Vertrag mit ${p.name} bis 30.6.${until} verlängert (${salary.toLocaleString('de-DE')} T€ pro Jahr)`, amount: 0 };
   const poach = { ...(f.poach ?? {}) }; delete poach[p.id];
   return { fin: { ...f, contracts, poach, ledger: [entry, ...f.ledger].slice(0, 50) }, text: ans.text };

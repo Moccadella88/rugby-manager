@@ -43,3 +43,5 @@ export * from './league/merch.ts';
 export * from './league/staff.ts';
 export * from './league/history.ts';
 export * from './league/intl.ts';
+export * from './league/manager.ts';
+export * from './league/career.ts';

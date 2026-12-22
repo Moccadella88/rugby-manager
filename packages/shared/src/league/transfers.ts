@@ -15,7 +15,9 @@ import { sponsorSeason } from './sponsors.ts';
 import { merchSeason } from './merch.ts';
 import { recordSeason, seasonRecord } from './history.ts';
 import { staffSeason } from './staff.ts';
-import { costForecast, incomeForecast, interestOf, loyaltyOf, marketValue, payroll, salaryDemand, seasonEnd, yearsLeft, type Finances, type Loan, type Offer, type WorldMove } from './finance.ts';
+import { mgrEffects } from './manager.ts';
+import { careerSeasonEnd } from './career.ts';
+import { bonusWorth, cleanBonus, type PlayerBonus, costForecast, incomeForecast, interestOf, loyaltyOf, marketValue, payroll, salaryDemand, seasonEnd, yearsLeft, type Finances, type Loan, type Offer, type WorldMove } from './finance.ts';
 import { addEvent, createSeason, table, weekStart, type Season, type SeasonEvent } from './season.ts';
 import { baseSquad, leagueSquad, makePlayer, setSquadMoves, type SquadMoves, nationName, squadStrength, teamById, tierTeamIds } from './teams.ts';
 import { COUNTRIES } from './world.ts';
@@ -414,7 +416,8 @@ export const rivalSalary = (mp: MarketPlayer, years: number, own: number): numbe
  * mit einem eigenen Angebot ein: dann muss man ihn überbieten. Von Januar bis Mai wird daraus ein ablösefreier
  * Vorvertrag zur neuen Saison. Nach vier Absagen bricht der Spieler die Gespräche ab.
  */
-export function talkPlayer(club: Club, s: Season, mp: MarketPlayer, years: number, salary: number): SignResult {
+export function talkPlayer(club: Club, s: Season, mp: MarketPlayer, years: number, salary: number, bonus0?: PlayerBonus): SignResult {
+  const bonus = cleanBonus(bonus0), worth = bonusWorth(bonus);
   const f = finOf(club), name = mp.p.name;
   basics(club, s, mp, f);
   if (!(years >= 1 && years <= 5)) throw new RuleError('Verträge laufen 1 bis 5 Jahre.');
@@ -424,7 +427,7 @@ export function talkPlayer(club: Club, s: Season, mp: MarketPlayer, years: numbe
   salary = r5(salary);
   const sum = payroll(f) + salary;
   if (sum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${fmtT(sum)} von ${fmtT(f.wageBudget)} pro Jahr.`);
-  const own = ownStrength(club), demand = moveDemand(mp, years, own);
+  const own = ownStrength(club), demand = r5(moveDemand(mp, years, own) * mgrEffects(club.mgr).deal);
   const rival = expiring(mp) ? rivalSalary(mp, years, own) : 0;
   const fail = (text: string): SignResult => {
     const prounds = (talk.prounds ?? 0) + 1;
@@ -433,27 +436,27 @@ export function talkPlayer(club: Club, s: Season, mp: MarketPlayer, years: numbe
       f.ledger = log(f, s.date, `${name} bricht die Vertragsgespräche ab`);
       return { ok: false, club: { ...club, fin: f }, text: `${name} hat genug gehört und bricht die Gespräche ab.` };
     }
-    f.talks![mp.key] = { ...talk, prounds, ...(rival && salary >= demand ? { rival } : {}) };
+    f.talks![mp.key] = { ...talk, prounds, ...(rival && salary + worth >= demand ? { rival } : {}) };
     return { ok: false, club: { ...club, fin: f }, text: `${text} (Gespräch ${prounds} von 4)` };
   };
-  if (salary < demand) {
+  if (salary + worth < demand) {
     const why = mp.ovr > own + 5 ? ' Er sieht sich sportlich eher bei einem stärkeren Verein und will dafür mehr Geld.' : '';
     return fail(`${name} lehnt ab. Er fordert ${fmtT(demand)} pro Jahr.${why}`);
   }
-  if (rival && salary < rival) return fail(`${mp.clubName} will ${name} halten und bietet ihm ${fmtT(rival)} pro Jahr für die Verlängerung. Überbiete das Angebot, sonst bleibt er.`);
+  if (rival && salary + worth < rival) return fail(`${mp.clubName} will ${name} halten und bietet ihm ${fmtT(rival)} pro Jahr für die Verlängerung. Überbiete das Angebot, sonst bleibt er.`);
   // Einigung mit dem Spieler
-  if (!mp.club) return complete(club, f, s, mp, 0, years, salary);
+  if (!mp.club) return complete(club, f, s, mp, 0, years, salary, bonus);
   if (expiring(mp) && preContractTime(s.date)) {
     const end = seasonEnd(s);
-    f.incoming = [...f.incoming!, { key: mp.key, p: mp.p, age: mp.age + 1, salary, years, fromName: mp.clubName, date: s.date }];
+    f.incoming = [...f.incoming!, { key: mp.key, p: mp.p, age: mp.age + 1, salary, years, ...(bonus ? { bonus } : {}), fromName: mp.clubName, date: s.date }];
     f.signed!.push(mp.key);
     delete f.talks![mp.key];
     f.ledger = log(f, s.date, `Vorvertrag mit ${name} (${mp.clubName}) ab 1.7.${end}, Vertrag bis 30.6.${end + years}`);
     return { ok: true, club: { ...club, fin: f }, text: `${name} unterschreibt einen Vorvertrag: Sein Vertrag bei ${mp.clubName} läuft aus, er kommt am 1. Juli ablösefrei und bleibt bis 30.6.${end + years}.` };
   }
-  f.talks![mp.key] = { ...talk, agreed: { years, salary } };
+  f.talks![mp.key] = { ...talk, agreed: { years, salary, ...(bonus ? { bonus } : {}) } };
   f.ledger = log(f, s.date, `Einigung mit ${name}: ${years} Jahr${years === 1 ? '' : 'e'}, ${fmtT(salary)} pro Jahr`);
-  return { ok: false, club: { ...club, fin: f }, agreed: true, text: `${name} ist einverstanden (${years} Jahr${years === 1 ? '' : 'e'}, ${fmtT(salary)} pro Jahr). Jetzt geht es mit ${mp.clubName} um die Ablöse${expiring(mp) ? ', die wegen des auslaufenden Vertrags niedriger ausfällt' : ''}.` };
+  return { ok: false, club: { ...club, fin: f }, agreed: true, text: `${name} ist einverstanden (${years} Jahr${years === 1 ? '' : 'e'}, ${fmtT(salary)} pro Jahr${bonus ? `, Prämien ${bonus.win} T€ je Sieg und ${bonus.title} T€ je Titel` : ''}). Jetzt geht es mit ${mp.clubName} um die Ablöse${expiring(mp) ? ', die wegen des auslaufenden Vertrags niedriger ausfällt' : ''}.` };
 }
 
 /**
@@ -469,7 +472,7 @@ export function signPlayer(club: Club, s: Season, mp: MarketPlayer, fee: number)
   if (!transferWindow(s.date).open) throw new RuleError(`${transferWindow(s.date).text}.${expiring(mp) && preContractTime(s.date) ? ' Sein Vertrag läuft aus: Ein Vorvertrag ist ohne Ablöse möglich.' : ''}`);
   if (talk.closed) throw new RuleError(`${mp.clubName} verhandelt in diesem Transferfenster nicht mehr über ${name}.`);
   fee = r5(fee);
-  const ask = askOf(mp);
+  const ask = r5(askOf(mp) * mgrEffects(club.mgr).deal);
   const min = r5(ask * (0.85 + (hash(mp.key + 'min') % 13) / 100));
   if (fee < min) {
     const rounds = talk.rounds + 1;
@@ -484,20 +487,20 @@ export function signPlayer(club: Club, s: Season, mp: MarketPlayer, fee: number)
   }
   if (fee > f.transferBudget) throw new RuleError(`Das Transferbudget reicht nicht: ${fmtT(fee)} von ${fmtT(f.transferBudget)}.`);
   if (fee > f.balance) throw new RuleError(`Der Kontostand reicht nicht für ${fmtT(fee)}.`);
-  return complete(club, f, s, mp, fee, talk.agreed.years, talk.agreed.salary);
+  return complete(club, f, s, mp, fee, talk.agreed.years, talk.agreed.salary, talk.agreed.bonus);
 }
 
 /** Geforderte Ablöse: bei auslaufendem Vertrag deutlich weniger (sonst geht er im Sommer umsonst) */
 export const askOf = (mp: MarketPlayer): number => expiring(mp) ? r5(mp.ask * 0.45) : mp.ask;
 
-function complete(club: Club, f: Finances, s: Season, mp: MarketPlayer, fee: number, years: number, salary: number): SignResult {
+function complete(club: Club, f: Finances, s: Season, mp: MarketPlayer, fee: number, years: number, salary: number, bonus?: PlayerBonus): SignResult {
   const end = seasonEnd(s), name = mp.p.name;
   const sum = payroll(f) + salary;
   if (sum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${fmtT(sum)} von ${fmtT(f.wageBudget)} pro Jahr.`);
   const id = `x${f.nextId!++}`;
   const c = joined(addPlayer(club, { ...mp.p, id, team: club.squad.team }, mp.age), id, s.date);
   const until = end + years - 1;
-  f.contracts = { ...f.contracts, [id]: { salary, until, since: end - 1 } };
+  f.contracts = { ...f.contracts, [id]: { salary, until, since: end - 1, ...(bonus ? { bonus } : {}) } };
   f.balance -= fee; f.transferBudget -= fee;
   f.signed!.push(mp.key);
   delete f.talks![mp.key];
@@ -543,6 +546,15 @@ export function startNextSeason(season: Season, club0: Club, seed: number): { se
   // Vereinsgeschichte: die abgelaufene Saison festhalten
   let c = recordSeason(club0, seasonRecord(season, club0));
   const ev: Ev[] = [];
+  // Manager: Prämien, Bekanntheit, Vertrag
+  const ce = careerSeasonEnd(season, c);
+  if (ce.mgr) c = { ...c, mgr: ce.mgr };
+  if (ce.pay && c.fin) c = { ...c, fin: { ...c.fin, balance: c.fin.balance - ce.pay, ledger: log(c.fin, s.date, 'Prämien des Managers', -ce.pay) } };
+  if (ce.lines.length) ev.push({ date: s.date, kind: 'info', title: 'Deine Karriere', pause: true, text: ce.lines.join(' ') });
+  // Titelprämien der Spieler (Meister, Vereinspokal)
+  const titles = (season.champion === season.user ? 1 : 0) + (season.intl ?? []).filter(r => r.kind === 'club' && r.winner === season.user).length;
+  const titlePay = titles && c.fin ? Object.values(c.fin.contracts).reduce((a, ct) => a + (ct.bonus?.title ?? 0), 0) * titles : 0;
+  if (titlePay && c.fin) { c = { ...c, fin: { ...c.fin, balance: c.fin.balance - titlePay, ledger: log(c.fin, s.date, 'Titelprämien der Spieler', -titlePay) } }; ev.push({ date: s.date, kind: 'info', title: 'Titelprämien', pause: false, text: `Die Spieler erhalten ihre Titelprämien: ${fmtT(titlePay)}.` }); }
   if (c.fin) {
     let f = finOf(c);
     for (const l of [...f.loans!]) ({ club: c, fin: f } = endLoan(c, f, l, s, ev));
@@ -579,7 +591,7 @@ export function startNextSeason(season: Season, club0: Club, seed: number): { se
       if (c.squad.players.length >= MAX_SQUAD) break;
       const id = `x${f.nextId!++}`;
       c = joined(addPlayer(c, { ...n.p, id, team: c.squad.team }, n.age), id, s.date);
-      f.contracts = { ...f.contracts, [id]: { salary: n.salary, until: year + n.years - 1, since: year - 1 } };
+      f.contracts = { ...f.contracts, [id]: { salary: n.salary, until: year + n.years - 1, since: year - 1, ...(n.bonus ? { bonus: n.bonus } : {}) } };
       came.push(`${n.p.name} (von ${n.fromName})`);
     }
     if (came.length) ev.push({ date: s.date, kind: 'player', title: 'Neuzugänge mit Vorvertrag', pause: true, text: `Ablösefrei neu im Kader: ${came.join(', ')}.` });

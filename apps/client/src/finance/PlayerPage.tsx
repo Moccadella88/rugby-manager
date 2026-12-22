@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import {
-  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, type TalkKind, STAT_LABELS, answerOffer, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
+  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, type TalkKind, STAT_LABELS, answerOffer, bonusWorth, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
   marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentHint, teamById, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
 } from '@rugby/shared';
@@ -170,14 +170,15 @@ function ContractTab({ season, fin, p, age, morale, onFin, onFinance }: { season
   const [years, setYears] = useState(2);
   const a0 = answerOffer(p, age, years, 0, morale), demand = a0.ok ? salaryDemand(p, age, years) : a0.demand;
   const [offer, setOffer] = useState<number | null>(null);
+  const [bonus, setBonus] = useState({ win: c?.bonus?.win ?? 0, title: c?.bonus?.title ?? 0 });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!c) return <div className="panel"><p className="muted">Kein Vertrag gefunden.</p></div>;
   const sal = offer ?? demand;
-  const ans = answerOffer(p, age, years, sal, morale);
+  const ans = answerOffer(p, age, years, sal + bonusWorth(bonus), morale);
   const st = fin.market[p.id];
   const offers = (fin.offers ?? []).filter(o => o.player === p.id);
   const send = () => {
-    try { const r = extendContract(fin, p, age, years, sal, season, morale); onFin(r.fin); setMsg({ ok: true, text: r.text }); setOffer(null); }
+    try { const r = extendContract(fin, p, age, years, sal, season, morale, bonus); onFin(r.fin); setMsg({ ok: true, text: r.text }); setOffer(null); }
     catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Verhandlung fehlgeschlagen.' }); }
   };
   const list = (s: MarketStatus | null) => { onFin(setMarket(fin, p, s, season)); setMsg(null); };
@@ -189,6 +190,7 @@ function ContractTab({ season, fin, p, age, morale, onFin, onFinance }: { season
         <div className="pd-fact"><small>Läuft bis</small><b>30.6.{c.until}</b></div>
         <div className="pd-fact"><small>Restlaufzeit</small><b>{yearsLeft(c, end) === 0 ? 'endet nach dieser Saison' : `${yearsLeft(c, end)} weitere Saison${yearsLeft(c, end) === 1 ? '' : 's'}`}</b></div>
         <div className="pd-fact"><small>Im Verein seit</small><b>{c.since}</b></div>
+        <div className="pd-fact"><small>Erfolgsprämien</small><b>{c.bonus ? `${T(c.bonus.win)} je Sieg, ${T(c.bonus.title)} je Titel` : 'keine'}</b></div>
         <div className="pd-fact"><small>Ausstiegsklausel</small><b>{c.clause ? T(c.clause) : 'keine'}</b></div>
       </div>
       <h3>Verlängerung verhandeln</h3>
@@ -201,7 +203,9 @@ function ContractTab({ season, fin, p, age, morale, onFin, onFinance }: { season
         <label>Angebot pro Jahr (T€)
           <input type="number" min={10} step={5} value={sal} onChange={e => { setOffer(Math.max(0, Number(e.target.value) || 0)); setMsg(null); }} />
         </label>
-        <p className="muted">Forderung des Spielers: <b>{T(demand)}</b> pro Jahr. {ans.ok ? 'Mit diesem Angebot würde er unterschreiben.' : 'So wird er nicht unterschreiben.'}</p>
+        <label>Siegprämie (T€ je Sieg)<input type="number" min={0} step={1} value={bonus.win} onChange={e => { setBonus(b => ({ ...b, win: Math.max(0, Number(e.target.value) || 0) })); setMsg(null); }} /></label>
+        <label>Titelprämie (T€ je Titel)<input type="number" min={0} step={5} value={bonus.title} onChange={e => { setBonus(b => ({ ...b, title: Math.max(0, Number(e.target.value) || 0) })); setMsg(null); }} /></label>
+        <p className="muted">Forderung des Spielers: <b>{T(demand)}</b> pro Jahr.{bonusWorth(bonus) > 0 ? ` Die Prämien rechnet er mit etwa ${T(bonusWorth(bonus))} pro Jahr an.` : ''} {ans.ok ? 'Mit diesem Angebot würde er unterschreiben.' : 'So wird er nicht unterschreiben.'}</p>
         <button className="go" onClick={send}>Angebot machen</button>
       </div>
       {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  SAMPLE_SQUADS, answerOffer, careerOf, createClub, createFinances, createSeason, extendContract, incomeForecast, marketValue,
+  SAMPLE_SQUADS, answerOffer, careerOf, createClub, createFinances, createSeason, extendContract, bonusWorth, incomeForecast, marketValue,
   payroll, salaryDemand, seasonEnd, setMarket, syncFinances, yearsLeft, RuleError,
 } from '../src/index.ts';
 
@@ -44,6 +44,18 @@ test('Vertragsverlängerung: Forderung wird angenommen, zu wenig abgelehnt, Budg
   assert.equal(f2.contracts[p.id].salary, d);
   assert.match(f2.ledger[0].text, /verlängert/);
   assert.throws(() => extendContract({ ...fin, wageBudget: 10 }, p, age, 3, d, season), RuleError);
+});
+
+test('Erfolgsprämien im Vertrag: weniger Grundgehalt, dafür Prämie je Sieg und Titel', () => {
+  const { season, club, ages, fin } = setup();
+  const p = club.squad.players[9], age = ages[p.id];
+  const d = salaryDemand(p, age, 3), low = Math.round(d * 0.75);
+  assert.throws(() => extendContract(fin, p, age, 3, low, season), RuleError);
+  const bonus = { win: Math.ceil((d - low) / 9) + 1, title: 0 };
+  assert.ok(bonusWorth(bonus) >= d - low);
+  const { fin: f2 } = extendContract(fin, p, age, 3, low, season, 60, bonus);
+  assert.deepEqual(f2.contracts[p.id].bonus, bonus);
+  assert.equal(f2.contracts[p.id].salary, low);
 });
 
 test('Transfer- und Leihliste, Vereinshistorie, neue Spieler bekommen Verträge', () => {
