@@ -648,3 +648,44 @@ button.sm{padding:4px 10px;font-size:13px}
 .drill-next .drill-list{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
 .drill-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .drill-stop{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0}
+
+/* Jahresplan */
+.tag.plan{background:#2a2440;color:#d9c8ff}
+.tag.plan-camp{background:#1f3a4a;color:#9fe0ff}
+.tag.plan-out,.tag.plan-back{background:#3a2f1f;color:#ffd79a}
+.yr-types{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+.yr-type{display:flex;flex-direction:column;gap:3px;text-align:left;padding:10px;border-radius:10px;border:1px solid var(--ln);background:#141a16}
+.yr-type.on{border-color:var(--acc);background:#1d2a22}
+.yr-type small{font-size:12px;line-height:1.35}
+.yr-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.yr-row label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mu)}
+.yr-prev{margin:8px 0 0}
+.yr-legend{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12px;color:var(--mu);margin-bottom:8px}
+.yr-legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.yr-months{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.yr-month h3{margin:0 0 6px;font-size:14px}
+.yr-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;font-size:12px;text-align:center}
+.yr-grid b{color:var(--mu);font-weight:500;font-size:11px}
+.yr-grid button{padding:4px 0;border-radius:4px;background:#ffffff0a;border:1px solid transparent;font-size:12px;min-height:26px}
+.yr-grid button.yr-past{opacity:.35}
+.yr-grid button.yr-today{border-color:var(--acc)}
+.yr-grid button.yr-sel{outline:2px solid #fff;outline-offset:-2px}
+.yr-h{background:#c0392b !important;color:#fff}
+.yr-a{background:#2c6fb7 !important;color:#fff}
+.yr-camp{background:#1f8a9a !important;color:#fff}
+.yr-trav{background:#b7791f !important;color:#fff}
+.yr-ev{background:#7a4fc0 !important;color:#fff}
+.yr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.yr-list button{margin-top:4px;font-size:12px;padding:3px 8px}
+/* Sponsoren */
+.sp-slot{border-top:1px solid var(--ln);padding:10px 0}
+.sp-head{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.sp-head>div{flex:1 1 300px}
+.sp-info{font-size:12px;margin-top:2px}
+.sp-deal{margin-top:6px;font-size:14px}
+.sp-deal.next{color:#7be38b}
+.sp-offers{margin-top:8px}
+.sp-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sp-act input{width:90px}
+.sp-final{color:#ffcc00}
+.sp-ok{color:#7be38b}

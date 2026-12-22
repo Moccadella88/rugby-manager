@@ -84,6 +84,9 @@ export function moraleFactors(c: Club, s: Season, id: string): MoraleFactor[] {
   if (divas) add('Unruhe durch Diven im Kader', -Math.min(4, divas * 2));
   const tps = c.squad.players.filter(x => x.id !== id && has(x, 'teamplayer')).length;
   if (tps) add('Teamplayer sorgen für gute Stimmung', Math.min(3, tps));
+  // Mannschaftsgefühl (Trainingslager, Vereinsabende)
+  const spirit = c.spirit ?? 50;
+  add(spirit >= 60 ? 'Starkes Mannschaftsgefühl' : spirit <= 40 ? 'Wenig Zusammenhalt in der Mannschaft' : 'Mannschaftsgefühl', Math.round((spirit - 50) / 6));
   const unhappy = c.squad.players.filter(x => x.id !== id && c.dev[x.id]?.wants).length;
   if (unhappy >= 2) add('Mehrere Spieler wollen weg', -3);
   // Teamerfolg (letzte fünf Spiele)

@@ -36,3 +36,5 @@ export * from './league/nations.ts';
 export * from './league/transfers.ts';
 export * from './league/youth.ts';
 export * from './league/morale.ts';
+export * from './league/planner.ts';
+export * from './league/sponsors.ts';

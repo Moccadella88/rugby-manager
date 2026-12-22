@@ -9,6 +9,7 @@ import { MatchView, type MatchEnd } from './match/MatchView.tsx';
 import { playedMinutes } from './match/MatchExtras.tsx';
 import { LineupView, type BestBy } from './lineup/LineupView.tsx';
 import { TrainingView } from './training/TrainingView.tsx';
+import { YearView } from './league/YearView.tsx';
 const Drill3D = lazy(() => import('./training/Drill3D.tsx'));
 /** Fester Startwert für ein Minispiel aus einem Text */
 const hashSeed = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
@@ -238,6 +239,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
     body = <TrainingView club={club} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(base, Math.floor(Math.random() * 2 ** 31)))} />;
   } else if (page === 'table') body = <TableView season={season} />;
   else if (page === 'fixtures') body = <FixturesView season={season} />;
+  else if (page === 'year') body = <YearView season={season} club={club} onChange={(s2, c2) => { setSeason(s2); if (c2 !== club) setClub(c2); }} />;
   else if (page === 'finance') body = <FinanceView season={season} club={{ ...club, fin }} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onClub={changeClub} onPlayer={openPlayer} onLineup={() => setPage('lineup')} onYouth={() => setPage('youth')} />;
   else if (page === 'youth') body = <YouthView season={season} club={{ ...club, fin }} onClub={changeClub} onPlayer={openPlayer} onFinance={() => openFinance('overview')} />;
   else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {

@@ -1,12 +1,13 @@
 import { useState, type JSX } from 'react';
 import { LoanList, MarketTab, OffersTab } from './Transfers.tsx';
+import { SponsorsTab } from './Sponsors.tsx';
 import {
   MARKET_LABEL, RATING_KEYS, incomeForecast, natFlag, transferWindow, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season,
 } from '@rugby/shared';
 
-export type FinanceTab = 'overview' | 'contracts' | 'offers' | 'transfers' | 'market' | 'loans' | 'planning';
-const TABS: [FinanceTab, string][] = [['overview', 'Übersicht'], ['contracts', 'Verträge'], ['offers', 'Angebote'], ['transfers', 'Transfermarkt'], ['market', 'Transferliste'], ['loans', 'Leihen'], ['planning', 'Kaderplanung']];
+export type FinanceTab = 'overview' | 'sponsors' | 'contracts' | 'offers' | 'transfers' | 'market' | 'loans' | 'planning';
+const TABS: [FinanceTab, string][] = [['overview', 'Übersicht'], ['sponsors', 'Sponsoren'], ['contracts', 'Verträge'], ['offers', 'Angebote'], ['transfers', 'Transfermarkt'], ['market', 'Transferliste'], ['loans', 'Leihen'], ['planning', 'Kaderplanung']];
 const T = (v: number) => `${Math.round(v).toLocaleString('de-DE')} T€`;
 const GROUPS: [string, number[]][] = [['Erste Reihe', [1, 2, 3]], ['Zweite Reihe', [4, 5]], ['Dritte Reihe', [6, 7, 8]], ['Halbspieler', [9, 10]], ['Center', [12, 13]], ['Back Three', [11, 14, 15]]];
 
@@ -31,7 +32,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
   const age = (id: string) => club.dev[id]?.age ?? 26;
   const value = (id: string) => marketValue(players.find(p => p.id === id)!, age(id), fin.contracts[id], end);
   const ovr = (id: string) => { const r = club.rt[id]; return r ? Math.round(RATING_KEYS.reduce((a, k) => a + r[k], 0) / RATING_KEYS.length) : 50; };
-  const sum = payroll(fin), inc = incomeForecast(season), incSum = inc.reduce((a, x) => a + x.amount, 0);
+  const sum = payroll(fin), inc = incomeForecast(season, fin), incSum = inc.reduce((a, x) => a + x.amount, 0);
   const staff = Math.round(sum * 0.18 / 5) * 5, ops = Math.round(incSum * 0.12 / 5) * 5;
   const result = incSum - sum - staff - ops;
   const name = (id: string) => <button className="linkish" onClick={() => onPlayer(id)}>{players.find(p => p.id === id)?.name ?? id}</button>;
@@ -39,7 +40,8 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
   const [pick, setPick] = useState('');
 
   let body: JSX.Element;
-  if (tab === 'offers') body = <OffersTab season={season} club={club} fin={fin} onClub={onClub} onPlayer={onPlayer} />;
+  if (tab === 'sponsors') body = <SponsorsTab season={season} club={club} fin={fin} onFin={onFin} />;
+  else if (tab === 'offers') body = <OffersTab season={season} club={club} fin={fin} onClub={onClub} onPlayer={onPlayer} />;
   else if (tab === 'transfers') body = <MarketTab season={season} club={club} fin={fin} onClub={onClub} />;
   else if (tab === 'contracts') {
     const rows = [...players].sort((a, b) => {
@@ -174,6 +176,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
             <p className="muted">{transferWindow(season.date).text}.</p>
             <p className="muted">{expiring} Vertr{expiring === 1 ? 'ag läuft' : 'äge laufen'} am Saisonende aus. {Object.values(fin.market).filter(x => x === 'transfer').length} auf der Transferliste, {Object.values(fin.market).filter(x => x === 'loan').length} auf der Leihliste.</p>
             <div className="pd-links col">
+              <button className="ghost" onClick={() => onTab('sponsors')}>Sponsoren ▸</button>
               <button className="ghost" onClick={() => onTab('contracts')}>Auslaufende Verträge ▸</button>
               <button className="ghost" onClick={() => onTab('planning')}>Kaderplanung ▸</button>
               <button className="ghost" onClick={() => onTab('offers')}>Angebote ({(fin.offers ?? []).length}) ▸</button>

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { teamsOf,
-  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, AREA_LABEL, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
+  SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, AREA_LABEL, plannedOn, planLabel, ROLE_TEXT, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
   MATCH_MINUTES,
 } from '@rugby/shared';
 
-export type ManagerPage = 'season' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth';
+export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth';
 
-const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen']];
+const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen']];
 
 /** Navigation zwischen den Managerseiten */
 export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {
@@ -158,6 +158,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
                         </span>
                       );
                     })}
+                    {(() => { const on = plannedOn(season, d); return on ? <span className={`tag plan plan-${on.role}`} title={planLabel(on.plan)}>{on.role === 'event' ? planLabel(on.plan) : on.role === 'camp' ? `⛺ ${planLabel(on.plan).replace('Trainingslager', 'Lager')}` : `✈ ${ROLE_TEXT[on.role]}`}</span> : null; })()}
                     {fx && <span className="tag match">{fx.home === season.user ? 'H' : 'A'} · {teamById(fx.home === season.user ? fx.away : fx.home).short}{fx.result ? ` ${resultText(fx)}` : ''}</span>}
                     {ev.filter(e => e.kind === 'player').map(e => <span key={e.id} className="tag ev-tag" title={e.text}>{e.title}</span>)}
                   </li>

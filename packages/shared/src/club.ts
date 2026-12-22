@@ -170,6 +170,20 @@ export interface Club {
   youth?: Youth;
   /** Selbst geleitete Einheiten (Minispiel) des nächsten Trainingstags: Schlüssel drillKey(Wochentag, Einheit), Wert = Faktor */
   drills?: Record<string, number>;
+  /** Mannschaftsgefühl 1–100 (50 neutral): Trainingslager und Vereinsabende stärken es, ohne Pflege sinkt es langsam zurück */
+  spirit?: number;
+  /** Popularität des Vereins 1–100: Fans, Medien, Sponsoren (fehlt: aus Stadion und Liga) */
+  popularity?: number;
+}
+
+/** Besonderer Trainingstag (Jahresplan): Reisetag ohne Training, Trainingslager mit höherem Faktor */
+export interface TrainOpts {
+  /** Reisetag: kein Training */
+  skip?: boolean;
+  /** Faktor auf alle Zuwächse des Tages (Trainingslager) */
+  factor?: number;
+  /** Zusätzlicher Faktor nur auf Kondition (Höhentraining) */
+  cond?: number;
 }
 
 /* ---------- Training als Minispiel ---------- */
@@ -386,13 +400,14 @@ export function daySessions(c: Club, dow: number): { slot: Slot; index: number }
  * Ohne Einheit erholen sich die Spieler voll, an Trainingstagen zum Teil. Montags beginnt eine neue Trainingswoche.
  * Wochenabschluss (Abbau ohne Training, Teamwerte, Verletzungen, Bericht) mit endWeek am Sonntag.
  */
-export function trainDay(club: Club, dow: number): Club {
+export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
   const c: Club = structuredClone(club);
   if (c.plan === 'custom') c.custom = validateCustom(c.custom);
   if (dow === 0 || !c.wk) c.wk = { session: 0, teamUnits: {}, trained: {}, lines: {} };
   const wk = c.wk;
   const rng = new Rng(c.rng);
-  const sessions = daySessions(c, dow);
+  const sessions = opts.skip ? [] : daySessions(c, dow);
+  const dayF = opts.factor ?? 1, condF = opts.cond ?? 1;
   for (const p of c.squad.players) {
     const id = p.id, d = c.dev[id];
     const line = wk.lines[id] ??= { id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
@@ -406,7 +421,7 @@ export function trainDay(club: Club, dow: number): Club {
       const tired = d.fresh < 40;
       const doUnit = (keys: [TrainKey, number][], cost: number, hard: boolean, area?: Area) => {
         const h = hard && !tired;
-        for (const [k, share] of keys) addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR * trainFactor(p) * moraleTrain(d), h), line);
+        for (const [k, share0] of keys) { const share = share0 * dayF * (k === 'cond' ? condF : 1); addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR * trainFactor(p) * moraleTrain(d), h), line); }
         d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) * SESSION_FACTOR + SESSION_RECOVER, 0, 100);
         if (area && !trained.includes(area)) trained.push(area);
         units++;

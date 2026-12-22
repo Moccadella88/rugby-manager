@@ -11,6 +11,7 @@ import { RuleError } from '../match/rules.ts';
 import { COUNTRIES, countryById } from './world.ts';
 import { LEAGUE_TEAMS, teamById, tierTeamIds } from './teams.ts';
 import type { Season } from './season.ts';
+import { initialSponsors, sponsorIncome, type Sponsors } from './sponsors.ts';
 
 export interface Contract {
   /** Gehalt in T€ pro Jahr */
@@ -99,6 +100,8 @@ export interface Finances {
   world?: WorldMove[];
   /** Fortlaufende Nummer für Angebote und neue Spieler-IDs */
   nextId?: number;
+  /** Sponsorverträge und Angebote (fehlt in alten Ständen: wird angelegt) */
+  sponsors?: Sponsors;
 }
 
 const hash = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
@@ -129,14 +132,14 @@ export function initialContract(p: SquadPlayer, age: number, end: number): Contr
 const capacityOf = (user: string): number => { try { return teamById(user).capacity; } catch { return 5000; } };
 
 /** Einnahmen pro Saison (Prognose) in T€: Zuschauer, Sponsoren, TV/Verband */
-export function incomeForecast(season: Season): { label: string; amount: number }[] {
+export function incomeForecast(season: Season, fin?: Finances): { label: string; amount: number }[] {
   const cap = capacityOf(season.user);
   const home = season.fixtures.filter(f => f.home === season.user && f.stage === 'league').length;
   const tier = season.league?.tier ?? 1, country = season.league?.country ?? 'fr';
   const c = countryById(country), tv = c.tiers[Math.min(tier, c.tiers.length) - 1].tv, ticket = c.ticket;
   return [
     { label: `Zuschauer (${home} Heimspiele, ${Math.round(cap * 0.82).toLocaleString('de-DE')} im Schnitt)`, amount: r5((cap * 0.82 * ticket * home) / 1000) },
-    { label: 'Sponsoren und Trikotwerbung', amount: r5(cap * 0.35 + tv * 0.5) },
+    ...sponsorIncome(fin, season),
     { label: 'TV-Gelder und Verband', amount: tv },
   ];
 }
@@ -161,7 +164,7 @@ export function createFinances(squad: Squad, ages: Record<string, number>, seaso
     balance: r5(Math.max(300, income * 0.25)),
     wageBudget: r5(sum * 1.08),
     transferBudget: r5(Math.max(100, income * 0.08)),
-    contracts, market: {},
+    contracts, market: {}, sponsors: initialSponsors(season),
     ledger: [{ date: season.date, text: 'Saisonstart: Budget vom Vorstand freigegeben', amount: 0 }],
   };
 }
@@ -169,6 +172,7 @@ export function createFinances(squad: Squad, ages: Record<string, number>, seaso
 /** Fehlende Verträge ergänzen (neue Spieler, alte Stände) */
 export function syncFinances(f: Finances, squad: Squad, ages: Record<string, number>, season: Season): Finances {
   const end = seasonEnd(season);
+  if (!f.sponsors) f = { ...f, sponsors: initialSponsors(season) };
   const missing = squad.players.filter(p => !f.contracts[p.id]);
   if (!missing.length) return f;
   const contracts = { ...f.contracts };

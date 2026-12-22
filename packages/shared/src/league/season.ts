@@ -21,6 +21,8 @@ import type { CountryId } from './world.ts';
 import { marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
 import { moraleWeek } from './morale.ts';
+import { planDay, planWeek, type Planned } from './planner.ts';
+import { sponsorDay } from './sponsors.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final';
 export const STAGE_LABEL: Record<Stage, string> = { league: 'Spieltag', barrage: 'Barrage', semi: 'Halbfinale', final: 'Finale' };
@@ -89,6 +91,10 @@ export interface Season {
   league?: { country: CountryId; tier: number; name: string };
   /** Selbst gegründeter Verein (wird beim Laden wieder bekannt gemacht) */
   custom?: LeagueTeam;
+  /** Jahresplan: Trainingslager und Vereinsereignisse */
+  plans?: Planned[];
+  /** Sponsorenabend: Angebote besser bis zum Datum */
+  sponsorBoost?: { until: string; bonus: number };
 }
 
 /** Vereine der Saison */
@@ -356,8 +362,12 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   // Training nach dem Wochenplan (nur an Tagen mit eingeplanten Einheiten), sonntags Wochenabschluss
   const dow = weekday(s.date), plan = dayPlanText(club, dow);
   const fitBefore = new Set(club.squad.players.filter(p => !club.dev[p.id]?.injury).map(p => p.id));
-  club = trainDay(club, dow);
-  if (plan) push(s, { date: s.date, kind: 'training', title: 'Training', text: plan[0].toUpperCase() + plan.slice(1) + '.', pause: false });
+  // Jahresplan: Trainingslager (Reisetage ohne Training, im Lager höherer Faktor) und Vereinsereignisse
+  const pd = planDay(s, club, r);
+  club = pd.club;
+  for (const e of pd.events) push(s, e);
+  club = trainDay(club, dow, pd.train);
+  if (plan && !pd.train.skip) push(s, { date: s.date, kind: 'training', title: 'Training', text: plan[0].toUpperCase() + plan.slice(1) + (pd.train.factor ? ` (Trainingslager, Faktor ${String(pd.train.factor).replace('.', ',')}).` : '.'), pause: false });
   for (const p of club.squad.players) {
     const d = club.dev[p.id];
     if (fitBefore.has(p.id) && d.injury) push(s, { date: s.date, kind: 'player', title: 'Verletzung im Training', text: `${p.name} hat sich im Training verletzt: ${d.injury.what}, ${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'} Pause.`, pause: true, players: [p.id] });
@@ -368,6 +378,7 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   }
   if (dow === 6) {
     club = youthWeek(club);
+    club = planWeek(club, s);
     const mo = moraleWeek(club, s);
     club = mo.club;
     for (const e of mo.events) push(s, e);
@@ -377,6 +388,7 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   // Transfermarkt: Angebote, Leihen, Vorverträge, Wechsel unter anderen Vereinen
   const mk = marketDay(s, club, r);
   club = mk.club;
+  if (club.fin?.sponsors) club = { ...club, fin: sponsorDay(club.fin, s) };
   for (const e of mk.events) push(s, e);
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel
   const today = s.fixtures.filter(f => f.date === s.date && !f.result);

@@ -11,6 +11,7 @@ import { RuleError } from '../match/rules.ts';
 import type { Ratings } from '../players.ts';
 import { MAX_SQUAD, SQUAD_SIZE, overall, type SquadPlayer } from '../squad.ts';
 import { addPlayer, removePlayer, type Club, type PlayerDev } from '../club.ts';
+import { sponsorSeason } from './sponsors.ts';
 import { incomeForecast, interestOf, loyaltyOf, marketValue, payroll, salaryDemand, seasonEnd, yearsLeft, type Finances, type Loan, type Offer, type WorldMove } from './finance.ts';
 import { addEvent, createSeason, weekStart, type Season, type SeasonEvent } from './season.ts';
 import { baseSquad, leagueSquad, makePlayer, setSquadMoves, type SquadMoves, nationName, squadStrength, teamById, tierTeamIds } from './teams.ts';
@@ -473,11 +474,14 @@ export function startNextSeason(season: Season, club0: Club, seed: number): { se
     }
     if (gone.length) ev.push({ date: s.date, kind: 'player', title: 'Verträge ausgelaufen', pause: true, text: `Am 30. Juni endeten die Verträge von ${gone.join(', ')}. Sie haben den Verein ablösefrei verlassen.` });
     // Saisonabschluss: Einnahmen minus Gehälter, Staff und Betrieb
-    const income = incomeForecast(season).reduce((a, x) => a + x.amount, 0);
+    const income = incomeForecast(season, club0.fin).reduce((a, x) => a + x.amount, 0);
     const wages = payroll(club0.fin!), staff = r5(wages * 0.18), ops = r5(income * 0.12);
     const result = income - wages - staff - ops;
     f.balance += result;
-    const nextIncome = incomeForecast(s).reduce((a, x) => a + x.amount, 0);
+    const sps = sponsorSeason(f, season, s);
+    f = sps.fin;
+    if (sps.lines.length) ev.push({ date: s.date, kind: 'info', title: 'Sponsoren', pause: false, text: sps.lines.join('. ') + '.' });
+    const nextIncome = incomeForecast(s, f).reduce((a, x) => a + x.amount, 0);
     f.transferBudget = r5(Math.max(100, nextIncome * 0.08) + Math.max(0, result) * 0.25 + Math.max(0, f.transferBudget) * 0.5);
     f.wageBudget = r5(Math.max(f.wageBudget, payroll(f) * 1.05));
     f.ledger = log(f, s.date, `Saison ${season.label} abgeschlossen: ${result >= 0 ? 'Überschuss' : 'Fehlbetrag'} ${fmtT(Math.abs(result))}`, result);
