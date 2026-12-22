@@ -165,6 +165,8 @@ export interface Club {
   schedule?: Schedule;
   /** Laufende Trainingswoche */
   wk?: WeekProgress | null;
+  /** Selbst gewählte Inhalte je Tageszeit („Wochentag-Tageszeit“), überschreiben den Plan */
+  slotUnits?: Record<string, Area | 'light'>;
   /** Finanzen: Verträge, Budget, Transfer- und Leihliste (fehlt in alten Ständen: wird beim Laden angelegt) */
   fin?: Finances;
   /** Jugendmannschaft (fehlt in alten Ständen: wird beim Laden angelegt) */
@@ -376,11 +378,30 @@ export interface WeekProgress {
 export function sessionContent(c: Club, i: number, id?: string): { kind: 'team'; unit: Area | 'light' } | { kind: 'ind'; ind: Individual } | { kind: 'free' } {
   const S = Math.max(1, sessionsPerWeek(c));
   const units: (Area | 'light')[] = c.plan === 'custom' ? AREAS.flatMap(a => Array.from({ length: c.custom[a] ?? 0 }, () => a)) : [...PLANS[c.plan].units];
-  const u = Math.floor((i * UNITS_PER_WEEK) / S);
+  // Blöcke reihum verteilen: Einheiten am selben Tag haben verschiedene Inhalte (mehr Abwechslung)
+  const u = S >= UNITS_PER_WEEK ? i % UNITS_PER_WEEK : Math.floor((i * UNITS_PER_WEEK) / S);
   const ind = id ? c.individual[id] : undefined;
   if (ind && u >= UNITS_PER_WEEK - INDIVIDUAL_UNITS) return { kind: 'ind', ind };
+  // Selbst gewählter Inhalt für diese Tageszeit
+  const own = c.slotUnits?.[slotKeyOf(c, i)];
+  if (own && (own === 'light' || AREAS.includes(own))) return { kind: 'team', unit: own };
   if (u >= units.length) return { kind: 'free' };
   return { kind: 'team', unit: units[u] };
+}
+
+/** Schlüssel „Wochentag-Tageszeit“ der i-ten Einheit der Woche */
+export function slotKeyOf(c: Club, i: number): string {
+  const sch = scheduleOf(c);
+  let k = 0;
+  for (let d = 0; d < 7; d++) for (let t = 0; t < 3; t++) if (sch[d][t]) { if (k === i) return `${d}-${t}`; k++; }
+  return '';
+}
+
+/** Inhalt einer Tageszeit selbst festlegen (null: wieder nach Plan) */
+export function setSlotUnit(c: Club, dow: number, slot: number, unit: Area | 'light' | null): Club {
+  const su = { ...(c.slotUnits ?? {}) }, key = `${dow}-${slot}`;
+  if (unit) su[key] = unit; else delete su[key];
+  return { ...c, slotUnits: su };
 }
 
 /** Bezeichnung einer Einheit für Kalender und Plan */

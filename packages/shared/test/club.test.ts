@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
+import { daySessions, sessionLabel, setSlotUnit,
   SAMPLE_SQUADS, RuleError, STARTERS, createClub, trainWeek, afterMatch, matchSquad, checkFit, minutesFromLineup, defaultLineup,
   matchFreshLoss, restGain, capFactor, injuryRisk, talentHint, validateCustom, createMatch, lineupToTeam, teamBonus, SAMPLE_TEAMS, clubMatchData, clubTeam, regenMethod, DRILL_AREAS, trainDay, syncSquad, traitFits, type Club,
 } from '../src/index.ts';
@@ -154,4 +154,14 @@ test('Fähigkeiten passen zu Position und Werten: kein Box-Kick-Spezialist in de
   assert.ok(!traitFits('boxkick', { natural: 9, rt: { kck: 25 } }));
   assert.ok(traitFits('boxkick', { natural: 9, rt: { kck: 60 } }));
   assert.ok(!traitFits('scrummer', { natural: 10 }));
+});
+
+test('Trainingstag: verschiedene Einheiten am selben Tag, Inhalt je Tageszeit wählbar', () => {
+  const c = createClub(SAMPLE_SQUADS.h, 1);
+  const mon = daySessions(c, 0).map(x => sessionLabel(c, x.index));
+  assert.equal(mon.length, 2);
+  assert.notEqual(mon[0], mon[1]);
+  const c2 = setSlotUnit(c, 0, 2, 'kick');
+  assert.equal(sessionLabel(c2, daySessions(c2, 0)[1].index), 'Kicken');
+  assert.equal(sessionLabel(setSlotUnit(c2, 0, 2, null), daySessions(c2, 0)[1].index), mon[1]);
 });

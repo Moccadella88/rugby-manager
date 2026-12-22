@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
-  naturalPos, scheduleOf, sessionLabel, sessionsPerWeek, talentHint, teamBonus, weekUnits,
+  naturalPos, scheduleOf, sessionLabel, setSlotUnit, sessionsPerWeek, talentHint, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
 
@@ -84,12 +84,12 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                 <p className={customSum === UNITS_PER_WEEK ? 'muted' : 'tr-err'}>{customSum} von {UNITS_PER_WEEK} Einheiten verteilt.</p>
               </div>
             )}
-            <p className="muted tr-units">Inhalt der Woche: {unitsText || 'keine Einheit'}. Die Blöcke verteilen sich gleichmäßig auf die Einheiten im Trainingsplan unten.</p>
+            <p className="muted tr-units">Inhalt der Woche: {unitsText || 'keine Einheit'}. Die Blöcke verteilen sich reihum auf die Einheiten im Trainingsplan unten; einzelne Tageszeiten kannst du dort selbst belegen.</p>
           </div>
 
           <div className="panel">
             <h2>Trainingszeiten</h2>
-            <p className="muted">Bis zu drei Einheiten pro Tag. Standard: Montag bis Freitag morgens und abends. Jede Einheit bringt halb so viel wie ein Wochenblock und kostet halb so viel Frische. Tage ohne Einheit sind Ruhetage und bringen die volle Erholung, Trainingstage nur 30 %.</p>
+            <p className="muted">Bis zu drei Einheiten pro Tag. Standard: Montag bis Freitag morgens und abends. Die Blöcke des Plans wechseln sich ab, so dass morgens und abends verschiedene Inhalte trainiert werden. Mit der Auswahl unter jeder Einheit legst du den Inhalt einer Tageszeit selbst fest (gelb umrandet). Jede Einheit bringt halb so viel wie ein Wochenblock und kostet halb so viel Frische. Tage ohne Einheit sind Ruhetage und bringen die volle Erholung, Trainingstage nur 30 %.</p>
             <div className="tr-sched-wrap">
               <table className="tr-sched">
                 <thead><tr><th />{WEEKDAYS.map(d => <th key={d}>{d.slice(0, 2)}</th>)}</tr></thead>
@@ -102,9 +102,16 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                         const idx = on ? scheduleOf(club).slice(0, di).reduce((a, r) => a + r.filter(Boolean).length, 0) + scheduleOf(club)[di].slice(0, t).filter(Boolean).length : -1;
                         return (
                           <td key={d}>
-                            <button className={`tr-slot${on ? ' on' : ''}`} aria-pressed={on} aria-label={`${d} ${slot}`} onClick={() => toggleSlot(di, t)}>
+                            <button className={`tr-slot${on ? ' on' : ''}${club.slotUnits?.[`${di}-${t}`] ? ' own' : ''}`} aria-pressed={on} aria-label={`${d} ${slot}`} onClick={() => toggleSlot(di, t)}>
                               {on ? sessionLabel(club, idx) : '–'}
                             </button>
+                            {on && (
+                              <select className="tr-unit" aria-label={`Inhalt ${d} ${slot}`} value={club.slotUnits?.[`${di}-${t}`] ?? ''} onChange={e => onChange(setSlotUnit(club, di, t, (e.target.value || null) as Area | 'light' | null))}>
+                                <option value="">nach Plan</option>
+                                {AREAS.map(a => <option key={a} value={a}>{AREA_LABEL[a]}</option>)}
+                                <option value="light">leichte Einheit</option>
+                              </select>
+                            )}
                           </td>
                         );
                       })}

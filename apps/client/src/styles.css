@@ -762,3 +762,5 @@ td.bad{color:#ff8a8a}
 .sd-new{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
 .sd-newc{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px dashed var(--ln);border-radius:8px}
 .sd-newc button{align-self:flex-start;font-size:13px}
+.tr-unit{display:block;width:100%;margin-top:3px;font-size:11px;padding:2px;border-radius:5px;border:1px solid #3a4048;background:#1c2026;color:inherit}
+.tr-slot.own{outline:2px solid var(--acc);outline-offset:-2px}
