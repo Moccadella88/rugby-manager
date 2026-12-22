@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   COUNTRIES, Rng, SAMPLE_SQUADS, TRAITS, afterMatch, answerOffer, cleanTraits, conflicts, createClub, createFinances, createSeason, leagueSquad, marketDay, mergeMods,
-  moraleFactors, moraleMods, moraleWeek, opponentSquad, respondOffer, setMarket, squadMovesOf, syncMoves, talkTo, tierTeamIds, transferMarket, signPlayer, moveDemand, ownStrength,
+  moraleFactors, moraleMods, moraleWeek, opponentSquad, respondOffer, setMarket, squadMovesOf, syncMoves, talkTo, tierTeamIds, transferMarket, signPlayer, talkPlayer, moveDemand, ownStrength,
   type Club, type Season, type TraitId,
 } from '../src/index.ts';
 
@@ -66,7 +66,8 @@ test('Wechsel in der eigenen Liga: gekaufte Spieler fehlen beim Gegner, verkauft
   // Einen Spieler eines Ligarivalen direkt verpflichten
   const before = opponentSquad(rival).players.length;
   const mp = { key: `${rival}:5`, p: { ...leagueSquad(rival).players[5] }, age: 26, club: rival, clubName: 'Rivale', value: 100, ask: 100, years: 2, loan: false, ovr: 60 };
-  const r = signPlayer(club, s, mp, 100, 2, moveDemand(mp, 2, ownStrength(club)));
+  const a = talkPlayer(club, s, mp, 2, moveDemand(mp, 2, ownStrength(club)));
+  const r = signPlayer(a.club, s, mp, 100);
   assert.ok(r.ok, r.text);
   syncMoves(r.club.fin!);
   assert.equal(opponentSquad(rival).players.length, before - 1);

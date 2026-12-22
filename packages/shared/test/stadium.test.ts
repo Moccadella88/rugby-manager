@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  Rng, SAMPLE_SQUADS, advanceDay, attendance, capacityOf, createClub, createFinances, createSeason, fireStaff, hireStaff, incomeForecast, leagueCrowd,
+  merchWeek, orderMerch, refTicket, seatStep, setOnline, setTicket, stadiumOf, staffCandidates, staffEffects, startBuild, stadiumDay, weeklyDemand, type Club, type Season,
+} from '../src/index.ts';
+
+const setup = (): { season: Season; club: Club } => {
+  const season = createSeason(7), c = createClub(SAMPLE_SQUADS.h, 3);
+  const ages = Object.fromEntries(Object.entries(c.dev).map(([id, d]) => [id, d.age]));
+  return { season, club: { ...c, fin: createFinances(c.squad, ages, season) } };
+};
+
+test('Saison beginnt am 1. August mit Vorbereitung', () => {
+  const { season } = setup();
+  assert.equal(season.date, '2026-08-01');
+  assert.ok(season.fixtures.every(f => f.date > '2026-08-25'));
+  assert.match(season.events[0].text, /Saisonvorbereitung/);
+});
+
+test('Eintrittspreis: billiger bringt mehr Zuschauer, aber weniger Geld je Platz', () => {
+  const { season, club } = setup();
+  const st = stadiumOf(club.fin, season), ref = refTicket(season);
+  const big = { ...st, base: 40000 };
+  const cheap = attendance(big, season, 50, ref * 0.6), dear = attendance(big, season, 50, ref * 1.5);
+  assert.ok(cheap > dear);
+  assert.ok(cheap * ref * 0.6 < attendance(big, season, 50, ref) * ref * 1.2);
+  const f = setTicket(club.fin!, season, 1);
+  assert.ok(f.stadium!.ticket >= ref * 0.4);
+  // Zuschauer nie mehr als Plätze
+  assert.ok(attendance(st, season, 100, 1) <= capacityOf(st));
+  const inc = incomeForecast(season, f);
+  assert.ok(inc.some(x => /Gastronomie/.test(x.label)));
+});
+
+test('Stadionausbau: zahlt sofort, fertig nach der Bauzeit, mehr Plätze im 3D-Stadion', () => {
+  const { season, club } = setup();
+  const f0 = { ...club.fin!, balance: 1e6 };
+  const st0 = stadiumOf(f0, season);
+  const r = startBuild(f0, season, 'seats');
+  assert.ok(r.fin.balance < f0.balance);
+  assert.throws(() => startBuild(r.fin, season, 'catering'), /schon gebaut/);
+  const later = { ...season, date: r.fin.stadium!.build!.done };
+  const st = stadiumDay(r.fin, later).fin.stadium!;
+  assert.equal(capacityOf(st), capacityOf(st0) + seatStep(st0));
+  assert.ok(!st.build);
+  // Kleine Baustelle im Tagesablauf
+  let s = season, c: Club = { ...club, fin: startBuild(f0, season, 'parking').fin };
+  for (let i = 0; i < 30 && c.fin!.stadium!.build; i++) { const d = advanceDay(s, c); s = d.season; c = d.club; }
+  assert.ok(s.events.some(e => e.title === 'Stadionausbau fertig'));
+  const crowd = leagueCrowd('haf', false, false, s.user, { capacity: capacityOf(st), fans: attendance(st, s, 50), look: { lights: 2 } })!;
+  assert.equal(crowd.capacity, capacityOf(st));
+  assert.equal(crowd.look!.lights, 2);
+  // Auswärts zählt das eigene Stadion nicht
+  assert.notEqual(leagueCrowd('haf', true, false, s.user, { capacity: 99999, fans: 99999 })!.capacity, 99999);
+});
+
+test('Fanartikel: Bestellung, Wochenverkauf, Onlineshop', () => {
+  const { season, club } = setup();
+  let f = { ...club.fin!, balance: 1000 };
+  const o = orderMerch(f, season, 'jersey', 600);
+  assert.ok(o.fin.balance < f.balance && /Mengenrabatt/.test(o.text));
+  f = o.fin;
+  const shopOnly = weeklyDemand(f, season, 50, 'jersey', true);
+  f = setOnline(f, season, true).fin;
+  assert.ok(weeklyDemand(f, season, 50, 'jersey', false) > 0);
+  assert.ok(weeklyDemand(f, season, 50, 'jersey', true) > shopOnly);
+  const w = merchWeek(f, season, 50, true, new Rng(3));
+  assert.ok(w.merch!.items.jersey.stock < f.merch!.items.jersey.stock);
+  assert.ok(w.balance > f.balance);
+});
+
+test('Mitarbeiterstab: Kompetenz bringt Boni, Entlassung kostet Abfindung', () => {
+  const { season, club } = setup();
+  const f = { ...club.fin!, balance: 5000 };
+  const top = staffCandidates(f, season, 'doctor').sort((a, b) => b.skill - a.skill)[0];
+  const h = hireStaff(f, season, top, 2);
+  assert.ok(h.fin.staff!.members.some(m => m.name === top.name && m.role === 'doctor'));
+  const e = staffEffects(h.fin.staff);
+  assert.ok(e.weeks < 1, 'guter Arzt: kürzere Verletzungen');
+  const doc = h.fin.staff!.members.find(m => m.role === 'doctor')!;
+  const fired = fireStaff(h.fin, season, doc.id);
+  assert.ok(fired.fin.balance < h.fin.balance);
+  assert.ok(staffEffects(fired.fin.staff).weeks > 1, 'ohne Arzt: längere Verletzungen');
+  // Training: besserer Cheftrainer, mehr Zuwachs
+  const good = staffEffects({ members: [{ id: 'a', name: 'A', role: 'head', skill: 90, salary: 1, until: 2030 }], nextId: 2 });
+  const bad = staffEffects({ members: [{ id: 'a', name: 'A', role: 'head', skill: 25, salary: 1, until: 2030 }], nextId: 2 });
+  assert.ok(good.train.str > bad.train.str);
+});

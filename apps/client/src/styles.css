@@ -715,3 +715,44 @@ button.sm{padding:4px 10px;font-size:13px}
 .zoom button{width:clamp(24px,6.2cqw,34px);height:clamp(24px,6.2cqw,34px);font-size:clamp(12px,3.2cqw,18px)}
 .zoom .v3d-btn{font-size:clamp(10px,2.6cqw,13px)}
 .zoom .fs-btn svg{width:clamp(12px,3.4cqw,18px);height:clamp(12px,3.4cqw,18px)}
+
+.tr-step{grid-column:1/-1;font-size:14px}
+.tr-off{opacity:.55}
+.tr-deal .pd-nego+.pd-nego{margin-top:8px}
+
+/* Menü-Symbole */
+.mnav button{display:inline-flex;align-items:center;gap:6px}
+.nav-ic{flex:0 0 auto;opacity:.85}
+.mnav button.on .nav-ic{opacity:1}
+
+/* Stadion und Mitarbeiter */
+.sd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px}
+.sd-card{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--ln);border-radius:10px;background:#141a16}
+.sd-card p{margin:0;font-size:13px;line-height:1.4}
+.sd-card button{align-self:flex-start}
+.sd-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sd-ic{font-size:20px;line-height:1}
+.sd-lv{display:flex;gap:4px}
+.sd-lv i{flex:1;height:6px;border-radius:3px;background:#ffffff1a}
+.sd-lv i.on{background:var(--acc)}
+.sd-lv i.bau{background:repeating-linear-gradient(45deg,#b7791f 0 4px,#ffffff1a 4px 8px)}
+.sd-price{margin-top:10px}
+.sd-ch{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:8px 0 10px;font-size:14px}
+.sd-num{width:72px;padding:5px 6px;border-radius:6px;border:1px solid #3a4048;background:#1c2026;color:inherit;font:inherit}
+.sd-order{display:flex;gap:6px;align-items:center;white-space:nowrap}
+td.bad{color:#ff8a8a}
+.st-free{border-style:dashed}
+.st-fx{display:flex;flex-wrap:wrap;gap:6px}
+.st-fx span{font-size:12px;padding:3px 8px;border-radius:12px;background:#ffffff0d}
+.st-fx .ok{color:#7be38b}.st-fx .bad{color:#ff9a9a}
+.st-skill{display:grid;grid-template-columns:minmax(0,1fr) 70px 26px auto;gap:6px;align-items:center;font-size:13px}
+.st-skill i{height:6px;border-radius:3px;background:#ffffff1a;overflow:hidden}
+.st-skill em{display:block;height:100%;background:var(--acc)}
+.st-act{display:flex;flex-wrap:wrap;gap:6px}
+.st-cands{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--ln);padding-top:8px}
+.st-cands label{font-size:13px;color:var(--mu)}
+.st-cand{display:flex;flex-direction:column;gap:4px}
+.mnav{gap:5px}
+.mnav button{padding:0 10px;font-size:14px}
+.sd-card button{font-size:13px;min-height:32px;padding:4px 10px;text-align:left}
+@media (max-width:700px){.mnav button{padding:0 8px;font-size:13px;min-height:34px}.nav-ic{width:16px;height:16px}}

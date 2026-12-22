@@ -207,6 +207,7 @@ function ContractTab({ season, fin, p, age, morale, onFin, onFinance }: { season
       {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
       <h3>Transfer und Leihe</h3>
       <p className="muted">{st ? `${p.name} steht auf der ${MARKET_LABEL[st]}.` : 'Nicht gelistet.'} {offers.length ? `${offers.length} Angebot${offers.length === 1 ? '' : 'e'} liegt vor: ${offers.map(o => `${o.clubName} (${o.kind === 'loan' ? `Leihe, ${Math.round(o.share * 100)} % Gehalt` : T(o.fee)})`).join(', ')}.` : 'Kein Angebot.'}</p>
+      {fin.poach?.[p.id] && !fin.leaving?.[p.id] && <p className="warn">{fin.poach[p.id].clubName} bietet {p.name} {fin.poach[p.id].salary.toLocaleString('de-DE')} T€ pro Jahr für {fin.poach[p.id].years} Jahr{fin.poach[p.id].years === 1 ? '' : 'e'}. Du darfst bis {fin.poach[p.id].expires.split('-').reverse().join('.')} nachziehen: Biete unten mindestens so viel, dann bleibt er.</p>}
       {fin.leaving?.[p.id] && <p className="warn">Vorvertrag bei {fin.leaving[p.id]}: {p.name} geht am 30. Juni ablösefrei.</p>}
       <div className="pd-links">
         <button className={st === 'transfer' ? 'on' : 'ghost'} onClick={() => list(st === 'transfer' ? null : 'transfer')}>{st === 'transfer' ? 'Von der Transferliste nehmen' : 'Auf die Transferliste'}</button>

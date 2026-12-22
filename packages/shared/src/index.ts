@@ -38,3 +38,6 @@ export * from './league/youth.ts';
 export * from './league/morale.ts';
 export * from './league/planner.ts';
 export * from './league/sponsors.ts';
+export * from './league/stadium.ts';
+export * from './league/merch.ts';
+export * from './league/staff.ts';

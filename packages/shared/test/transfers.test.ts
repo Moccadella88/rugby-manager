@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   Rng, RuleError, SAMPLE_SQUADS, SQUAD_SIZE, addPlayer, autoLineup, clubMatchData, clubTeam, createClub, createFinances, createSeason, loanIn, loanMinShare,
-  marketDay, moveDemand, ownStrength, payroll, poachYouth, promoteYouth, removePlayer, respondOffer, seasonEnd, setMarket, signPlayer, startNextSeason,
+  marketDay, moveDemand, ownStrength, talkPlayer, expiring, rivalSalary, askOf, extendContract, payroll, poachYouth, promoteYouth, removePlayer, respondOffer, seasonEnd, setMarket, signPlayer, startNextSeason,
   transferMarket, transferWindow, upgradeAcademy, youthOf, youthOvr, youthScouting, youthSeason, youthWeek, youthWilling, type Club, type Season,
 } from '../src/index.ts';
 
@@ -86,19 +86,61 @@ test('Transfermarkt: weltweite Spieler, Ablöse verhandeln, Spieler fordert Geha
   assert.ok(m.length >= 40);
   assert.ok(new Set(m.map(x => x.p.nat)).size >= 5, 'viele Nationen');
   assert.ok(m.every(x => !(season.teams ?? []).includes(x.club ?? '')));
-  const mp = m.find(x => x.club && x.ask > 50)!;
-  const low = signPlayer(club, s, mp, mp.ask * 0.7, 2, 10);
-  assert.ok(!low.ok && low.counter! > mp.ask * 0.7);
+  const mp = m.find(x => x.club && x.ask > 50 && x.years > 1)!;
+  // Ohne Einigung mit dem Spieler keine Ablöseverhandlung
+  assert.throws(() => signPlayer(club, s, mp, mp.ask), /zuerst/);
   const demand = moveDemand(mp, 2, ownStrength(club));
-  const poor = signPlayer(low.club, s, mp, mp.ask, 2, demand - 20);
+  const poor = talkPlayer(club, s, mp, 2, demand - 20);
   assert.ok(!poor.ok && /fordert/.test(poor.text));
-  const ok = signPlayer(low.club, s, mp, mp.ask, 2, demand);
+  const agree = talkPlayer(poor.club, s, mp, 2, demand);
+  assert.ok(!agree.ok && agree.agreed, agree.text);
+  const low = signPlayer(agree.club, s, mp, mp.ask * 0.7);
+  assert.ok(!low.ok && low.counter! > mp.ask * 0.7);
+  const ok = signPlayer(low.club, s, mp, mp.ask);
   assert.ok(ok.ok, ok.text);
   assert.equal(ok.club.squad.players.length, club.squad.players.length + 1);
   assert.equal(ok.club.fin!.balance, club.fin!.balance - mp.ask);
+  assert.equal(ok.club.fin!.contracts[ok.club.squad.players.at(-1)!.id].salary, demand);
   assert.ok(!transferMarket(s, ok.club.fin!).some(x => x.key === mp.key), 'nicht doppelt');
-  // Fenster zu: nur vereinslose
-  assert.throws(() => signPlayer(club, on(season, '2026-11-02'), mp, mp.ask, 2, demand), RuleError);
+  // Fenster zu: keine Ablöse
+  assert.throws(() => signPlayer(agree.club, on(season, '2026-11-02'), mp, mp.ask), RuleError);
+});
+
+test('Auslaufender Vertrag: alter Verein zieht nach, ab Januar Vorvertrag ohne Ablöse', () => {
+  const { season, club } = setup();
+  const s = on(season, '2026-09-02');
+  const mp = transferMarket(s, club.fin!).find(x => expiring(x))!;
+  const own = ownStrength(club), demand = moveDemand(mp, 2, own), rival = rivalSalary(mp, 2, own);
+  assert.ok(rival > demand);
+  const r1 = talkPlayer(club, s, mp, 2, demand);
+  assert.ok(!r1.ok && /halten/.test(r1.text), r1.text);
+  const r2 = talkPlayer(r1.club, s, mp, 2, rival);
+  assert.ok(!r2.ok && r2.agreed, r2.text);
+  assert.ok(askOf(mp) < mp.ask);
+  // Im Januar: Vorvertrag, kommt zur neuen Saison
+  const j = on(season, '2027-01-12');
+  const pre = talkPlayer(club, j, mp, 2, rival);
+  assert.ok(pre.ok, pre.text);
+  assert.equal(pre.club.squad.players.length, club.squad.players.length);
+  assert.equal(pre.club.fin!.incoming!.length, 1);
+  const next = startNextSeason(j, pre.club, 9);
+  assert.ok(next.club.squad.players.some(p => p.name === mp.p.name));
+  assert.equal(next.season.date, '2027-08-01');
+});
+
+test('Eigener Spieler mit auslaufendem Vertrag: fremdes Angebot, nachziehen hält ihn', () => {
+  const { season, club } = setup();
+  const p = club.squad.players[3];
+  const f = { ...club.fin!, poach: { [p.id]: { club: 'x', clubName: 'Fremdverein', salary: club.fin!.contracts[p.id].salary + 40, years: 2, expires: '2027-02-10' } } };
+  const s = on(season, '2027-02-03');
+  const po = f.poach[p.id];
+  assert.throws(() => extendContract(f, p, 26, 2, po.salary - 5, s, 60), /mindestens/);
+  const ok = extendContract({ ...f, wageBudget: 1e6 }, p, 26, 2, po.salary, s, 60);
+  assert.ok(!ok.fin.poach![p.id]);
+  // Ohne Nachziehen: Vorvertrag beim anderen Verein
+  const c2 = { ...club, fin: { ...f, poach: { [p.id]: { ...po, expires: '2027-02-02' } } } };
+  const r = marketDay(s, c2, new Rng(1));
+  assert.equal(r.club.fin!.leaving![p.id], 'Fremdverein');
 });
 
 test('Leihe nach innen: Mindestanteil, endet zum Stichtag', () => {

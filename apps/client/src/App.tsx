@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
-  createSeason, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
+  createSeason, venueOf, popularityOf, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
   isTeam, userSquad, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
@@ -16,6 +16,8 @@ const hashSeed = (s: string) => { let h = 2166136261; for (const ch of s) h = Ma
 import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
+import { StadiumView } from './club/StadiumView.tsx';
+import { StaffView } from './club/StaffView.tsx';
 import { YouthView } from './finance/YouthView.tsx';
 import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, drillSessions, type ManagerPage } from './league/LeagueViews.tsx';
 
@@ -157,7 +159,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   const leagueOf = (): LeagueMatch | undefined => {
     if (!due) return undefined;
     const opp = due.home === season.user ? due.away : due.home;
-    return { opp, away: due.away === season.user, final: due.stage === 'final', user: season.user, ...(season.custom ? { custom: season.custom } : {}), oppRoster: opponentSquad(opp).players };
+    return { opp, away: due.away === season.user, final: due.stage === 'final', user: season.user, ...(season.custom ? { custom: season.custom } : {}), oppRoster: opponentSquad(opp).players, venue: venueOf(fin, season, popularityOf(club, season)) };
   };
 
   // Automatisch speichern im gewählten Zyklus (Tag, Woche, Monat oder nach jedem eigenen Spiel)
@@ -216,7 +218,7 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
     setTimeout(() => {
       try {
         const lg = leagueOf()!;
-        const s0 = createMatch({ id: 'sim', seed: Math.floor(Math.random() * 2 ** 31), minutes, teams: { h: clubTeam(squad, lineup, matchData()), g: opponentTeam(lg.opp, season.user, lg.oppRoster) }, crowd: leagueCrowd(lg.opp, lg.away, lg.final, season.user), kits: leagueKits(lg.opp, lg.away, season.user) });
+        const s0 = createMatch({ id: 'sim', seed: Math.floor(Math.random() * 2 ** 31), minutes, teams: { h: clubTeam(squad, lineup, matchData()), g: opponentTeam(lg.opp, season.user, lg.oppRoster) }, crowd: leagueCrowd(lg.opp, lg.away, lg.final, season.user, lg.venue), kits: leagueKits(lg.opp, lg.away, season.user) });
         const fin = simulateToEnd(s0);
         finish(due.id, fin, playedMinutes(fin, minutes), minutes);
       } catch (e) { setError(e instanceof Error ? e.message : 'Simulation fehlgeschlagen.'); console.error(e); }
@@ -241,6 +243,8 @@ export function App({ onMenu, settings }: { onMenu?: () => void; settings?: Sett
   else if (page === 'fixtures') body = <FixturesView season={season} />;
   else if (page === 'year') body = <YearView season={season} club={club} onChange={(s2, c2) => { setSeason(s2); if (c2 !== club) setClub(c2); }} />;
   else if (page === 'finance') body = <FinanceView season={season} club={{ ...club, fin }} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onClub={changeClub} onPlayer={openPlayer} onLineup={() => setPage('lineup')} onYouth={() => setPage('youth')} />;
+  else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} />;
+  else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} />;
   else if (page === 'youth') body = <YouthView season={season} club={{ ...club, fin }} onClub={changeClub} onPlayer={openPlayer} onFinance={() => openFinance('overview')} />;
   else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {
     const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', season: 'Kalender', preview: 'Spieltag', youth: 'Jugend' };

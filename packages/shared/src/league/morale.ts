@@ -5,6 +5,7 @@
  * mit dem Trainer. Sie wirkt im Spiel (Bewertungen), im Training und bei Vertragsverhandlungen. Sehr unzufriedene
  * Spieler äußern einen Wechselwunsch.
  */
+import { staffEffects } from './staff.ts';
 import { RuleError } from '../match/rules.ts';
 import { RATING_KEYS } from '../players.ts';
 import { salaryOf, type SquadPlayer } from '../squad.ts';
@@ -76,6 +77,9 @@ export function moraleFactors(c: Club, s: Season, id: string): MoraleFactor[] {
   const mates = c.squad.players.filter(x => x.id !== id && x.nat && x.nat === p.nat).length;
   if (p.nat && mates === 0) add(fresh ? 'Einziger Landsmann: Sprache und Heimweh' : 'Einziger Landsmann im Kader', fresh ? -6 : -3);
   else if (mates >= 3) add('Viele Landsleute im Kader', 2);
+  // Sportpsychologe im Stab
+  const psy = staffEffects(f?.staff).morale;
+  if (psy) add(psy > 0 ? 'Sportpsychologe stärkt den Kopf' : 'Sportpsychologe ohne Draht zur Mannschaft', psy);
   // Mannschaft
   const leaders = c.squad.players.filter(x => has(x, 'leader')).length;
   if (leaders === 1 || leaders === 2) add('Führungsspieler geben Halt', 2);

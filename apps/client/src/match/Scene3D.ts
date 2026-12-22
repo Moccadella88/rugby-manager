@@ -179,28 +179,63 @@ export class Scene3D {
     const concrete = toon({ color: '#7d8796' });
     const seats: { p: THREE.Vector3; stand: number }[] = [];
     let standNo = 0;
-    // Die Ränge steigen vom Feld weg an (lokal −z zeigt nach außen); die Haupttribüne (TV-Kamera) ohne Dach
-    const stand = (cx: number, cz: number, len: number, rot: number, roof = true) => {
+    // Die Ränge steigen vom Feld weg an (lokal −z zeigt nach außen); die Haupttribüne (TV-Kamera) ohne Dach.
+    // Größe nach Stadion: kleine Plätze haben zwei Ränge und keine Kurven, Arenen bis zu acht Ränge
+    const cap = extra.crowd?.capacity ?? 5000, look = extra.crowd?.look;
+    const rows = cap < 1500 ? 2 : cap < 4000 ? 3 : cap < 9000 ? 4 : cap < 18000 ? 5 : cap < 35000 ? 6 : 8;
+    const endRows = cap < 1500 ? 0 : cap < 4000 ? 2 : rows;
+    const roofSide = look ? look.roof >= 1 : cap >= 3000, roofEnds = look ? look.roof >= 2 : cap >= 9000;
+    const stand = (cx: number, cz: number, len: number, rot: number, n: number, roof: boolean) => {
       const g = new THREE.Group();
-      for (let r = 0; r < 4; r++) {
+      for (let r = 0; r < n; r++) {
         const step = new THREE.Mesh(new THREE.BoxGeometry(len, 2.2 * (r + 1), 4), [concrete, concrete, crowd, concrete, crowd, concrete]);
         step.position.set(0, 1.1 * (r + 1), -r * 4); g.add(step);
       }
-      if (roof) { const top = new THREE.Mesh(new THREE.BoxGeometry(len, 0.4, 16), concrete); top.position.set(0, 13, -7); g.add(top); }
+      if (roof) {
+        const top = new THREE.Mesh(new THREE.BoxGeometry(len, 0.4, n * 4), concrete); top.position.set(0, 2.2 * n + 4.2, -(n * 4) / 2 + 2); g.add(top);
+        for (const x of [-len / 2 + 1, len / 2 - 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2 * n + 4.2, 0.4), concrete); post.position.set(x, (2.2 * n + 4.2) / 2, -(n - 1) * 4 - 1.5); g.add(post); }
+      }
       const board = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 0.2), toon({ color: kits.h.edge })); board.position.set(0, 0.45, 3); g.add(board);
       g.position.set(cx, 0, cz); g.rotation.y = rot; sc.add(g);
       g.updateMatrixWorld(true);
       // Plätze: alle 0,9 m ein Zuschauer, zwei Reihen je Rang
-      for (let r = 0; r < 4; r++) for (const dz of [0.9, -0.9]) for (let x = -len / 2 + 1; x <= len / 2 - 1; x += 0.9) {
+      for (let r = 0; r < n; r++) for (const dz of [0.9, -0.9]) for (let x = -len / 2 + 1; x <= len / 2 - 1; x += 0.9) {
         seats.push({ p: g.localToWorld(new THREE.Vector3(x + (r % 2) * 0.45, 2.2 * (r + 1), -r * 4 + dz)), stand: standNo });
       }
       standNo++;
     };
     if (!this.training) {
-      stand(FW / 2, -10, FW + 10, 0, false);
-      stand(FW / 2, FH + 10, FW + 10, Math.PI);
-      stand(-12, FH / 2, FH + 6, Math.PI / 2);
-      stand(FW + 12, FH / 2, FH + 6, -Math.PI / 2);
+      stand(FW / 2, -10, FW + 10, 0, rows, false);
+      stand(FW / 2, FH + 10, FW + 10, Math.PI, rows, roofSide);
+      // Ohne Kurventribüne: Wiese mit Werbebande, die Gästefans stehen dann auf der Gegengerade
+      if (endRows) stand(-12, FH / 2, FH + 6, Math.PI / 2, endRows, roofEnds);
+      else standNo++;
+      if (endRows) stand(FW + 12, FH / 2, FH + 6, -Math.PI / 2, endRows, roofEnds);
+      // Flutlicht: Masten in den vier Ecken (TV-Flutlicht höher und heller)
+      const lights = look?.lights ?? (cap >= 3000 ? 1 : 0);
+      if (lights) {
+        const mast = toon({ color: '#b8c0cc' }), lamp = new THREE.MeshBasicMaterial({ color: '#fffbe0' });
+        const h = 22 + lights * 8 + rows * 2;
+        for (const [x, z] of [[-16, -14], [FW + 16, -14], [-16, FH + 14], [FW + 16, FH + 14]]) {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, h, 8), mast); m.position.set(x, h / 2, z); sc.add(m);
+          const head = new THREE.Mesh(new THREE.BoxGeometry(4 + lights * 2, 2, 0.5), lamp); head.position.set(x, h, z); head.lookAt(FW / 2, 0, FH / 2); sc.add(head);
+        }
+      }
+      // Anzeigetafel bzw. Videowand hinter dem linken Mal
+      const board = look?.scoreboard ?? (cap >= 5000 ? 1 : 0);
+      if (board) {
+        const w = board >= 2 ? 22 : 12, hh = board >= 2 ? 9 : 5, y = 2.2 * Math.max(endRows, 2) + hh / 2 + 3;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.6, hh + 1, w + 1), toon({ color: '#222831' })); frame.position.set(-14 - endRows * 4, y, FH / 2); sc.add(frame);
+        const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+        const c2 = cv.getContext('2d')!;
+        c2.fillStyle = board >= 2 ? '#0b2540' : '#111'; c2.fillRect(0, 0, 512, 256);
+        c2.fillStyle = '#ffd400'; c2.font = 'bold 72px sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+        c2.fillText(extra.names ? `${extra.names.h.slice(0, 3).toUpperCase()}  –  ${extra.names.g.slice(0, 3).toUpperCase()}` : 'RUGBY', 256, 128);
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+        scr.position.set(-13.6 - endRows * 4, y, FH / 2); scr.rotation.y = Math.PI / 2; sc.add(scr);
+        // Stützen
+        for (const dz of [-w / 3, w / 3]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, y, 0.5), toon({ color: '#3a4250' })); leg.position.set(-14.2 - endRows * 4, y / 2, FH / 2 + dz); sc.add(leg); }
+      }
       this.buildFans(seats, extra.crowd ?? null, extra.names ?? null);
     } else {
       // Trainingsgelände: Bäume hinter einem Zaun
@@ -417,7 +452,8 @@ export class Scene3D {
     let r = 12345; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     const order = seats.map((s, i) => ({ s, k: rnd() - (s.stand === 0 ? 0.25 : 0), i })).sort((a, b) => a.k - b.k);
     const n = Math.round(seats.length * fill), nAway = Math.round(n * away);
-    const awaySeats = order.filter(o => o.s.stand === 3).slice(0, nAway);
+    const awayStand = seats.some(x => x.stand === 3) ? 3 : 1;
+    const awaySeats = order.filter(o => o.s.stand === awayStand).slice(0, nAway);
     const taken = new Set(awaySeats.map(o => o.i));
     const homeSeats = order.filter(o => !taken.has(o.i)).slice(0, n - awaySeats.length);
     const all = [...homeSeats.map(o => ({ ...o, t: homeTeam })), ...awaySeats.map(o => ({ ...o, t: awayTeam }))];

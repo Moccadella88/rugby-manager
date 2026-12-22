@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NavIcon, type NavIconName } from './NavIcon.tsx';
 import { FullscreenButton } from '../game/Fullscreen.tsx';
 import { teamsOf,
   SLOTS, STAGE_LABEL, WEEKDAYS, addDays, daySessions, AREA_LABEL, plannedOn, planLabel, ROLE_TEXT, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
@@ -6,9 +7,9 @@ import { teamsOf,
   MATCH_MINUTES,
 } from '@rugby/shared';
 
-export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth';
+export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth' | 'stadium' | 'staff';
 
-const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen']];
+const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen'], ['stadium', 'Stadion'], ['staff', 'Mitarbeiter']];
 
 /** Navigation zwischen den Managerseiten */
 export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {
@@ -16,8 +17,8 @@ export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage
   return (
     <nav className="mnav" aria-label="Managerseiten">
       {onMenu && <button className="menu-btn" onClick={onMenu} title="Hauptmenü: Speichern, Laden, Einstellungen, neues Spiel" aria-label="Hauptmenü">☰</button>}
-      {PAGES.map(([id, label]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)}>{label}</button>)}
-      {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')}>Spieltag ▸</button>}
+      {PAGES.map(([id, label]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)}><NavIcon name={id as NavIconName} />{label}</button>)}
+      {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')}><NavIcon name="whistle" />Spieltag ▸</button>}
       <FullscreenButton className="nav-fs" />
     </nav>
   );

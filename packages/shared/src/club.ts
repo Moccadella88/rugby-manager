@@ -10,6 +10,7 @@ import { Rng } from './rng.ts';
 import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
+import { staffEffects } from './league/staff.ts';
 import { TRAITS, cleanTraits, fitTraits, injuryFactor, trainFactor, type TraitId } from './traits.ts';
 
 /* ---------- Werte ---------- */
@@ -296,11 +297,12 @@ export function injuryRisk(d: PlayerDev, p0: number, minutesShare = 1): number {
 const INJURIES: [string, number, number][] = [
   ['Prellung', 1, 1], ['Zerrung', 1, 1], ['Muskelfaserriss', 2, 4], ['Bänderdehnung', 2, 3], ['Schlüsselbeinbruch', 6, 8], ['Kreuzbandriss', 9, 12],
 ];
-function rollInjury(rng: Rng): Injury {
+/** Verletzung würfeln; weeks: Faktor auf die Dauer (Mannschaftsarzt) */
+function rollInjury(rng: Rng, weeks = 1): Injury {
   const u = rng.next();
   const pool = u < 0.6 ? INJURIES.slice(0, 2) : u < 0.9 ? INJURIES.slice(2, 4) : INJURIES.slice(4);
   const [what, lo, hi] = pool[Math.floor(rng.next() * pool.length)];
-  return { what, weeks: lo + Math.floor(rng.next() * (hi - lo + 1)) };
+  return { what, weeks: Math.max(1, Math.round((lo + Math.floor(rng.next() * (hi - lo + 1))) * weeks)) };
 }
 
 /** Einschätzung, wie viel Luft ein Spieler bis zu seinem Talent noch hat */
@@ -408,6 +410,8 @@ export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
   const rng = new Rng(c.rng);
   const sessions = opts.skip ? [] : daySessions(c, dow);
   const dayF = opts.factor ?? 1, condF = opts.cond ?? 1;
+  // Mitarbeiterstab: Trainingseffizienz je Bereich, Verletzungsrisiko und -dauer, Regeneration
+  const sx = staffEffects(c.fin?.staff);
   for (const p of c.squad.players) {
     const id = p.id, d = c.dev[id];
     const line = wk.lines[id] ??= { id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
@@ -421,12 +425,13 @@ export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
       const tired = d.fresh < 40;
       const doUnit = (keys: [TrainKey, number][], cost: number, hard: boolean, area?: Area) => {
         const h = hard && !tired;
-        for (const [k, share0] of keys) { const share = share0 * dayF * (k === 'cond' ? condF : 1); addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR * trainFactor(p) * moraleTrain(d), h), line); }
+        const sf = area ? sx.train[area] ?? 1 : 1;
+        for (const [k, share0] of keys) { const share = share0 * dayF * sf * (k === 'cond' ? condF : 1); addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR * trainFactor(p) * moraleTrain(d), h), line); }
         d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) * SESSION_FACTOR + SESSION_RECOVER, 0, 100);
         if (area && !trained.includes(area)) trained.push(area);
         units++;
-        if (h && rng.next() < injuryRisk(d, TRAIN_INJURY * SESSION_FACTOR) * injuryFactor(p)) {
-          d.injury = rollInjury(rng);
+        if (h && rng.next() < injuryRisk(d, TRAIN_INJURY * SESSION_FACTOR) * injuryFactor(p) * sx.risk) {
+          d.injury = rollInjury(rng, sx.weeks);
           line.note = `im Training verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
         }
       };
@@ -434,7 +439,7 @@ export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
         if (x.unit === 'light') { doUnit([['cond', 0.3]], 2, false); continue; }
         if (x.unit === 'regen') {
           // Regeneration: keine Belastung, kein Verletzungsrisiko, Frische zurück; zählt nicht als Trainingseinheit für die Nacht
-          d.fresh = clamp(d.fresh + regenOf(c, s.index).fresh + SESSION_RECOVER, 0, 100);
+          d.fresh = clamp(d.fresh + regenOf(c, s.index).fresh + SESSION_RECOVER + sx.regen, 0, 100);
           if (!trained.includes('regen')) trained.push('regen');
           continue;
         }
@@ -573,7 +578,7 @@ function decay(c: Club, id: string, line: WeekLine): void {
  */
 export function afterMatch(club: Club, minutes: Record<string, number>): Club {
   const c: Club = structuredClone(club);
-  const rng = new Rng(c.rng ^ 0x5bd1e995);
+  const rng = new Rng(c.rng ^ 0x5bd1e995), sx = staffEffects(c.fin?.staff);
   const report: WeekReport = { week: c.week, title: 'Nach dem Spiel', lines: [], team: [] };
   for (const p of c.squad.players) {
     const m = clamp(minutes[p.id] ?? 0, 0, 80);
@@ -589,8 +594,8 @@ export function afterMatch(club: Club, minutes: Record<string, number>): Club {
     const loss = matchFreshLoss(m, d.cond);
     if (m >= 60) { addValue(c, p.id, 'cond', unitGain(d, d.cond, 'cond', 0.5, true), line); d.since.cond = 0; }
     d.fresh = clamp(d.fresh - loss, 0, 100);
-    if (rng.next() < injuryRisk(d, 0.04, m / 80) * injuryFactor(p)) {
-      d.injury = rollInjury(rng);
+    if (rng.next() < injuryRisk(d, 0.04, m / 80) * injuryFactor(p) * sx.risk) {
+      d.injury = rollInjury(rng, sx.weeks);
       line.note = `im Spiel verletzt: ${d.injury.what} (${d.injury.weeks} Woche${d.injury.weeks === 1 ? '' : 'n'})`;
     }
     line.fresh = r1(d.fresh);

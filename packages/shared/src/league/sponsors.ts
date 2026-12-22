@@ -14,6 +14,7 @@ import { seasonEnd, type Finances } from './finance.ts';
 import { isUserFixture, table, teamsOf, type Season } from './season.ts';
 import { teamById } from './teams.ts';
 import { popularityOf } from './planner.ts';
+import { FACILITY_DEF, capacityOf, stadiumOf } from './stadium.ts';
 
 export type SponsorSlot = 'main' | 'kit' | 'sleeve' | 'back' | 'boards' | 'naming';
 export const SPONSOR_SLOTS: SponsorSlot[] = ['main', 'kit', 'sleeve', 'back', 'boards', 'naming'];
@@ -96,8 +97,10 @@ export function sponsorFactors(s: Season, club: Club, slot: SponsorSlot): { labe
     const pos = tbl.findIndex(r => r.team === s.user) + 1, n = tbl.length;
     out.push({ label: `Tabellenplatz ${pos}`, f: 1.15 - (0.3 * (pos - 1)) / Math.max(1, n - 1) });
   }
-  const ids = teamsOf(s), avg = ids.reduce((a, id) => a + capOf(id), 0) / Math.max(1, ids.length), cap = capOf(s.user);
+  const ids = teamsOf(s), avg = ids.reduce((a, id) => a + capOf(id), 0) / Math.max(1, ids.length), st = stadiumOf(club.fin, s), cap = capacityOf(st);
   out.push({ label: `Stadion ${cap.toLocaleString('de-DE')} Plätze`, f: Math.pow(cap / Math.max(1000, avg), SLOT_DEF[slot].stadium) });
+  // Anzeigetafel und Videowand werten die Werbung im Stadion auf, ein volles Haus ebenso
+  if (st.level.scoreboard && (slot === 'boards' || slot === 'naming')) out.push({ label: FACILITY_DEF.scoreboard.levels[st.level.scoreboard - 1], f: 1 + 0.06 * st.level.scoreboard });
   if (s.sponsorBoost && s.sponsorBoost.until >= s.date) out.push({ label: 'Sponsorenabend', f: 1 + s.sponsorBoost.bonus });
   return out.map(x => ({ ...x, f: Math.round(x.f * 100) / 100 }));
 }

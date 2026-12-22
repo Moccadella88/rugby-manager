@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  COUNTRIES, NATIONS, POSITIONS, RuleError, loanIn, loanMinShare, moveDemand, natFlag, natName, ownStrength, respondOffer, signPlayer, transferMarket, transferWindow,
+  COUNTRIES, NATIONS, POSITIONS, RuleError, loanIn, loanMinShare, moveDemand, natFlag, natName, ownStrength, respondOffer, signPlayer, talkPlayer, askOf, expiring, preContractTime, transferMarket, transferWindow,
   type Club, type Finances, type MarketPlayer, type OfferAction, type Season,
 } from '@rugby/shared';
 
@@ -83,12 +83,13 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
   const mp: MarketPlayer | undefined = all.find(m => m.key === sel);
   const pick = (m: MarketPlayer) => { setSel(m.key); setFee(null); setSal(null); setShare(null); setMsg(null); };
   const demand = mp ? moveDemand(mp, years, own) : 0;
-  const f$ = fee ?? mp?.ask ?? 0, s$ = sal ?? demand, sh = share ?? (mp ? loanMinShare(mp) : 0.5);
+  const f$ = fee ?? (mp ? askOf(mp) : 0), s$ = sal ?? demand, sh = share ?? (mp ? loanMinShare(mp) : 0.5);
   const done = (r: { ok: boolean; club: Club; text: string; counter?: number }) => {
     onClub(r.club); setMsg({ ok: r.ok, text: r.text });
     if (r.ok) setSel(null); else if (r.counter && mp?.club) { if (r.counter > 1) setFee(r.counter); else setShare(r.counter); }
   };
-  const sign = () => { if (mp) try { done(signPlayer(club, season, mp, f$, years, s$)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
+  const sign = () => { if (mp) try { done(signPlayer(club, season, mp, f$)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
+  const talkTo = () => { if (mp) try { done(talkPlayer(club, season, mp, years, s$)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
   const loan = () => { if (mp) try { done(loanIn(club, season, mp, sh)); } catch (e) { setMsg({ ok: false, text: err(e) }); } };
   const talk = mp ? fin.talks?.[mp.key] : undefined;
   return (
@@ -125,14 +126,26 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
       {mp && (
         <div className="tr-deal" aria-label={`Verhandlung mit ${mp.p.name}`}>
           <h3>{natFlag(mp.p.nat)} {mp.p.name} · {POSITIONS[mp.p.natural - 1]} · {mp.age} Jahre · Stärke {mp.ovr}</h3>
-          <p className="muted">{natName(mp.p.nat)} · {mp.p.ht} cm, {mp.p.wt} kg · {mp.clubName}{mp.club ? `, Vertrag noch ${mp.years} Jahr${mp.years === 1 ? '' : 'e'}` : ''} · Marktwert {T(mp.value)}{talk ? ` · Runde ${talk.rounds} von 3${talk.counter ? `, Forderung ${T(talk.counter)}` : ''}` : ''}</p>
+          <p className="muted">{natName(mp.p.nat)} · {mp.p.ht} cm, {mp.p.wt} kg · {mp.clubName}{mp.club ? `, Vertrag noch ${mp.years} Jahr${mp.years === 1 ? '' : 'e'}` : ''} · Marktwert {T(mp.value)}</p>
           <div className="pd-nego">
-            {mp.club && <label>Ablöse (T€)<input type="number" min={0} step={5} value={f$} onChange={e => { setFee(Number(e.target.value) || 0); setMsg(null); }} /></label>}
-            <label>Laufzeit<select value={years} onChange={e => { setYears(Number(e.target.value)); setSal(null); }}>{[1, 2, 3, 4, 5].map(y => <option key={y} value={y}>{y} Jahr{y === 1 ? '' : 'e'}</option>)}</select></label>
-            <label>Gehalt pro Jahr (T€)<input type="number" min={10} step={5} value={s$} onChange={e => { setSal(Number(e.target.value) || 0); setMsg(null); }} /></label>
-            <p className="muted">{mp.club ? `${mp.clubName} verlangt ${T(mp.ask)}. ` : ''}Der Spieler fordert etwa {T(demand)} pro Jahr{mp.ovr > own + 5 ? ' (dein Team ist schwächer als er, das kostet einen Aufschlag)' : ''}.</p>
-            <button className="go" onClick={sign}>{mp.club ? 'Angebot abgeben' : 'Vertrag anbieten'}</button>
+            <strong className="tr-step">1. Vertrag mit dem Spieler{talk?.agreed ? ' ✓' : ''}</strong>
+            {talk?.agreed
+              ? <p className="pd-ok">Einigung: {talk.agreed.years} Jahr{talk.agreed.years === 1 ? '' : 'e'}, {T(talk.agreed.salary)} pro Jahr.</p>
+              : <>
+                <label>Laufzeit<select value={years} onChange={e => { setYears(Number(e.target.value)); setSal(null); }}>{[1, 2, 3, 4, 5].map(y => <option key={y} value={y}>{y} Jahr{y === 1 ? '' : 'e'}</option>)}</select></label>
+                <label>Gehalt pro Jahr (T€)<input type="number" min={10} step={5} value={s$} onChange={e => { setSal(Number(e.target.value) || 0); setMsg(null); }} /></label>
+                <p className="muted">Der Spieler fordert etwa {T(demand)} pro Jahr{mp.ovr > own + 5 ? ' (dein Team ist schwächer als er, das kostet einen Aufschlag)' : ''}.{talk?.rival ? ` ${mp.clubName} bietet ihm ${T(talk.rival)} für die Verlängerung.` : expiring(mp) ? ` Sein Vertrag läuft aus: ${mp.clubName} wird versuchen, ihn mit einem eigenen Angebot zu halten.` : ''}{talk?.prounds ? ` Gespräch ${talk.prounds} von 4.` : ''}</p>
+                <button className="go" onClick={talkTo}>{mp.club ? (expiring(mp) && preContractTime(season.date) ? 'Vorvertrag anbieten' : 'Vertrag anbieten') : 'Vertrag anbieten'}</button>
+              </>}
           </div>
+          {mp.club && (
+            <div className={`pd-nego${talk?.agreed ? '' : ' tr-off'}`}>
+              <strong className="tr-step">2. Ablöse mit {mp.clubName}</strong>
+              <label>Ablöse (T€)<input type="number" min={0} step={5} value={f$} disabled={!talk?.agreed} onChange={e => { setFee(Number(e.target.value) || 0); setMsg(null); }} /></label>
+              <p className="muted">{talk?.agreed ? `${mp.clubName} verlangt ${T(askOf(mp))}${expiring(mp) ? ' (Vertrag läuft aus, daher weniger)' : ''}.${talk.rounds ? ` Runde ${talk.rounds} von 3${talk.counter ? `, Forderung ${T(talk.counter)}` : ''}.` : ''}` : 'Erst wenn der Spieler zugesagt hat, redet sein Verein über eine Ablöse.'}</p>
+              <button className="go" disabled={!talk?.agreed} onClick={sign}>Angebot abgeben</button>
+            </div>
+          )}
           {mp.loan && mp.club && (
             <div className="pd-nego">
               <label>Leihe bis Saisonende: du zahlst<input type="number" min={0} max={100} step={5} value={Math.round(sh * 100)} onChange={e => setShare((Number(e.target.value) || 0) / 100)} /> % des Gehalts ({T((mp.p.salary ?? 0) * sh)} pro Jahr)</label>

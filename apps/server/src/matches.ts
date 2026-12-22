@@ -11,7 +11,7 @@ export class MatchStore {
   private matches = new Map<string, { state: MatchState; commands: { cmd: Command; dt: number }[]; lastAt: number }>();
 
   /** Legt ein Match an. lineup = Aufstellung des Heimteams; wirft RuleError, wenn sie ungültig ist. */
-  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown, minutes?: unknown, club?: unknown, league?: { opp?: unknown; away?: unknown; final?: unknown; user?: unknown; custom?: unknown; oppRoster?: unknown }): CommandResult {
+  create(seed = Math.floor(Math.random() * 2 ** 31), lineup?: unknown, minutes?: unknown, club?: unknown, league?: { opp?: unknown; away?: unknown; final?: unknown; user?: unknown; custom?: unknown; oppRoster?: unknown; venue?: unknown }): CommandResult {
     const id = randomUUID();
     // Eigener Verein: übernommener Ligaverein oder selbst gegründeter (wird hier bekannt gemacht), sonst der Demo-Verein
     const custom = sanitizeCustomTeam(league?.custom);
@@ -22,7 +22,7 @@ export class MatchStore {
       h: clubTeam(base, lineup === undefined ? defaultLineup(base) : (lineup as string[]), club && typeof club === 'object' ? (club as ClubMatchData) : null),
       g: opponentTeam(league?.opp, user, league?.oppRoster),
     };
-    const initial = createMatch({ id, seed, teams, scrumNotice: true, crowd: leagueCrowd(league?.opp, league?.away, league?.final, user), kits: leagueKits(league?.opp, league?.away, user), minutes: minutes === undefined ? undefined : Number(minutes) });
+    const initial = createMatch({ id, seed, teams, scrumNotice: true, crowd: leagueCrowd(league?.opp, league?.away, league?.final, user, league?.venue), kits: leagueKits(league?.opp, league?.away, user), minutes: minutes === undefined ? undefined : Number(minutes) });
     // Vor dem Anstoß steht der Coin Toss: Der Client schickt den Kick-off mit der Entscheidung
     this.matches.set(id, { state: initial, commands: [], lastAt: Date.now() });
     return { state: initial, events: [] };

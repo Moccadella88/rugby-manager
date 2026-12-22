@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { LoanList, MarketTab, OffersTab } from './Transfers.tsx';
 import { SponsorsTab } from './Sponsors.tsx';
 import {
-  MARKET_LABEL, RATING_KEYS, incomeForecast, natFlag, transferWindow, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
+  MARKET_LABEL, RATING_KEYS, costForecast, incomeForecast, natFlag, transferWindow, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season,
 } from '@rugby/shared';
 
@@ -32,8 +32,8 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
   const age = (id: string) => club.dev[id]?.age ?? 26;
   const value = (id: string) => marketValue(players.find(p => p.id === id)!, age(id), fin.contracts[id], end);
   const ovr = (id: string) => { const r = club.rt[id]; return r ? Math.round(RATING_KEYS.reduce((a, k) => a + r[k], 0) / RATING_KEYS.length) : 50; };
-  const sum = payroll(fin), inc = incomeForecast(season, fin), incSum = inc.reduce((a, x) => a + x.amount, 0);
-  const staff = Math.round(sum * 0.18 / 5) * 5, ops = Math.round(incSum * 0.12 / 5) * 5;
+  const sum = payroll(fin), inc = incomeForecast(season, fin, club.popularity), incSum = inc.reduce((a, x) => a + x.amount, 0);
+  const costs = costForecast(season, fin, incSum), staff = costs[0].amount, ops = costs[1].amount + costs[2].amount;
   const result = incSum - sum - staff - ops;
   const name = (id: string) => <button className="linkish" onClick={() => onPlayer(id)}>{players.find(p => p.id === id)?.name ?? id}</button>;
   const [sort, setSort] = useState<'until' | 'salary' | 'value' | 'name'>('until');
@@ -146,8 +146,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
           <tbody>
             {inc.map(x => <tr key={x.label}><td>{x.label}</td><td className="num-r ok">+{T(x.amount)}</td></tr>)}
             <tr><td>Spielergehälter</td><td className="num-r bad">−{T(sum)}</td></tr>
-            <tr><td>Trainer und Staff</td><td className="num-r bad">−{T(staff)}</td></tr>
-            <tr><td>Stadion, Reisen, Verwaltung</td><td className="num-r bad">−{T(ops)}</td></tr>
+            {costs.map(x => <tr key={x.label}><td>{x.label}</td><td className="num-r bad">−{T(x.amount)}</td></tr>)}
             <tr className="sum"><td>Ergebnis</td><td className={`num-r ${result >= 0 ? 'ok' : 'bad'}`}>{result >= 0 ? '+' : '−'}{T(Math.abs(result))}</td></tr>
           </tbody>
         </table>

@@ -12,6 +12,9 @@ import { COUNTRIES, countryById } from './world.ts';
 import { LEAGUE_TEAMS, teamById, tierTeamIds } from './teams.ts';
 import type { Season } from './season.ts';
 import { initialSponsors, sponsorIncome, type Sponsors } from './sponsors.ts';
+import { basePop, capacityOf, fanDemand, gameIncome, initialStadium, stadiumOf, stadiumUpkeep, type Stadium } from './stadium.ts';
+import { initialMerch, type Merch } from './merch.ts';
+import { initialStaff, staffOf, staffPayroll, type Staff } from './staff.ts';
 
 export interface Contract {
   /** Gehalt in T€ pro Jahr */
@@ -66,7 +69,15 @@ export interface Loan {
 export interface WorldMove { key: string; name: string; from: string; fromName: string; to: string; toName: string; fee: number; date: string; /** Verkaufter eigener Spieler (Stand beim Wechsel) */ p?: SquadPlayer }
 
 /** Laufende Verhandlung um einen Spieler eines anderen Vereins */
-export interface Talk { rounds: number; counter?: number; closed?: boolean }
+/**
+ * Verhandlung auf dem Transfermarkt: erst Einigung mit dem Spieler (agreed), dann Ablöse mit dem Verein (rounds, counter).
+ * rival: Gehalt, mit dem der bisherige Verein bei auslaufendem Vertrag nachzieht.
+ */
+export interface Talk { rounds: number; counter?: number; closed?: boolean; agreed?: { years: number; salary: number }; prounds?: number; rival?: number }
+/** Vorvertrag eines neuen Spielers: kommt zur neuen Saison ablösefrei */
+export interface Incoming { key: string; p: SquadPlayer; age: number; salary: number; years: number; fromName: string; date: string }
+/** Ein anderer Verein verhandelt mit einem eigenen Spieler mit auslaufendem Vertrag; der Verein darf bis expires nachziehen */
+export interface Poach { club: string; clubName: string; salary: number; years: number; expires: string }
 
 export type MarketStatus = 'transfer' | 'loan';
 export const MARKET_LABEL: Record<MarketStatus, string> = { transfer: 'Transferliste', loan: 'Leihliste' };
@@ -102,6 +113,16 @@ export interface Finances {
   nextId?: number;
   /** Sponsorverträge und Angebote (fehlt in alten Ständen: wird angelegt) */
   sponsors?: Sponsors;
+  /** Vorverträge neuer Spieler (kommen am 1. Juli) */
+  incoming?: Incoming[];
+  /** Fremde Angebote an eigene Spieler mit auslaufendem Vertrag */
+  poach?: Record<string, Poach>;
+  /** Stadion: Ausbau, Eintrittspreis, Baustelle */
+  stadium?: Stadium;
+  /** Fanartikel: Sortiment, Lager, Onlineshop */
+  merch?: Merch;
+  /** Mitarbeiterstab */
+  staff?: Staff;
 }
 
 const hash = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
@@ -128,19 +149,31 @@ export function initialContract(p: SquadPlayer, age: number, end: number): Contr
   return { salary, until, since, ...(ovr >= 68 && h % 3 === 0 ? { clause: r5(salary * 6) } : {}) };
 }
 
-/** Stadionkapazität des Vereins (eigener Verein: aus seinen Daten) */
-const capacityOf = (user: string): number => { try { return teamById(user).capacity; } catch { return 5000; } };
-
-/** Einnahmen pro Saison (Prognose) in T€: Zuschauer, Sponsoren, TV/Verband */
-export function incomeForecast(season: Season, fin?: Finances): { label: string; amount: number }[] {
-  const cap = capacityOf(season.user);
+/**
+ * Einnahmen pro Saison (Prognose) in T€: Zuschauer (Stadion, Eintrittspreis, Popularität), Gastronomie,
+ * Sponsoren, TV/Verband (Flutlicht bringt etwas mehr). Fanartikel werden wöchentlich gebucht und stehen nicht hier.
+ */
+export function incomeForecast(season: Season, fin?: Finances, pop?: number): { label: string; amount: number }[] {
+  const st = stadiumOf(fin, season), popularity = pop ?? basePop(season);
   const home = season.fixtures.filter(f => f.home === season.user && f.stage === 'league').length;
   const tier = season.league?.tier ?? 1, country = season.league?.country ?? 'fr';
-  const c = countryById(country), tv = c.tiers[Math.min(tier, c.tiers.length) - 1].tv, ticket = c.ticket;
+  const c = countryById(country), tv = c.tiers[Math.min(tier, c.tiers.length) - 1].tv;
+  const g = gameIncome(st, season, popularity);
   return [
-    { label: `Zuschauer (${home} Heimspiele, ${Math.round(cap * 0.82).toLocaleString('de-DE')} im Schnitt)`, amount: r5((cap * 0.82 * ticket * home) / 1000) },
+    { label: `Zuschauer (${home} Heimspiele, ${g.fans.toLocaleString('de-DE')} von ${capacityOf(st).toLocaleString('de-DE')} im Schnitt, ${String(st.ticket).replace('.', ',')} €)`, amount: r5(g.tickets * home) },
+    { label: 'Gastronomie im Stadion', amount: r5(g.catering * home) },
     ...sponsorIncome(fin, season),
-    { label: 'TV-Gelder und Verband', amount: tv },
+    { label: `TV-Gelder und Verband${st.level.lights ? ' (mit Flutlicht)' : ''}`, amount: r5(tv * (1 + 0.05 * st.level.lights)) },
+  ];
+}
+
+/** Kosten pro Saison ohne Spielergehälter: Mitarbeiterstab, Stadionbetrieb, Reisen und Verwaltung */
+export function costForecast(season: Season, fin: Finances | undefined, income: number): { label: string; amount: number }[] {
+  const st = stadiumOf(fin, season);
+  return [
+    { label: 'Mitarbeiterstab (Trainer, Ärzte, Betreuer)', amount: staffPayroll(staffOf(fin, season)) },
+    { label: 'Stadionbetrieb', amount: stadiumUpkeep(st, season) },
+    { label: 'Reisen und Verwaltung', amount: r5(income * 0.08) },
   ];
 }
 
@@ -164,7 +197,7 @@ export function createFinances(squad: Squad, ages: Record<string, number>, seaso
     balance: r5(Math.max(300, income * 0.25)),
     wageBudget: r5(sum * 1.08),
     transferBudget: r5(Math.max(100, income * 0.08)),
-    contracts, market: {}, sponsors: initialSponsors(season),
+    contracts, market: {}, sponsors: initialSponsors(season), stadium: initialStadium(season), merch: initialMerch(fanDemand(initialStadium(season), basePop(season))), staff: initialStaff(season, { contracts }),
     ledger: [{ date: season.date, text: 'Saisonstart: Budget vom Vorstand freigegeben', amount: 0 }],
   };
 }
@@ -173,6 +206,9 @@ export function createFinances(squad: Squad, ages: Record<string, number>, seaso
 export function syncFinances(f: Finances, squad: Squad, ages: Record<string, number>, season: Season): Finances {
   const end = seasonEnd(season);
   if (!f.sponsors) f = { ...f, sponsors: initialSponsors(season) };
+  if (!f.stadium) f = { ...f, stadium: initialStadium(season) };
+  if (!f.merch) f = { ...f, merch: initialMerch(fanDemand(stadiumOf(f, season), basePop(season))) };
+  if (!f.staff) f = { ...f, staff: initialStaff(season, f) };
   const missing = squad.players.filter(p => !f.contracts[p.id]);
   if (!missing.length) return f;
   const contracts = { ...f.contracts };
@@ -230,7 +266,10 @@ export function extendContract(f: Finances, p: SquadPlayer, age: number, years: 
   if (!c) throw new RuleError('Kein Vertrag gefunden.');
   if (c.loan) throw new RuleError(`${p.name} ist nur ausgeliehen. Über einen festen Vertrag entscheidet sein Verein.`);
   if (f.leaving?.[p.id]) throw new RuleError(`${p.name} hat schon einen Vorvertrag bei ${f.leaving[p.id]} unterschrieben und geht im Sommer.`);
-  const ans = answerOffer(p, age, years, salary, morale);
+  const po = f.poach?.[p.id];
+  // Ein anderer Verein bietet: der eigene Verein darf nachziehen, muss aber mindestens gleich viel zahlen
+  if (po && salary < po.salary) throw new RuleError(`${po.clubName} bietet ${p.name} ${po.salary.toLocaleString('de-DE')} T€ pro Jahr. Um ihn zu halten, musst du mindestens so viel bieten.`);
+  const ans = po && salary >= po.salary && years >= 1 && years <= 5 && !(age >= 34 && years > 2) ? { ok: true as const, text: `${p.name} bleibt: Du ziehst mit dem Angebot von ${po.clubName} gleich und er verlängert.` } : answerOffer(p, age, years, salary, morale);
   if (!ans.ok) throw new RuleError(ans.text);
   const newSum = payroll(f) - c.salary + salary;
   if (newSum > f.wageBudget) throw new RuleError(`Das Gehaltsbudget reicht nicht: ${newSum.toLocaleString('de-DE')} von ${f.wageBudget.toLocaleString('de-DE')} T€ pro Jahr.`);
@@ -238,7 +277,8 @@ export function extendContract(f: Finances, p: SquadPlayer, age: number, years: 
   const until = end + years;
   const contracts = { ...f.contracts, [p.id]: { ...c, salary, until } };
   const entry = { date: season.date, text: `Vertrag mit ${p.name} bis 30.6.${until} verlängert (${salary.toLocaleString('de-DE')} T€ pro Jahr)`, amount: 0 };
-  return { fin: { ...f, contracts, ledger: [entry, ...f.ledger].slice(0, 50) }, text: ans.text };
+  const poach = { ...(f.poach ?? {}) }; delete poach[p.id];
+  return { fin: { ...f, contracts, poach, ledger: [entry, ...f.ledger].slice(0, 50) }, text: ans.text };
 }
 
 /** Spieler auf die Transfer- oder Leihliste setzen bzw. herunternehmen (null) */

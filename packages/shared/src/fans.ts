@@ -11,6 +11,8 @@ export interface Crowd {
   fans: Record<TeamId, number>;
   /** Wer zu Hause spielt */
   home: TeamId;
+  /** Ausbau des Stadions für die 3D-Ansicht (Flutlicht, Anzeigetafel, Dach je 0 bis 2) */
+  look?: { lights: number; scoreboard: number; roof: number };
 }
 
 /** Wer als Gästefan mitreist, zeigt besondere Bereitschaft: zusätzlicher Faktor, sobald Gästefans da sind */

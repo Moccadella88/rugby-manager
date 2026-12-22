@@ -21,7 +21,9 @@ import type { CountryId } from './world.ts';
 import { marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
 import { moraleWeek } from './morale.ts';
-import { planDay, planWeek, type Planned } from './planner.ts';
+import { planDay, planWeek, popularityOf, type Planned } from './planner.ts';
+import { stadiumDay } from './stadium.ts';
+import { merchWeek } from './merch.ts';
 import { sponsorDay } from './sponsors.ts';
 
 export type Stage = 'league' | 'barrage' | 'semi' | 'final';
@@ -169,11 +171,12 @@ export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: str
   const rounds = roundRobin(ids, seed);
   const dates = matchDates(rounds.length, start);
   const fixtures: Fixture[] = rounds.flatMap((rd, i) => rd.map(([home, away], k) => ({ id: `r${i + 1}-${k + 1}`, round: i + 1, date: dates[i], home, away, stage: 'league' as Stage })));
-  const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label, date: addDays(start, -1), fixtures, events: [], mods: [], scorers: {}, nextId: 1,
+  // Die Saison beginnt mitten in der Sommerpause am 1. August: rund vier Wochen Vorbereitung bis zum ersten Spieltag
+  const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label, date: `${year}-08-01`, fixtures, events: [], mods: [], scorers: {}, nextId: 1,
     ...(opts.teams ? { teams: ids } : {}), ...(opts.league ? { league: opts.league } : {}), ...(opts.custom ? { custom: opts.custom } : {}) };
   const first = fixtures.find(f => f.home === user || f.away === user)!;
   push(s, { date: s.date, kind: 'info', title: `Willkommen zur Saison ${label}`, pause: false,
-    text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}.` });
+    text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}. Bis dahin ist Saisonvorbereitung: Zeit für Trainingslager, Kondition (Plan „Saisonvorbereitung“), Transfers und Verträge.` });
   return s;
 }
 
@@ -389,6 +392,15 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   const mk = marketDay(s, club, r);
   club = mk.club;
   if (club.fin?.sponsors) club = { ...club, fin: sponsorDay(club.fin, s) };
+  // Stadion: Baustelle fertig; sonntags Fanartikel-Verkauf der Woche
+  if (club.fin?.stadium?.build) {
+    const sd = stadiumDay(club.fin, s);
+    if (sd.text) { club = { ...club, fin: sd.fin }; push(s, { date: s.date, kind: 'info', title: 'Stadionausbau fertig', text: sd.text, pause: true }); }
+  }
+  if (dow === 6 && club.fin) {
+    const homeGame = s.fixtures.some(f => f.home === s.user && f.date > addDays(s.date, -7) && f.date <= s.date);
+    club = { ...club, fin: merchWeek(club.fin, s, popularityOf(club, s), homeGame, r) };
+  }
   for (const e of mk.events) push(s, e);
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel
   const today = s.fixtures.filter(f => f.date === s.date && !f.result);
@@ -621,11 +633,19 @@ export function opponentTeam(opp?: unknown, user: unknown = USER_TEAM, roster?: 
  * Zuschauer eines Ligaspiels: Stadion des Heimteams, 85 % Heimfans und 7 % Gästefans.
  * Finale auf neutralem Platz mit 80.000 Plätzen und je 45 % Fans.
  */
-export function leagueCrowd(opp: unknown, away: unknown, final: unknown, user: unknown = USER_TEAM): Crowd | undefined {
+export function leagueCrowd(opp: unknown, away: unknown, final: unknown, user: unknown = USER_TEAM, venue?: unknown): Crowd | undefined {
   if (!isTeam(opp)) return undefined;
   const me = isTeam(user) ? user : USER_TEAM;
   if (final) return { capacity: 80000, home: away ? 'g' : 'h', fans: { h: 36000, g: 36000 } };
-  const venue = teamById(away ? opp : me), cap = venue.capacity;
+  // Eigenes Stadion (Heimspiel): Plätze und Zuschauer aus Ausbau, Eintrittspreis und Popularität
+  const v = !away && venue && typeof venue === 'object' ? venue as { capacity?: unknown; fans?: unknown; look?: unknown } : null;
+  if (v && Number.isFinite(v.capacity) && Number.isFinite(v.fans)) {
+    const cap = Math.round(Math.min(120000, Math.max(100, Number(v.capacity)))), n = Math.round(Math.min(cap, Math.max(0, Number(v.fans))));
+    const lk = v.look && typeof v.look === 'object' ? v.look as Record<string, unknown> : {};
+    const look = { lights: Math.min(2, Math.max(0, Number(lk.lights) || 0)), scoreboard: Math.min(2, Math.max(0, Number(lk.scoreboard) || 0)), roof: Math.min(2, Math.max(0, Number(lk.roof) || 0)) };
+    return { capacity: cap, home: 'h', fans: { h: Math.round(n * 0.92), g: n - Math.round(n * 0.92) }, look };
+  }
+  const venueT = teamById(away ? opp : me), cap = venueT.capacity;
   const homeFans = Math.round(cap * 0.85), awayFans = Math.round(cap * 0.07);
   return away ? { capacity: cap, home: 'g', fans: { h: awayFans, g: homeFans } } : { capacity: cap, home: 'h', fans: { h: homeFans, g: awayFans } };
 }
