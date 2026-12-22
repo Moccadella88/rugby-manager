@@ -15,6 +15,11 @@ import { kitVars, kitsOf, useKitText } from './kits.ts';
 import { Recorder, Timeline, type Clip } from './replay.ts';
 const Replay3D = lazy(() => import('./Replay3D.tsx'));
 const Live3D = lazy(() => import('./Live3D.tsx'));
+import type { CamMode } from './Scene3D.ts';
+/** Kameras der 3D-Ansicht (wie CAMS in Scene3D, hier ohne das 3D-Paket zu laden) */
+const CAMS3D: [CamMode, string][] = [['tv', 'TV'], ['ball', 'Hinter dem Ball'], ['end', 'Hinter dem Mal'], ['free', 'Frei drehen']];
+/** Kurze Pause, damit man die eingeblendete Aktion lesen kann (ms) */
+const CALLOUT_HOLD = 1400;
 import { ICON, LiveTicker, SpeedButtons, TICK_DELAY, type TickSpeed, type TickView } from './LiveTicker.tsx';
 
 type Mode = 'idle' | 'restart' | 'run' | 'step' | 'pass' | 'kick' | 'mark' | 'touch' | 'offload' | 'pickgo' | 'loop' | 'cross' | 'crossOpt' | 'crossTo' | 'podOpt' | 'podTo' | 'crossKick' | 'crossKickAim' | 'grub';
@@ -162,7 +167,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const inFlight = useRef(false);
   const playT = useRef(0);
   const blockRef = useRef(false);
-  blockRef.current = tickPaused || tacticsOpen || confirmLeave || !!final;
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const [score, setScore] = useState({ h: 0, g: 0 });
@@ -175,6 +180,16 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const [commitHover, setCommitHover] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [callout, setCallout] = useState<{ line: TickerLine; key: number } | null>(null);
+  const [cam3d, setCam3d] = useState<CamMode>('tv');
+  // Neue Einblendung im Grafik-Ticker: kurz anhalten, damit man sie lesen kann
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    if (!callout || !ticker || !tickGfx) return;
+    setHold(true);
+    const t = setTimeout(() => setHold(false), CALLOUT_HOLD);
+    return () => { clearTimeout(t); setHold(false); };
+  }, [callout?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  blockRef.current = tickPaused || hold || tacticsOpen || confirmLeave || !!final;
   const duelDone = useRef<() => void>(() => {});
   const queue = useRef(Promise.resolve());
   const logKey = useRef(0);
@@ -467,7 +482,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   /* ---------- Liveticker: Autopilot Zug für Zug ---------- */
 
   useEffect(() => {
-    if (buffered || !ticker || tickPaused || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over) return;
+    if (buffered || !ticker || tickPaused || hold || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over) return;
     const t = setTimeout(() => {
       const s = ui.current.state;
       if (!s || ui.current.busy) return;
@@ -475,7 +490,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       send(autoStep(s, tickRng.current));
     }, state.phase === 0 ? 600 : TICK_DELAY[tickSpeed]);
     return () => clearTimeout(t);
-  }, [buffered, ticker, tickPaused, busy, state, final, tacticsOpen, confirmLeave, tickSpeed, send]);
+  }, [buffered, ticker, tickPaused, hold, busy, state, final, tacticsOpen, confirmLeave, tickSpeed, send]);
 
   /* ---------- Tastatur ---------- */
 
@@ -844,7 +859,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
                 <span>{state.wind.s} km/h</span>
               </div>
             )}
-            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits} crowd={state?.crowd} names={state?.teamNames}
+            {view3d && <Suspense fallback={<div className="live3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}><Live3D snap={() => rendRef.current?.snapshot() ?? null} kits={kits} crowd={state?.crowd} names={state?.teamNames} cam={cam3d}
               buf={buffered && tl ? { tl, roster: () => rec.current.roster, rate: playRate(state?.clock?.minutes ?? OFFICIAL_MINUTES) * (tickSpeed === 'fast' ? 2 : 1), paused: blockRef.current, onTime } : null} /></Suspense>}
             {clips.length > 0 && <button className="r3d-open" onClick={() => openReplay(clips.length - 1)} title="Die letzten Sekunden vor dem Versuch in 3D, mit Kamerafahrt und Zeitlupe">🎥 Try in 3D{clips.length > 1 ? ` (${clips.length})` : ''}</button>}
             <div className="zoom" role="group" aria-label="Zoom">
@@ -871,6 +886,14 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
             {callout && ticker && tickGfx && <div key={callout.key} className={`callout ${callout.line.kind}${callout.line.team ? ' ' + callout.line.team : ''}`} onAnimationEnd={() => setCallout(null)}><span aria-hidden="true">{ICON[callout.line.kind]}</span> {callout.line.text}</div>}
             {duel && <DuelOverlay duel={duel} onDone={duelDone.current} />}
           </div>
+          {view3d && (
+            <div className="v3d-bar">
+              <div className="seg" role="group" aria-label="Kamera">
+                {CAMS3D.map(([k, l]) => <button key={k} className={cam3d === k ? 'on' : ''} aria-pressed={cam3d === k} onClick={() => setCam3d(k)}>{l}</button>)}
+              </div>
+              {state?.crowd && <span className="v3d-fans" title="Zuschauer im Stadion">👥 {(state.crowd.fans.h + state.crowd.fans.g).toLocaleString('de-DE')} Zuschauer · {Math.round(Math.min(1, (state.crowd.fans.h + state.crowd.fans.g) / state.crowd.capacity) * 100)} % ausgelastet</span>}
+            </div>
+          )}
           {ticker && tickGfx && state ? <div className="acts watch" aria-live="polite">
             <b>Grafik-Ticker</b>
             <ol className="whl" aria-label="Highlights">

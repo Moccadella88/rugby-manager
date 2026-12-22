@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Crowd, Kit, TeamId } from '@rugby/shared';
-import { CAMS, Scene3D, type CamMode, type P3 } from './Scene3D.ts';
+import { Scene3D, type CamMode, type P3 } from './Scene3D.ts';
 import type { RPlayer, Timeline } from './replay.ts';
 
 export type Snap = { players: P3[]; ball: { x: number; y: number; z: number }; held: string | null };
@@ -20,9 +20,8 @@ export interface Buffered {
  * - snap: liest in jedem Bild die Lage aus der 2D-Darstellung (eigenes Spiel, gleiche Animationen);
  * - buf: spielt eine vorausberechnete Zeitachse flüssig ab (Grafik-Ticker, zeitversetzt bis zur nächsten Standardsituation).
  */
-export default function Live3D({ snap, buf, kits, crowd, names }: { snap: () => Snap | null; buf?: Buffered | null; kits: { h: Kit; g: Kit }; crowd?: Crowd; names?: Record<TeamId, string> }) {
+export default function Live3D({ snap, buf, kits, crowd, names, cam = 'tv' }: { snap: () => Snap | null; buf?: Buffered | null; kits: { h: Kit; g: Kit }; crowd?: Crowd; names?: Record<TeamId, string>; cam?: CamMode }) {
   const host = useRef<HTMLDivElement>(null);
-  const [cam, setCam] = useState<CamMode>('tv');
   const [err, setErr] = useState<string | null>(null);
   const sceneRef = useRef<Scene3D | null>(null);
   const snapRef = useRef(snap); snapRef.current = snap;
@@ -82,11 +81,7 @@ export default function Live3D({ snap, buf, kits, crowd, names }: { snap: () => 
   return (
     <div className="live3d">
       <div className="live3d-stage" ref={host}>{err && <p className="r3d-err">{err}</p>}</div>
-      {crowd && <p className="live3d-fans" title="Zuschauer im Stadion">👥 {(crowd.fans.h + crowd.fans.g).toLocaleString('de-DE')} Zuschauer · {Math.round(Math.min(1, (crowd.fans.h + crowd.fans.g) / crowd.capacity) * 100)} % ausgelastet</p>}
       {buf && waiting && !buf.paused && <p className="live3d-wait" role="status">Nächste Szene wird berechnet …</p>}
-      <div className="seg live3d-cam" role="group" aria-label="Kamera">
-        {CAMS.map(([k, l]) => <button key={k} className={cam === k ? 'on' : ''} aria-pressed={cam === k} onClick={() => setCam(k)}>{l}</button>)}
-      </div>
     </div>
   );
 }

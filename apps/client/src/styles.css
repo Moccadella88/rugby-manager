@@ -699,3 +699,19 @@ button.sm{padding:4px 10px;font-size:13px}
 .app-fs-hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:200;max-width:min(520px,92vw);background:#151b17f2;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.4}
 :fullscreen{background:var(--bg,#0b0f0d)}
 ::backdrop{background:#0b0f0d}
+
+/* Grafik: Schrift passt sich der Größe des Spielfelds an, Einblendungen verdecken nicht das ganze Spiel */
+#wrap{container-type:inline-size}
+.callout{top:8px;max-width:min(520px,72%);padding:clamp(3px,1cqw,8px) clamp(6px,1.8cqw,14px);font-size:clamp(10px,2.4cqw,16px);line-height:1.25;border-width:1.5px;background:#0d140f80;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);box-shadow:0 4px 16px #0005;text-shadow:0 1px 3px #000c}
+.callout.try,.callout.score{font-size:clamp(11px,2.8cqw,18px)}
+.banner{font-size:clamp(22px,9cqw,88px)}
+.wind{font-size:clamp(10px,2cqw,14px)}
+.r3d-open{font-size:clamp(10px,2cqw,13px)}
+.v3d-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px}
+.v3d-bar .seg button{font-size:12px;padding:5px 9px}
+.v3d-fans{font-size:12px;color:var(--mu)}
+.callout{font-size:clamp(11px,3cqw,16px)}
+.zoom{top:clamp(30px,8cqw,44px);right:clamp(4px,1.6cqw,10px);gap:clamp(2px,.6cqw,4px)}
+.zoom button{width:clamp(24px,6.2cqw,34px);height:clamp(24px,6.2cqw,34px);font-size:clamp(12px,3.2cqw,18px)}
+.zoom .v3d-btn{font-size:clamp(10px,2.6cqw,13px)}
+.zoom .fs-btn svg{width:clamp(12px,3.4cqw,18px);height:clamp(12px,3.4cqw,18px)}
