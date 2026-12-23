@@ -48,3 +48,4 @@ export * from './league/career.ts';
 export * from './league/roster.ts';
 export * from './league/arcade.ts';
 export * from './league/parking.ts';
+export * from './league/editor.ts';

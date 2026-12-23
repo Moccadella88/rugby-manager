@@ -1,0 +1,108 @@
+/**
+ * Editormodus: Spieler des eigenen Vereins von Hand bearbeiten oder neu anlegen.
+ * Jede Position bringt eine Voreinstellung der Werte mit (typischer Spieler dieser Rückennummer), die frei verändert werden kann.
+ */
+import { RuleError } from '../match/rules.ts';
+import { KICK_TECH, KMH_BASE, KMH_MAX, KMH_PER_M, POSITION_BASE, POSITION_BODY, RATING_KEYS, SKILL_BASE, SKILL_STEP, mentalBase, type Ratings } from '../players.ts';
+import { MAX_SQUAD, salaryOf, type SquadPlayer } from '../squad.ts';
+import { COND_BASE, addPlayer, newDev, syncSquad, type Club, type TrainKey } from '../club.ts';
+import { payroll, seasonEnd } from './finance.ts';
+import type { Season } from './season.ts';
+
+/** Bearbeitbare Angaben eines Spielers (Bewertungen 1–100) */
+export interface PlayerDraft {
+  name: string;
+  /** Stammposition als Rückennummer 1–15 */
+  natural: number;
+  age: number;
+  nat: string;
+  ht: number;
+  wt: number;
+  hand: 'L' | 'R' | 'B';
+  foot: 'L' | 'R' | 'B';
+  rt: Ratings;
+  /** Kondition 1–100 */
+  cond: number;
+  /** Konstitution 1–100 */
+  kon: number;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number.isFinite(v) ? v : lo)));
+export const EDIT_AGE: [number, number] = [16, 42];
+export const EDIT_HT: [number, number] = [160, 215];
+export const EDIT_WT: [number, number] = [60, 150];
+
+/** Voreinstellung der Bewertungen je Rückennummer (ohne Streuung): typischer Profi dieser Position */
+export function presetRatings(natural: number): Ratings {
+  const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural] ?? POSITION_BASE[12];
+  const v: Record<string, number> = { str, tck, pas, kck, sst, bsi, fng, tec: KICK_TECH[natural] ?? 1, ...mentalBase(natural) };
+  const rt = {} as Ratings;
+  for (const k of RATING_KEYS) rt[k] = k === 'spd' ? clamp(((KMH_BASE + (spd - 5) * KMH_PER_M) * 100) / KMH_MAX, 1, 100) : clamp(SKILL_BASE + v[k] * SKILL_STEP, 1, 100);
+  return rt;
+}
+
+/** Vollständige Voreinstellung eines neuen Spielers auf dieser Position */
+export function presetDraft(natural: number, keep?: Partial<PlayerDraft>): PlayerDraft {
+  const [ht, wt] = POSITION_BODY[natural] ?? [185, 100];
+  return { name: '', age: 24, nat: 'de', hand: 'R', foot: 'R', ...keep, natural, ht, wt, rt: presetRatings(natural), cond: COND_BASE[natural] ?? 65, kon: 65 };
+}
+
+/** Angaben eines Kaderspielers für den Editor */
+export function draftOf(c: Club, id: string): PlayerDraft {
+  const p = c.squad.players.find(x => x.id === id), d = c.dev[id];
+  if (!p || !d) throw new RuleError('Der Spieler steht nicht im Kader.');
+  const rt = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(c.rt[id]?.[k] ?? p.rt?.[k] ?? 50)])) as Ratings;
+  return { name: p.name, natural: p.natural, age: d.age, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: Math.round(d.cond), kon: Math.round(d.kon) };
+}
+
+/** Angaben prüfen und in gültige Bereiche bringen. Wirft RuleError bei fehlendem Namen oder falscher Position. */
+export function cleanDraft(d: PlayerDraft): PlayerDraft {
+  const name = d.name.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (name.length < 2) throw new RuleError('Gib dem Spieler einen Namen (mindestens 2 Zeichen).');
+  if (!(d.natural >= 1 && d.natural <= 15)) throw new RuleError('Wähle eine Position (Rückennummer 1 bis 15).');
+  const side = (v: string) => (v === 'L' || v === 'B' ? v : 'R') as 'L' | 'R' | 'B';
+  const rt = Object.fromEntries(RATING_KEYS.map(k => [k, clamp(d.rt[k], 1, 100)])) as Ratings;
+  return {
+    name, natural: Math.round(d.natural), age: clamp(d.age, ...EDIT_AGE), nat: (d.nat || 'de').slice(0, 3), ht: clamp(d.ht, ...EDIT_HT), wt: clamp(d.wt, ...EDIT_WT),
+    hand: side(d.hand), foot: side(d.foot), rt, cond: clamp(d.cond, 1, 100), kon: clamp(d.kon, 1, 100),
+  };
+}
+
+/** Talent (verdeckter Höchstwert) nie unter dem eingestellten Wert */
+function lift(talent: Record<TrainKey, number>, rt: Ratings, cond: number): Record<TrainKey, number> {
+  const t = { ...talent };
+  for (const k of RATING_KEYS) t[k] = Math.max(t[k] ?? 0, rt[k]);
+  t.cond = Math.max(t.cond ?? 0, cond);
+  return t;
+}
+
+/** Vorhandenen Spieler mit den Angaben aus dem Editor überschreiben */
+export function editPlayer(c: Club, id: string, draft: PlayerDraft): Club {
+  const d0 = c.dev[id], p0 = c.squad.players.find(x => x.id === id);
+  if (!p0 || !d0) throw new RuleError('Der Spieler steht nicht im Kader.');
+  const d = cleanDraft(draft);
+  const p: SquadPlayer = { ...p0, name: d.name, natural: d.natural, nat: d.nat, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot };
+  const peak = { ...d0.peak, ...d.rt, cond: d.cond };
+  const dev = { ...d0, age: d.age, cond: d.cond, kon: d.kon, peak, talent: lift(d0.talent, d.rt, d.cond) };
+  return syncSquad({ ...c, squad: { ...c.squad, players: c.squad.players.map(x => (x.id === id ? p : x)) }, rt: { ...c.rt, [id]: d.rt }, dev: { ...c.dev, [id]: dev } });
+}
+
+/** Neuen Spieler anlegen: Vertrag über zwei Jahre mit passendem Gehalt (das Gehaltsbudget wächst mit) */
+export function createPlayer(c: Club, s: Pick<Season, 'date'>, draft: PlayerDraft): { club: Club; id: string } {
+  if (c.squad.players.length >= MAX_SQUAD) throw new RuleError(`Der Kader ist mit ${MAX_SQUAD} Spielern voll. Gib zuerst einen Spieler ab.`);
+  const d = cleanDraft(draft);
+  let n = c.edNext ?? 1;
+  while (c.squad.players.some(x => x.id === `ed${n}`) || c.fin?.contracts[`ed${n}`]) n++;
+  const id = `ed${n}`;
+  const p: SquadPlayer = { id, team: c.squad.team, name: d.name, natural: d.natural, form: 55, ht: d.ht, wt: d.wt, nat: d.nat, hand: d.hand, foot: d.foot, spd: 0, str: 0, tck: 0, pas: 0, kck: 0, sst: 0, bsi: 0, fng: 0, rt: d.rt };
+  const base = newDev(p, d.age);
+  const dev = { ...base.dev, cond: d.cond, kon: d.kon, peak: { ...base.dev.peak, ...d.rt, cond: d.cond }, talent: lift(base.dev.talent, d.rt, d.cond), joined: s.date, morale: 65 };
+  let fin = c.fin;
+  if (fin) {
+    const salary = salaryOf(p, d.age, false), end = seasonEnd(s);
+    fin = { ...fin, contracts: { ...fin.contracts, [id]: { salary, until: end + 2, since: end - 1 } } };
+    fin = { ...fin, wageBudget: Math.max(fin.wageBudget, payroll(fin)), ledger: [{ date: s.date, text: `${d.name} im Editor angelegt (Vertrag bis 30.6.${end + 2})`, amount: 0 }, ...fin.ledger].slice(0, 80) };
+  }
+  const club = addPlayer({ ...c, fin, edNext: n + 1 }, p, d.age, { rt: d.rt, dev });
+  return { club, id };
+}

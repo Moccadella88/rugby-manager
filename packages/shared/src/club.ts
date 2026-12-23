@@ -184,6 +184,8 @@ export interface Club {
   popularity?: number;
   /** Arcade-Spiele im Stadion (Imbiss, Festzelt): Taler, Verbesserungen, Wochenbonus */
   arcade?: import('./league/arcade.ts').ArcadeState;
+  /** Nächste Nummer für im Editor angelegte Spieler (ed1, ed2, …) */
+  edNext?: number;
 }
 
 /** Besonderer Trainingstag (Jahresplan): Reisetag ohne Training, Trainingslager mit höherem Faktor */
@@ -220,7 +222,7 @@ const hash = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.i
 /* ---------- Anlegen ---------- */
 
 /** Startwerte für Kondition je Stammposition (Backrow und Halbspieler laufen am meisten) */
-const COND_BASE: Record<number, number> = { 1: 58, 2: 62, 3: 56, 4: 62, 5: 62, 6: 72, 7: 76, 8: 70, 9: 74, 10: 68, 11: 66, 12: 68, 13: 70, 14: 66, 15: 70 };
+export const COND_BASE: Record<number, number> = { 1: 58, 2: 62, 3: 56, 4: 62, 5: 62, 6: 72, 7: 76, 8: 70, 9: 74, 10: 68, 11: 66, 12: 68, 13: 70, 14: 66, 15: 70 };
 
 /** Verein aus einem Kader anlegen: Alter, Konstitution, Kondition und Talent entstehen fest aus dem Namen. */
 export function createClub(squad: Squad, seed = 1): Club {

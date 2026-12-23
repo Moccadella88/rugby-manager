@@ -980,3 +980,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Über „Trainingstage“ (1 bis 7) und „Einheiten pro Tag“ (1 bis 3) entsteht der Wochenplan, also bis zu 21 Einheiten. In einer Woche mit Spiel wird am Spieltag nicht trainiert (höchstens 6 Tage).
 - Ein Klick auf ein Feld öffnet die Auswahl: nach Plan, ein Bereich fest, leichte Einheit oder keine Einheit.
 - Eigene Verteilung: so viele Einheiten wie im Wochenplan (bis 21). Weniger verteilte wiederholen sich reihum.
+
+### Nachtrag: Editormodus
+
+- Menüpunkt „Editor“: Spieler des eigenen Kaders bearbeiten (Name, Position, Nation, Alter, Größe, Gewicht, starke Hand und starker Fuß, alle Bewertungen, Kondition und Konstitution) oder neu anlegen.
+- Jede Position hat eine Voreinstellung der Werte (typischer Profi der Rückennummer, ohne Streuung). Beim Anlegen gilt sie sofort, beim Bearbeiten per Knopf. Die Abweichung davon wird je Wert angezeigt.
+- Das Talent (verdeckter Höchstwert) liegt nie unter dem eingestellten Wert. Neu angelegte Spieler bekommen einen Zweijahresvertrag mit passendem Gehalt; das Gehaltsbudget wächst mit. Höchstens 45 Spieler im Kader.

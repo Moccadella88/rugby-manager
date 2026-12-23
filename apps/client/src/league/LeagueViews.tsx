@@ -7,9 +7,9 @@ import { teamsOf,
   MATCH_MINUTES,
 } from '@rugby/shared';
 
-export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth' | 'stadium' | 'staff' | 'stats' | 'career';
+export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth' | 'stadium' | 'staff' | 'stats' | 'career' | 'editor';
 
-const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen'], ['stadium', 'Stadion'], ['staff', 'Mitarbeiter'], ['stats', 'Statistik'], ['career', 'Karriere']];
+const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen'], ['stadium', 'Stadion'], ['staff', 'Mitarbeiter'], ['stats', 'Statistik'], ['career', 'Karriere'], ['editor', 'Editor']];
 
 /** Navigation zwischen den Managerseiten */
 export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {

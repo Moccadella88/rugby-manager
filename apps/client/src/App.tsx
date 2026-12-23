@@ -16,6 +16,7 @@ const hashSeed = (s: string) => { let h = 2166136261; for (const ch of s) h = Ma
 import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
+import { EditorView } from './club/EditorView.tsx';
 import { StadiumView } from './club/StadiumView.tsx';
 import { StatsView } from './league/StatsView';
 import { CareerView } from './league/CareerView.tsx';
@@ -247,6 +248,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   else if (page === 'finance') body = <FinanceView season={season} club={{ ...club, fin }} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onClub={changeClub} onPlayer={openPlayer} onLineup={() => setPage('lineup')} onYouth={() => setPage('youth')} />;
   else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} onClub={changeClub} />;
   else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} />;
+  else if (page === 'editor') body = <EditorView season={season} club={{ ...club, fin }} onClub={changeClub} onPlayer={id => openPlayer(id)} />;
   else if (page === 'stats') body = <StatsView season={season} club={club} />;
   else if (page === 'career') body = <CareerView season={season} club={club} onClub={changeClub} onSwitch={o => {
     try { const r = takeJob(mgrOf(club, season), o, season, Math.floor(Math.random() * 2 ** 31)); setRunning(false); onSwitch?.(r.season, r.club); }
@@ -254,7 +256,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   }} />;
   else if (page === 'youth') body = <YouthView season={season} club={{ ...club, fin }} onClub={changeClub} onPlayer={openPlayer} onFinance={() => openFinance('overview')} />;
   else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {
-    const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', season: 'Kalender', preview: 'Spieltag', youth: 'Jugend' };
+    const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', editor: 'Editor', season: 'Kalender', preview: 'Spieltag', youth: 'Jugend' };
     body = <PlayerPage season={season} club={club} fin={fin} id={player.id} tab={player.tab} onTab={t => setPlayer(x => ({ ...x, tab: t }))} onPlayer={id => setPlayer(x => ({ ...x, id }))}
       onFin={setFin} onClub={changeClub} onBack={() => setPage(player.back)} backLabel={BACK[player.back] ?? 'Zurück'} onFinance={(t, id) => openFinance(t, id ?? null)} onLineup={() => setPage('lineup')} />;
   }

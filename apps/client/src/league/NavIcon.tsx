@@ -1,6 +1,6 @@
 /** Kleine Symbole für die Menüpunkte (Strichgrafik, passt sich der Schriftfarbe an) */
 import type { ReactElement } from 'react';
-export type NavIconName = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'youth' | 'finance' | 'stadium' | 'staff' | 'stats' | 'career' | 'whistle';
+export type NavIconName = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'youth' | 'finance' | 'stadium' | 'staff' | 'stats' | 'career' | 'editor' | 'whistle';
 
 const P: Record<NavIconName, ReactElement> = {
   // Kalenderblatt
@@ -26,6 +26,7 @@ const P: Record<NavIconName, ReactElement> = {
   // Balkendiagramm mit Pokal
   stats: <><path d="M3 21h18M5 21v-6h3v6M10.5 21V11h3v10M16 21v-4h3v4" /><path d="M15 3h5v2a2.5 2.5 0 0 1-5 0zM17.5 7.5V9M16 9.5h3" /></>,
   // Person mit Aufwärtspfeil
+  editor: <><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13 7l4 4" /></>,
   career: <><circle cx="9" cy="7" r="3" /><path d="M3 20c.5-3.5 3-5.5 6-5.5s5.5 2 6 5.5" /><path d="M17 13l3-3 3 3M20 10v8" /></>,
   // Trillerpfeife
   whistle: <><path d="M3 11.5a5 5 0 0 0 9.6 2H21V10H12a5 5 0 0 0-9 1.5z" /><circle cx="7.8" cy="12" r="1.6" /><path d="M16 10V7M14 4.5l2 2.5M19 4.5l-2 2.5" /></>,

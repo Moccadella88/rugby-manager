@@ -91,12 +91,12 @@ const clampR = (r: number) => Math.max(1, Math.min(100, Math.round(r)));
  * 30 → 0, 49 → 1, 68 → 2, 87 → 3, 100 → 3,7. Darunter gibt es keinen Bonus.
  */
 export const skillOf = (r: number): number => Math.round(Math.max(0, Math.min(3.7, (clampR(r) - SKILL_BASE) / SKILL_STEP)) * 10) / 10;
-const SKILL_BASE = 30, SKILL_STEP = 19;
+export const SKILL_BASE = 30, SKILL_STEP = 19;
 /** Tempo: 100 entspricht 35 km/h Höchstgeschwindigkeit, die Bewertung ist also km/h × 100 / 35 */
 export const KMH_MAX = 35;
 export const kmhOf = (r: number): number => Math.round((clampR(r) * KMH_MAX) / 100 * 10) / 10;
 /** km/h → Meter pro Phase in der Engine: 24 km/h ≈ 5 m, 34 km/h = 10 m */
-const KMH_BASE = 24, KMH_PER_M = 2;
+export const KMH_BASE = 24, KMH_PER_M = 2;
 export const speedOf = (r: number): number => Math.round(Math.max(3, 5 + (kmhOf(r) - KMH_BASE) / KMH_PER_M) * 10) / 10;
 
 /** Engine-Werte aus den Bewertungen */
@@ -148,7 +148,7 @@ export const POSITIONS = [
 ];
 
 /** Typische Größe (cm) und Gewicht (kg) je Rückennummer. */
-const BODY: Record<number, [number, number]> = {
+export const POSITION_BODY: Record<number, [number, number]> = {
   1: [183, 117], 2: [180, 108], 3: [185, 121], 4: [200, 117], 5: [198, 114], 6: [191, 109], 7: [186, 104], 8: [192, 113],
   9: [175, 82], 10: [180, 88], 11: [183, 90], 12: [185, 98], 13: [184, 95], 14: [182, 89], 15: [185, 92],
 };
@@ -157,12 +157,12 @@ const BODY: Record<number, [number, number]> = {
 export function physique(natural: number, name: string): { ht: number; wt: number; tec: number } {
   let h = 7;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const [ht, wt] = BODY[natural];
+  const [ht, wt] = POSITION_BODY[natural];
   return { ht: ht + (h % 9) - 4, wt: wt + ((h >>> 4) % 11) - 5, tec: KICK_TECH[natural] };
 }
 
 /** Kicktechnik je Stammposition: Back Three und Fly-half kicken im Training viel, Stürmer kaum. */
-const KICK_TECH: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 2, 10: 3, 11: 2, 12: 2, 13: 2, 14: 2, 15: 3 };
+export const KICK_TECH: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 2, 10: 3, 11: 2, 12: 2, 13: 2, 14: 2, 15: 3 };
 
 export const STAT_LABELS: Record<Exclude<keyof PlayerStats, 'rt' | 'traits' | 'hand' | 'foot' | 'weak'>, string> = {
   spd: 'Tempo',
