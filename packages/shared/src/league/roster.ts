@@ -104,6 +104,8 @@ export function parseRoster(text: string): RosterResult {
       if (Number.isFinite(age) && age >= 16 && age <= 45) p.age = Math.round(age);
       if (nat && isNat(nat)) p.nat = nat; else if (nat) warnings.push(`${name}: Nation „${nat}“ unbekannt, es gilt die des Vereins.`);
       if (Number.isFinite(rating) && rating >= 20 && rating <= 99) p.rating = Math.round(rating);
+      const pot = Number(o.talent ?? o.potenzial ?? o.pot);
+      if (o.talent !== undefined && o.talent !== '' && Number.isFinite(pot) && pot >= 20 && pot <= 100) p.pot = Math.round(pot); else if (o.talent !== undefined && o.talent !== '') warnings.push(`${name}: Talent „${String(o.talent)}“ ungültig (Maximalstärke 20 bis 100).`);
       ps.push(p);
     });
     if (ps.length > 45) warnings.push(`${String(r.verein)}: nur die ersten 45 Spieler werden übernommen.`);
@@ -131,8 +133,8 @@ export function rosterTemplate(country: CountryId, tier: number): string {
     const sq = baseSquad(id, 'g');
     return {
       verein: baseName(id), name: '', kurz: '', stadion: '', stadt: '', plaetze: 0,
-      spieler: sq.players.map(p => ({ name: p.name, position: p.natural, alter: p.age ?? 26, nation: p.nat ?? '', staerke: overall(p) })),
+      spieler: sq.players.map(p => ({ name: p.name, position: p.natural, alter: p.age ?? 26, nation: p.nat ?? '', staerke: overall(p), talent: p.pot ?? '' })),
     };
   });
-  return JSON.stringify({ format: ROSTER_FORMAT, version: 1, hinweis: 'verein: Name im Spiel (nicht ändern). name/kurz: optional neuer Vereinsname und Kürzel. stadion/stadt/plaetze: optional echtes Stadion (gilt für neue Spielstände). position: 1–15 (Rückennummer) oder Positionsname. staerke: 20–99.', vereine }, null, 1);
+  return JSON.stringify({ format: ROSTER_FORMAT, version: 1, hinweis: 'verein: Name im Spiel (nicht ändern). name/kurz: optional neuer Vereinsname und Kürzel. stadion/stadt/plaetze: optional echtes Stadion (gilt für neue Spielstände). position: 1–15 (Rückennummer) oder Positionsname. staerke: 20–99. talent: mögliche Maximalstärke 40–100 (kein Talent bis 40, wenig 50, etwas 60, einiges 70, viel 80, großes 90, Megatalent 100), leer = aus dem Alter geschätzt.', vereine }, null, 1);
 }

@@ -1010,3 +1010,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Ein Neubau als größerer Typ baut die Tribünen größer neu (mindestens zwei und so viele, dass das Stadion größer wird als der kleinere Typ).
 - VIP-Logen ab dem großen Stadion (20, 40, 70 Logen; je Loge und Heimspiel 0,8 T€ beim Standardpreis 20 €). Vereinsheim auf dem Vereinsgelände: VIP-Raum (3 T€) und Bankettsaal (8 T€) je Heimspiel.
 - Alte Spielstände werden mit gleicher Platzzahl umgerechnet; vorhandener Ausbau bleibt, soweit der Typ ihn erlaubt.
+
+### Nachtrag: Talent als Maximalstärke
+
+- Talent ist die Gesamtstärke, die ein Spieler höchstens erreichen kann: kein Talent bis 40, wenig bis 50, etwas bis 60, einiges bis 70, viel bis 80, großes bis 90, Megatalent bis 100 (farbig von Grau bis Violett-Gold).
+- „Luft“ erscheint nur noch, wenn Potenzial offen ist: wenig (ab +2), etwas (ab +5), viel (ab +10).
+- Kaderdatei und Editor: Feld „talent“ (40–100). Fehlt es, schätzt das Spiel das Talent aus Alter und Namen.
+- Der eigene Verein übernimmt jetzt auch das Alter aus der Kaderdatei.

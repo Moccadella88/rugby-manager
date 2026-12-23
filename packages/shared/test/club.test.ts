@@ -14,7 +14,7 @@ test('Verein: Talent liegt über dem aktuellen Wert und ist fest aus dem Namen',
     const d = a.dev[p.id];
     assert.ok(d.age >= 19 && d.age <= 33);
     assert.ok(d.talent.str >= a.rt[p.id].str);
-    assert.ok(['viel Luft', 'etwas Luft', 'kaum Luft'].includes(talentHint(a, p.id)));
+    assert.ok(/talent/i.test(talentHint(a, p.id)));
   }
 });
 
@@ -179,4 +179,16 @@ test('Trainingsplan aus Vorgabe: Tage, Einheiten, Spieltag frei; eigene Verteilu
   const kinds = Array.from({ length: 21 }, (_, i) => sessionContent(c, i));
   assert.ok(kinds.every(k => k.kind === 'team'));
   assert.equal(kinds.filter(k => k.kind === 'team' && k.unit === 'str').length, 7);
+});
+
+test('Talent: Maximalstärke, Stufen, vorgegebenes Talent', async () => {
+  const { talentOf, talentLabel, newDev, overall } = await import('../src/index.ts');
+  assert.equal(talentLabel(40), 'kein Talent'); assert.equal(talentLabel(55), 'etwas Talent'); assert.equal(talentLabel(80), 'viel Talent'); assert.equal(talentLabel(97), 'Megatalent');
+  const a = club();
+  for (const p of a.squad.players) { const t = talentOf(a, p.id); assert.ok(t.max >= t.now); assert.equal(t.hint === null, t.room < 2); }
+  const p = { ...a.squad.players[0], pot: 88 };
+  const n = newDev(p, 22);
+  assert.ok(Math.abs(overall({ rt: n.dev.talent as never, natural: p.natural } as never) - 88) <= 1);
+  const top = newDev({ ...p, pot: 40 }, 22);
+  assert.deepEqual(Object.fromEntries(Object.keys(top.rt).map(k => [k, top.dev.talent[k as 'str']])), top.rt, 'Talent unter der Stärke: keine Luft');
 });

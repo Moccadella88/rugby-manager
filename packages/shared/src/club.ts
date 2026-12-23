@@ -7,7 +7,7 @@ import type { Finances } from './league/finance.ts';
 import type { Youth } from './league/youth.ts';
 import { MENTAL_KEYS, RATING_KEYS, freshMalus, fromRatings, jitter, type RatingKey, type Ratings, type TeamInfo, type PlayerDef, TEAM_NEUTRAL } from './players.ts';
 import { Rng } from './rng.ts';
-import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
+import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, overall, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
 import { staffEffects } from './league/staff.ts';
@@ -229,7 +229,7 @@ export function createClub(squad: Squad, seed = 1): Club {
   const rt: Record<string, Ratings> = {}, dev: Record<string, PlayerDev> = {};
   for (const p of squad.players) {
     const h = hash(p.name + p.id);
-    const n = newDev(p, 19 + (h % 15));
+    const n = newDev(p, p.age ?? 19 + (h % 15));
     rt[p.id] = n.rt; dev[p.id] = n.dev;
   }
   return {
@@ -251,8 +251,17 @@ export function newDev(p: SquadPlayer, age: number, extraRoom = 0): { rt: Rating
   // Jüngere haben mehr Luft nach oben
   const room = (k: string) => clamp((33 - age) * 1.4 + ((hash(p.name + k) % 11)) + extraRoom, 2, 28 + extraRoom);
   const talent = {} as Record<TrainKey, number>, peak = {} as Record<TrainKey, number>;
-  for (const k of RATING_KEYS) { talent[k] = Math.min(100, Math.round(r[k] + room(k))); peak[k] = r[k]; }
-  talent.cond = Math.min(100, Math.round(cond + room('cond'))); peak.cond = cond;
+  // Vorgegebene Maximalstärke (Kaderdatei, Editor): Luft so strecken, dass das Talent genau dort endet
+  const now = overall({ rt: r, natural: p.natural } as SquadPlayer), want = p.pot;
+  const at = (f: number) => Object.fromEntries(RATING_KEYS.map(k => [k, Math.min(100, Math.round(r[k] + room(k) * f))])) as Ratings;
+  let f = 1;
+  if (want !== undefined) {
+    if (want <= now) f = 0;
+    else { let lo = 0, hi = 6; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (overall({ rt: at(m), natural: p.natural } as SquadPlayer) < want) lo = m; else hi = m; } f = hi; }
+  }
+  const tr = at(f);
+  for (const k of RATING_KEYS) { talent[k] = tr[k]; peak[k] = r[k]; }
+  talent.cond = Math.min(100, Math.round(cond + room('cond') * Math.min(1, f))); peak.cond = cond;
   return { rt: r, dev: { age, kon, cond, fresh: 100, talent, peak, since: Object.fromEntries(AREAS.map(a => [a, 0])) as Record<Area, number>, injury: null } };
 }
 
@@ -316,11 +325,28 @@ function rollInjury(rng: Rng, weeks = 1): Injury {
   return { what, weeks: Math.max(1, Math.round((lo + Math.floor(rng.next() * (hi - lo + 1))) * weeks)) };
 }
 
-/** Einschätzung, wie viel Luft ein Spieler bis zu seinem Talent noch hat */
-export function talentHint(c: Club, id: string): 'viel Luft' | 'etwas Luft' | 'kaum Luft' {
-  const d = c.dev[id], r = c.rt[id];
-  const room = RATING_KEYS.reduce((a, k) => a + Math.max(0, d.talent[k] - r[k]), 0) / RATING_KEYS.length;
-  return room >= 10 ? 'viel Luft' : room >= 4 ? 'etwas Luft' : 'kaum Luft';
+/** Talentstufen nach möglicher Maximalstärke (Gesamtstärke, die der Spieler höchstens erreichen kann) */
+export const TALENT_TIERS: [number, string][] = [[40, 'kein Talent'], [50, 'wenig Talent'], [60, 'etwas Talent'], [70, 'einiges Talent'], [80, 'viel Talent'], [90, 'großes Talent'], [100, 'Megatalent']];
+/** Talentstufe 0 (kein) bis 6 (Megatalent) einer Maximalstärke */
+export const talentTier = (max: number): number => Math.max(0, TALENT_TIERS.findIndex(([m]) => max <= m) < 0 ? 6 : TALENT_TIERS.findIndex(([m]) => max <= m));
+export const talentLabel = (max: number): string => TALENT_TIERS[talentTier(max)][1];
+
+/** Talent eines eigenen Spielers: mögliche Maximalstärke, Stufe und noch nicht abgerufenes Potenzial */
+export function talentOf(c: Club, id: string): { max: number; now: number; room: number; tier: number; label: string; hint: string | null } {
+  const d = c.dev[id], r = c.rt[id], p = c.squad.players.find(x => x.id === id);
+  const natural = p?.natural ?? 0;
+  const now = overall({ rt: r, natural } as SquadPlayer);
+  const max = Math.max(now, overall({ rt: Object.fromEntries(RATING_KEYS.map(k => [k, Math.max(r[k], d.talent[k] ?? r[k])])) as Ratings, natural } as SquadPlayer));
+  const room = max - now, tier = talentTier(max);
+  // „Luft“ nur, wenn wirklich noch Potenzial offen ist
+  const hint = room >= 10 ? 'viel Luft' : room >= 5 ? 'etwas Luft' : room >= 2 ? 'wenig Luft' : null;
+  return { max, now, room, tier, label: TALENT_TIERS[tier][1], hint };
+}
+
+/** Kurzform für alte Aufrufer: Talentstufe und ggf. Luft */
+export function talentHint(c: Club, id: string): string {
+  const t = talentOf(c, id);
+  return t.hint ? `${t.label}, ${t.hint}` : t.label;
 }
 
 /* ---------- Trainingswoche ---------- */

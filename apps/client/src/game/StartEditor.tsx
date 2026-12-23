@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  COUNTRIES, NATIONS, POSITIONS, RuleError, TRAIN_LABEL, baseSquad, countryById, draftOfPlayer, overall, presetDraft, presetRatings, rosterRemovePlayer, rosterSavePlayer, teamById, tierTeamIds,
+  COUNTRIES, NATIONS, POSITIONS, RuleError, TRAIN_LABEL, baseSquad, countryById, draftOfPlayer, overall, talentLabel, talentTier, presetDraft, presetRatings, rosterRemovePlayer, rosterSavePlayer, teamById, tierTeamIds,
   EDIT_AGE, EDIT_HT, EDIT_WT, MAX_SQUAD, type CountryId, type NatId, type PlayerDraft, type RatingKey,
 } from '@rugby/shared';
 import { loadRoster, saveRoster } from './storage.ts';
@@ -109,6 +109,10 @@ export function StartEditor() {
             <select value={draft.nat} aria-label="Nation" onChange={e => set('nat', e.target.value)}>{(Object.keys(NATIONS) as NatId[]).map(k => <option key={k} value={k}>{NATIONS[k].flag} {NATIONS[k].name}</option>)}</select>
           </label>
           {num('Alter', draft.age, ...EDIT_AGE, v => set('age', v), 'Jahre')}
+          <label className="ed-num"><span>Talent (Maximalstärke)</span>
+            <input type="number" min={40} max={100} placeholder="aus dem Alter" value={draft.pot ?? ''} onChange={e => set('pot', e.target.value ? Math.max(20, Math.min(100, Number(e.target.value))) : undefined)} />
+            <small className={`tl t${talentTier(Math.max(ovr, draft.pot ?? ovr))}`}>{draft.pot ? talentLabel(Math.max(ovr, draft.pot)) : 'leer: aus dem Alter geschätzt'}</small>
+          </label>
           {num('Größe', draft.ht, ...EDIT_HT, v => set('ht', v), 'cm')}
           {num('Gewicht', draft.wt, ...EDIT_WT, v => set('wt', v), 'kg')}
           <label className="ed-num"><span>Starke Hand</span><select value={draft.hand} onChange={e => set('hand', e.target.value as PlayerDraft['hand'])}>{SIDES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

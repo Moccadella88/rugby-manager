@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react';
 import {
   MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, type TalkKind, STAT_LABELS, answerOffer, bonusWorth, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
-  marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentHint, teamById, yearsLeft,
+  marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentOf, teamById, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
 } from '@rugby/shared';
 import { FormChip, OvrChip } from '../lineup/LineupView.tsx';
@@ -53,7 +53,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
       <div className="panel">
         <h2>Werte</h2>
         <TraitList traits={p.traits} />
-        <p className="muted">✋ {handText(p)} · 🦶 {footText(p)} · Talent: {talentHint(club, p.id)}</p>
+        <p className="muted">✋ {handText(p)} · 🦶 {footText(p)} · Talent: {(t => <span className={`tl t${t.tier}`} title={`jetzt ${t.now}`}>{t.label} (max. {t.max}){t.hint ? `, ${t.hint}` : ''}</span>)(talentOf(club, p.id))}</p>
         {RATING_KEYS.map(k => bar(STAT_LABELS[k], Math.round(r?.[k] ?? ratingOf(p, k)), 100))}
         {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
         {bar('Kickweite', kickRange(p), 50, `${kickRange(p)} m`)}

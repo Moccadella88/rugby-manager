@@ -26,6 +26,8 @@ export interface PlayerDraft {
   cond: number;
   /** Konstitution 1–100 */
   kon: number;
+  /** Talent: mögliche Maximalstärke 40–100 (fehlt: aus dem Alter geschätzt) */
+  pot?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number.isFinite(v) ? v : lo)));
@@ -66,6 +68,7 @@ export function cleanDraft(d: PlayerDraft): PlayerDraft {
   return {
     name, natural: Math.round(d.natural), age: clamp(d.age, ...EDIT_AGE), nat: (d.nat || 'de').slice(0, 3), ht: clamp(d.ht, ...EDIT_HT), wt: clamp(d.wt, ...EDIT_WT),
     hand: side(d.hand), foot: side(d.foot), rt, cond: clamp(d.cond, 1, 100), kon: clamp(d.kon, 1, 100),
+    ...(d.pot ? { pot: clamp(d.pot, 20, 100) } : {}),
   };
 }
 
@@ -134,10 +137,10 @@ export function refreshFromImport(c: Club, teamId: string): { club: Club; n: num
 /** Angaben eines Spielers aus einem Vereinskader (ohne Trainingsstand) */
 export function draftOfPlayer(p: SquadPlayer): PlayerDraft {
   const rt = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(p.rt?.[k] ?? 50)])) as Ratings;
-  return { name: p.name, natural: p.natural, age: p.age ?? 26, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: COND_BASE[p.natural] ?? 65, kon: 65 };
+  return { name: p.name, natural: p.natural, age: p.age ?? 26, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: COND_BASE[p.natural] ?? 65, kon: 65, ...(p.pot ? { pot: p.pot } : {}) };
 }
 
-const exact = (d: PlayerDraft): ImportedPlayer => ({ name: d.name, pos: d.natural, age: d.age, nat: d.nat, rt: { ...d.rt }, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot });
+const exact = (d: PlayerDraft): ImportedPlayer => ({ name: d.name, pos: d.natural, age: d.age, nat: d.nat, rt: { ...d.rt }, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot, ...(d.pot ? { pot: d.pot } : {}) });
 
 /** Kaderdaten eines Vereins mit allen Spielern, wie sie im Spiel erscheinen (fehlende werden mit ihren genauen Werten ergänzt) */
 function fullEntry(clubs: Record<string, ImportedClub>, id: string): ImportedClub {

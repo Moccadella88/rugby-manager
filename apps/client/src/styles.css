@@ -216,9 +216,16 @@ aside{display:grid;gap:14px;align-content:start}
 .tr-bar.low b{color:#ffc861}
 .tr-bar b{min-width:4.5ch;text-align:right;font-weight:600}
 .tl{font-size:13px;padding:2px 8px;border-radius:999px;border:1px solid var(--ln)}
-.tl.viel{color:#9be564;border-color:#3c6a2a}
-.tl.etwas{color:var(--ink)}
-.tl.kaum{color:var(--mu)}
+.tl{white-space:nowrap;display:inline-block}
+/* Talentstufen: kein (grau) bis Megatalent (violett-gold) */
+.tl.t0{color:#8a8f8c;border-color:#3a3f3c}
+.tl.t1{color:#ff8a7a;border-color:#6e2c25;background:#2a1513}
+.tl.t2{color:#ffb36b;border-color:#6e4520;background:#2a1c10}
+.tl.t3{color:#f2d65c;border-color:#6a5a1f;background:#262110}
+.tl.t4{color:#9be564;border-color:#3c6a2a;background:#15240f}
+.tl.t5{color:#5fd6c8;border-color:#1f5e57;background:#0f2422}
+.tl.t6{color:#ffd76a;border-color:#a07cf0;background:linear-gradient(90deg,#2b1d47,#3a2a12);box-shadow:0 0 6px #a07cf055}
+.tl-room{display:block;font-size:11px;color:var(--mu);margin-top:2px}
 .tr-team + .tr-team{margin-top:10px}
 .tr-team .muted{font-size:13px}
 .tr-report{list-style:none;margin:8px 0 0;padding:0;max-height:420px;overflow:auto}

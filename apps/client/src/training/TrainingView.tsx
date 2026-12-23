@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, INDIVIDUAL_UNITS, WEEKDAYS, MAX_SESSIONS, presetSchedule,
-  naturalPos, scheduleOf, sessionLabel, setSlotUnit, sessionsPerWeek, talentHint, teamBonus, weekUnits,
+  naturalPos, scheduleOf, sessionLabel, setSlotUnit, sessionsPerWeek, talentOf, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
 
@@ -161,7 +161,7 @@ export function TrainingView({ club, onChange, onLineup, onReset, matchDays = []
                 </thead>
                 <tbody>
                   {club.squad.players.map(p => {
-                    const d = club.dev[p.id], hint = talentHint(club, p.id), { ind } = weekUnits(club, p.id);
+                    const d = club.dev[p.id], tal = talentOf(club, p.id), { ind } = weekUnits(club, p.id);
                     return (
                       <tr key={p.id} className={d.injury ? 'hurt' : ''}>
                         <th scope="row"><strong>{p.name}</strong><small>{naturalPos(p)}{d.injury && <em className="warn"> · verletzt: {d.injury.what}, noch {d.injury.weeks} Wo.</em>}</small></th>
@@ -169,7 +169,7 @@ export function TrainingView({ club, onChange, onLineup, onReset, matchDays = []
                         <td><Bar v={d.cond} /></td>
                         <td><Bar v={d.fresh} pct low={d.fresh < 70} /></td>
                         <td>{d.kon}</td>
-                        <td><span className={`tl ${hint.split(' ')[0]}`}>{hint}</span></td>
+                        <td><span className={`tl t${tal.tier}`} title={`Maximalstärke ${tal.max}, jetzt ${tal.now}`}>{tal.label} · {tal.max}</span>{tal.hint && <small className="tl-room">{tal.hint} (+{tal.room})</small>}</td>
                         <td>
                           <select value={indKey(ind ?? undefined)} onChange={e => setInd(p.id, e.target.value)} disabled={!!d.injury} aria-label={`Einzeltraining ${p.name}`}>
                             <option value="">nur Teamtraining</option>
@@ -205,7 +205,7 @@ export function TrainingView({ club, onChange, onLineup, onReset, matchDays = []
           {club.report ? <Report r={club.report} /> : <div className="panel"><h2>Wochenbericht</h2><p className="muted">Noch keine abgeschlossene Trainingswoche. Der Bericht erscheint jeden Sonntag, wenn der Kalender weiterläuft.</p></div>}
           <div className="panel how">
             <h2>So funktioniert es</h2>
-            <p className="muted">Jede Einheit steigert die trainierten Werte, je jünger der Spieler und je mehr Luft bis zu seinem Talent, desto mehr. Training kostet Frische, Ruhetage bringen sie zurück. Unter 70 % Frische spielen Spieler schwächer und verletzen sich leichter. Ein Spiel kostet umso mehr Frische, je niedriger die Kondition ist. Was nicht trainiert wird, baut langsam ab. Verletzte trainieren nicht und dürfen nicht starten.</p>
+            <p className="muted">Jede Einheit steigert die trainierten Werte, je jünger der Spieler und je mehr Luft bis zu seiner Maximalstärke (Talent), desto mehr. Training kostet Frische, Ruhetage bringen sie zurück. Unter 70 % Frische spielen Spieler schwächer und verletzen sich leichter. Ein Spiel kostet umso mehr Frische, je niedriger die Kondition ist. Was nicht trainiert wird, baut langsam ab. Verletzte trainieren nicht und dürfen nicht starten.</p>
             <button className="ghost tr-reset" onClick={() => onReset()}>Verein zurücksetzen</button>
           </div>
         </aside>

@@ -27,6 +27,8 @@ export interface SquadPlayer extends PlayerStats {
   salary?: number;
   /** Nationalität (Länderkürzel wie „nz“, siehe NATIONS) */
   nat?: string;
+  /** Mögliche Maximalstärke (Talent) aus Kaderdatei oder Editor; fehlt: aus Alter und Namen */
+  pot?: number;
 }
 
 export interface Squad {

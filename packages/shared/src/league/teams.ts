@@ -57,6 +57,8 @@ export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); baseCac
 
 export interface ImportedPlayer {
   name: string; pos: number; age?: number; nat?: string; rating?: number;
+  /** Mögliche Maximalstärke 40–100 (Talent) */
+  pot?: number;
   /** Genaue Werte aus dem Editor (statt der Stärke): Bewertungen 1–100, Größe, Gewicht, starke Hand und Fuß */
   rt?: Ratings; ht?: number; wt?: number; hand?: 'L' | 'R' | 'B'; foot?: 'L' | 'R' | 'B';
 }
@@ -289,7 +291,7 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
       // Im Editor festgelegt: genau diese Werte
       const rt = { ...x.rt }, ht = x.ht ?? base.ht;
       const p: SquadPlayer = { ...base, ht, wt: x.wt ?? base.wt, ...(x.hand ? { hand: x.hand } : {}), ...(x.foot ? { foot: x.foot } : {}), ...fromRatings(rt), traits: fitTraits(base.traits, { natural: x.pos, rt, ht, name: x.name }) };
-      return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) };
+      return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE), ...(x.pot ? { pot: x.pot } : {}) };
     }
     let shift = x.rating ? x.rating - overall(base) : lv + (i < 23 ? 1 : -3), p = base;
     // Einzelwerte stoßen an 1 bzw. 99: nachjustieren, bis der Schnitt passt
@@ -299,7 +301,7 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
       if (!miss) break;
       shift += miss;
     }
-    return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) };
+    return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE), ...(x.pot ? { pot: x.pot } : {}) };
   });
   const used = new Set(players.map(p => p.name));
   for (let i = players.length; i < 30; i++) {
