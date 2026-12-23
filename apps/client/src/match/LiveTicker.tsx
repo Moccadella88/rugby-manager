@@ -61,6 +61,14 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
           </div>
           <div className="lt-clock">{over ? 'Abpfiff' : `${min}'`}{c && !over ? <small> · {c.half}. Halbzeit</small> : null}</div>
         </header>
+        {/* Immer sichtbar: die häufigsten Eingriffe, ohne erst die Spielsteuerung aufzuklappen */}
+        {!over && (
+          <div className="lt-quick">
+            <button className="go-inline" onClick={onPause}>{paused ? '▶ Weiter' : '❚❚ Pause'}</button>
+            <SpeedButtons speed={speed} onSpeed={onSpeed} />
+            <button className="ghost sm" onClick={onTakeOver} title="Du übernimmst ab der nächsten Szene die Befehle">Selbst spielen</button>
+          </div>
+        )}
         <div className="lt-acc">
           <Section id="ctrl" title="Spielsteuerung" open={open} onOpen={setOpen}>
             <div className="lt-strip" aria-label={`Ball bei ${Math.round(bx - OWN_TRY)} m`}>
@@ -69,8 +77,6 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
               <small className="l">Mallinie Rot</small><small className="r">Mallinie Weiß</small>
             </div>
             <div className="lt-ctrl">
-              {!over && <button className="go-inline" onClick={onPause}>{paused ? '▶ Weiter' : '❚❚ Pause'}</button>}
-              {!over && <SpeedButtons speed={speed} onSpeed={onSpeed} />}
               <div className="seg" role="group" aria-label="Ansicht">
                 {([['text', 'Text'], ['highlights', 'Highlights']] as [TickView, string][]).map(([k, l]) =>
                   <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => onView(k)}>{l}</button>)}
@@ -78,7 +84,6 @@ export function LiveTicker({ s, lines, speed, paused, view, onView, onSpeed, onP
               {!over && onGraphic && <button className="ghost" onClick={onGraphic}>Grafik ansehen</button>}
               {replays > 0 && onReplay && <button className="ghost" onClick={onReplay}>🎥 Try in 3D{replays > 1 ? ` (${replays})` : ''}</button>}
               {!over && <button className="ghost" onClick={onTactics}>Taktik & Wechsel</button>}
-              {!over && <button className="ghost" onClick={onTakeOver}>Selbst spielen</button>}
               <button className="ghost" onClick={onEnd}>{over ? 'Statistik ▸' : 'Zum Abpfiff simulieren'}</button>
             </div>
           </Section>

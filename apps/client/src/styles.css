@@ -943,3 +943,27 @@ td.bad{color:#ff8a8a}
   .lu-best small,.lu-sort small{grid-column:1/-1}
   .lu-best button,.lu-sort button{padding:0 4px;min-height:38px}
 }
+/* Spielvorschau: Hauptaktion und Alternativen */
+.pv-start{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pv-start > .go{min-height:44px;font-size:16px}
+.pv-alt{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pv-alt small{color:var(--mu);margin-right:2px}
+/* Spielansicht: Bedienknöpfe als eine Gruppe */
+.mv-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media (max-width:700px){
+  .pv-start{width:100%}
+  .pv-alt{display:grid;grid-template-columns:repeat(3,1fr)}
+  .pv-alt small{grid-column:1/-1}
+  /* Handy: kein Seitentitel im Spiel, Spielstand oben, Knöpfe in einer Reihe */
+  .mv-top{padding-top:8px;padding-bottom:8px;gap:6px}
+  .mv-top .ttl{display:none}
+  .mv-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;width:100%}
+  .mv-acts button{min-height:38px;padding:0 4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+.mv-acts .lbl-s{display:none}
+@media (max-width:700px){.mv-acts .lbl-l{display:none}.mv-acts .lbl-s{display:inline}}
+.lu-top{align-items:center}
+.lu-top > .ghost{align-self:flex-start}
+.lt-quick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0 10px}
+.lt-quick .ghost{margin-left:auto}
+@media (max-width:700px){.lt-quick{flex-wrap:nowrap;gap:6px}.lt-quick .go-inline{padding:0 10px;white-space:nowrap}.lt-quick .ghost{white-space:nowrap;padding:0 8px}.lt-quick .seg button{padding:0 8px}}

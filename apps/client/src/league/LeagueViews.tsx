@@ -92,6 +92,7 @@ export function ManagerNav({ page, fin, back, onPage, onFinance, season, onMenu,
       </nav>
       {cur.items.length > 1 && (
         <nav className="msub" aria-label={cur.label} ref={el => { el?.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>
+          {page === 'preview' && <button className="on" aria-current="page" onClick={() => onPage('preview')}>Spielvorschau</button>}
           {cur.items.map(i => {
             const on = isOn(i, page, fin) || (page === 'player' && i.page === back);
             return <button key={i.label} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => go(i)}>{i.label}{i.fin === 'offers' && badge(offers)}</button>;
@@ -443,10 +444,16 @@ export function PreviewView({ season, club, busy, error, onLineup, onStart, onTi
                 {MATCH_MINUTES.map(m => <option key={m} value={m}>{m} Minuten</option>)}
               </select>
             </label>
-            <button className="ghost" onClick={onSimulate} disabled={!!busy} title="Das Spiel wird komplett mit dem Autopiloten berechnet, nur das Ergebnis zählt.">Simulieren</button>
-            <button className="ghost" onClick={onTicker} disabled={!!busy} title="Der Autopilot spielt, jede Szene wird im Text kommentiert">Liveticker</button>
-            {onWatch && <button className="ghost" onClick={onWatch} disabled={!!busy} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
-            <button className="go" onClick={onStart} disabled={!!busy}>Zum Kick-off ▸</button>
+            {/* Eine klare Hauptaktion, die übrigen Wege als Gruppe darunter (UX: Selbst spielen ist der Standard) */}
+            <div className="pv-start">
+              <button className="go" onClick={onStart} disabled={!!busy} title="Du gibst die Befehle, Würfelfenster bei jedem Duell">Selbst spielen ▸</button>
+              <div className="pv-alt" role="group" aria-label="Andere Wege">
+                <small>oder zuschauen</small>
+                {onWatch && <button className="ghost sm" onClick={onWatch} disabled={!!busy} title="Der Autopilot spielt, du schaust auf dem Spielfeld zu. Selbst spielen geht jederzeit.">Grafik-Ticker</button>}
+                <button className="ghost sm" onClick={onTicker} disabled={!!busy} title="Der Autopilot spielt, jede Szene wird im Text kommentiert">Liveticker</button>
+                <button className="ghost sm" onClick={onSimulate} disabled={!!busy} title="Das Spiel wird komplett mit dem Autopiloten berechnet, nur das Ergebnis zählt.">Simulieren</button>
+              </div>
+            </div>
           </>}
         </div>
       </header>

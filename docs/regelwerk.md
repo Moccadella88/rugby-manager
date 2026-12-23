@@ -1080,3 +1080,6 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Am Handy liegen die Bereiche als feste Leiste unten (Daumenreichweite), oben stehen der Bereichsname, die Unterpunkte zum Wischen und der Spieltag. Das Menü braucht damit etwa 100 statt 165 Pixel Höhe.
 - Am Computer wechseln die Tasten 1 bis 5 den Bereich, S öffnet den Spieltag.
 - Jede neue Seite beginnt oben. Spielerseiten zeigen den Bereich, aus dem man kam.
+- **Spielvorschau:** Eine klare Hauptaktion „Selbst spielen ▸“, darunter „oder zuschauen“ mit Grafik-Ticker, Liveticker und Simulieren. Die Unterzeile der Saison zeigt „Spielvorschau“ als aktiven Punkt.
+- **Spielansicht:** Am Handy ohne Seitentitel, Spielstand oben und vier Knöpfe in einer Reihe (Taktik, Ticker, Zuschauen, Verlassen). Das Spielfeld beginnt dadurch etwa 150 Pixel weiter oben.
+- **Liveticker:** Pause, Tempo und „Selbst spielen“ stehen immer sichtbar unter dem Spielstand. Unter „Spielsteuerung“ bleiben Ansicht, Grafik, 3D-Wiederholung, Taktik und Simulieren bis zum Abpfiff.

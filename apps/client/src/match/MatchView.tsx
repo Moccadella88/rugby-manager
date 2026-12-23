@@ -842,7 +842,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
 
   return (
     <div ref={rootRef} className="mv-root" style={{ display: 'contents', ...kitVars(kits) } as React.CSSProperties}>
-      <header className="top">
+      <header className="top mv-top">
         <div className="ttl"><h1>Match-Ansicht</h1><p>Rugby-Manager · {state?.kits ? "Ligaspiel" : "Freundschaftsspiel"}</p></div>
         <div className="score" aria-live="polite">
           <span className="tm h">{state?.teamNames.h ?? 'Rot'}</span><b>{score.h}</b><span>:</span><b>{score.g}</b>
@@ -850,14 +850,16 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
         </div>
         {clockView}
         <span className="phase">{phaseLabel}</span>
+        <div className="mv-acts">
         {state && <button className="ghost" onClick={() => setTacticsOpen(true)} disabled={!!state.clock?.over}>Taktik</button>}
-        {state && !state.clock?.over && <button className="ghost" onClick={() => { setTickPaused(false); setTickGfx(false); setTicker(true); }} title="Das Spiel läuft mit dem Autopiloten weiter, jede Szene wird kommentiert">Liveticker</button>}
-        {state && !state.clock?.over && !(ticker && tickGfx) && <button className="ghost" onClick={watchGfx} title="Der Autopilot spielt weiter, du schaust auf dem Spielfeld zu">Grafik-Ticker</button>}
+        {state && !state.clock?.over && <button className="ghost" onClick={() => { setTickPaused(false); setTickGfx(false); setTicker(true); }} title="Das Spiel läuft mit dem Autopiloten weiter, jede Szene wird kommentiert" aria-label="Liveticker"><span className="lbl-l">Liveticker</span><span className="lbl-s">Ticker</span></button>}
+        {state && !state.clock?.over && !(ticker && tickGfx) && <button className="ghost" onClick={watchGfx} title="Der Autopilot spielt weiter, du schaust auf dem Spielfeld zu" aria-label="Grafik-Ticker"><span className="lbl-l">Grafik-Ticker</span><span className="lbl-s">Zuschauen</span></button>}
         {onExit && <button className="ghost" onClick={() => {
           if (state?.clock?.over) return setFinal({ s: state, simulated: false });
           if (state && state.clock && state.phase > 0) return setConfirmLeave(true);
           onExit({ minutes: 0, over: false });
-        }} title="Gespielte Minuten zählen für Frische und Verletzungen">{state?.clock?.over ? 'Statistik & Training ▸' : '← Spiel verlassen'}</button>}
+        }} title="Gespielte Minuten zählen für Frische und Verletzungen" aria-label={state?.clock?.over ? 'Statistik & Training ▸' : '← Spiel verlassen'}>{state?.clock?.over ? <><span className="lbl-l">Statistik & Training ▸</span><span className="lbl-s">Weiter ▸</span></> : <><span className="lbl-l">← Spiel verlassen</span><span className="lbl-s">← Verlassen</span></>}</button>}
+        </div>
       </header>
       <main className="game">
         <section ref={stageRef} className={full !== 'off' ? `stage-full ${full}` : undefined}>
