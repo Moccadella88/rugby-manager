@@ -158,7 +158,7 @@ export function physique(natural: number, name: string): { ht: number; wt: numbe
   let h = 7;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const [ht, wt] = POSITION_BODY[natural];
-  return { ht: ht + (h % 9) - 4, wt: wt + ((h >>> 4) % 11) - 5, tec: KICK_TECH[natural] };
+  return { ht: ht + (h % 13) - 6, wt: wt + ((h >>> 4) % 17) - 8, tec: KICK_TECH[natural] };
 }
 
 /** Kicktechnik je Stammposition: Back Three und Fly-half kicken im Training viel, Stürmer kaum. */

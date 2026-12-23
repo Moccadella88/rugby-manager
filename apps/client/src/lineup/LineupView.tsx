@@ -120,10 +120,10 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
   const leaders = lineup.slice(0, STARTERS).filter(id => byId.get(id)?.traits?.includes('leader')).length;
   const jumper = [3, 4, 5, 7].map(i => byId.get(lineup[i])!).reduce((a, b) => (b.fng + jumpBonus(b) > a.fng + jumpBonus(a) ? b : a));
 
-  /** Gesamtspielstärke mit Trainingsstand (Durchschnitt aller Werte, 1–100) */
+  /** Gesamtspielstärke mit Trainingsstand (Werte gewichtet nach Position, 1–100) */
   const strength = (p: SquadPlayer) => {
     const r = club?.rt[p.id];
-    return r ? Math.round(RATING_KEYS.reduce((a, k) => a + r[k], 0) / RATING_KEYS.length) : overall(p);
+    return r ? overall({ ...p, rt: r }) : overall(p);
   };
 
   /** Eine Spielerzeile; i = Kaderplatz (−1: Tribüne) */

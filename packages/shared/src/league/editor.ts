@@ -8,6 +8,7 @@ import { MAX_SQUAD, salaryOf, type SquadPlayer } from '../squad.ts';
 import { COND_BASE, addPlayer, newDev, syncSquad, type Club, type TrainKey } from '../club.ts';
 import { payroll, seasonEnd } from './finance.ts';
 import type { Season } from './season.ts';
+import { baseSquad, importedClub } from './teams.ts';
 
 /** Bearbeitbare Angaben eines Spielers (Bewertungen 1–100) */
 export interface PlayerDraft {
@@ -105,4 +106,25 @@ export function createPlayer(c: Club, s: Pick<Season, 'date'>, draft: PlayerDraf
   }
   const club = addPlayer({ ...c, fin, edNext: n + 1 }, p, d.age, { rt: d.rt, dev });
   return { club, id };
+}
+
+/**
+ * Eigene Spieler, die aus der Kaderdatei stammen, mit den aktuell berechneten Werten neu belegen (Bewertungen, Alter, Größe, Gewicht).
+ * Frische, Verletzungen, Moral, Vertrag und Einsätze bleiben. Zugeordnet wird über den Namen.
+ */
+export function refreshFromImport(c: Club, teamId: string): { club: Club; n: number } {
+  if (!importedClub(teamId)?.players.length) throw new RuleError('Für deinen Verein ist keine Kaderdatei geladen.');
+  const fresh = new Map(baseSquad(teamId, c.squad.team).players.map(p => [p.name, p]));
+  const rt = { ...c.rt }, dev = { ...c.dev };
+  let n = 0;
+  const players = c.squad.players.map(p => {
+    const q = fresh.get(p.name);
+    if (!q?.rt || !dev[p.id]) return p;
+    n++;
+    const age = q.age ?? dev[p.id].age, nd = newDev({ ...q, id: p.id }, age).dev;
+    rt[p.id] = { ...q.rt };
+    dev[p.id] = { ...dev[p.id], age, talent: nd.talent, peak: { ...nd.peak, cond: dev[p.id].cond } };
+    return { ...p, ht: q.ht, wt: q.wt, traits: q.traits };
+  });
+  return { club: syncSquad({ ...c, squad: { ...c.squad, players }, rt, dev }), n };
 }

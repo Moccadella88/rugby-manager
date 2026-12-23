@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  NATIONS, POSITIONS, RuleError, TRAIN_LABEL, createPlayer, draftOf, editPlayer, overall, presetDraft, presetRatings,
+  NATIONS, POSITIONS, RuleError, TRAIN_LABEL, createPlayer, draftOf, editPlayer, importedClub, refreshFromImport, overall, presetDraft, presetRatings,
   EDIT_AGE, EDIT_HT, EDIT_WT, MAX_SQUAD, type Club, type NatId, type PlayerDraft, type RatingKey, type Season,
 } from '@rugby/shared';
 
@@ -73,6 +73,16 @@ export function EditorView({ season, club, onClub, onPlayer }: Props) {
       </header>
       <main className="game ed">
         <section className="panel ed-list">
+          {importedClub(season.user)?.players.length ? (
+            <button className="ghost sm ed-refresh" title="Bewertungen, Alter, Größe und Gewicht der Spieler aus der Kaderdatei neu berechnen. Frische, Moral, Verträge und Verletzungen bleiben."
+              onClick={() => {
+                try {
+                  const r = refreshFromImport(club, season.user);
+                  onClub(r.club); if (sel) setDraft(draftOf(r.club, sel));
+                  setMsg({ ok: true, text: `${r.n} Spieler aus der Kaderdatei neu berechnet (Werte und Alter).` });
+                } catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Neu berechnen hat nicht geklappt.' }); }
+              }}>Werte aus Kaderdatei neu berechnen</button>
+          ) : null}
           <button className={`ed-new${isNew ? ' on' : ''}`} disabled={club.squad.players.length >= MAX_SQUAD} onClick={() => choose(null)}>+ Neuer Spieler</button>
           <ul>
             {players.map(p => (

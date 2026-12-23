@@ -28,3 +28,17 @@ test('Editor: Spieler bearbeiten und anlegen', () => {
   while (c.squad.players.length < MAX_SQUAD) c = createPlayer(c, { date: '2026-08-01' }, { ...presetDraft(5), name: 'Füll' + c.squad.players.length }).club;
   assert.throws(() => createPlayer(c, { date: '2026-08-01' }, { ...presetDraft(5), name: 'Zuviel' }));
 });
+
+test('Editor: eigene Spieler aus der Kaderdatei neu berechnen', async () => {
+  const { setImported, refreshFromImport, baseSquad, createClub } = await import('../src/index.ts');
+  setImported({ rhe: { players: [{ name: 'Test Prop', pos: 1, rating: 80, age: 31 }, { name: 'Test Neun', pos: 9, rating: 75 }] } } as never);
+  const sq = baseSquad('rhe', 'h');
+  const c0 = createClub(sq, 3);
+  const id = c0.squad.players.find(p => p.name === 'Test Prop')!.id;
+  const c1 = { ...c0, rt: { ...c0.rt, [id]: { ...c0.rt[id], str: 99, tck: 99 } } };
+  const r = refreshFromImport(c1, 'rhe');
+  assert.ok(r.n >= 2);
+  assert.equal(r.club.dev[id].age, 31);
+  assert.equal(r.club.rt[id].str, sq.players.find(p => p.name === 'Test Prop')!.rt!.str);
+  setImported(null);
+});

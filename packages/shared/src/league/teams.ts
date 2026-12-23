@@ -218,16 +218,37 @@ const NEGATIVE: TraitId[] = (Object.keys(TRAITS) as TraitId[]).filter(t => TRAIT
  * Einen Spieler erzeugen (immer gleich für gleiche Angaben): Grundwerte der Position, Maße, Streuung,
  * Stärke über shift (Bewertungspunkte), Eigenschaften aus dem Namen.
  */
+/**
+ * Anteil eines Spielers an einer Stärkeänderung je Wert: Positionsgewicht (etwas abgeflacht) mal persönliches Profil 0,45–1,55.
+ * So hat nicht jeder starke Stürmer Kraft und Tackle 99, sondern eigene Stärken und Schwächen.
+ */
+export function playerShare(natural: number, name: string): Record<string, number> {
+  const pos = shiftShare(natural), out: Record<string, number> = {};
+  for (const k of Object.keys(pos)) out[k] = (1 + 0.3 * (pos[k] - 1)) * (0.45 + (hashOf(name + ':prof:' + k) % 111) / 100);
+  const m = Object.values(out).reduce((a, b) => a + b, 0) / Object.keys(out).length;
+  for (const k of Object.keys(out)) out[k] /= m;
+  return out;
+}
+
+/** Weiche Obergrenze: über 76 wird es immer schwerer, 99 erreicht kaum jemand */
+export const softTop = (v: number): number => (v <= 76 ? v : 76 + 23 * (1 - Math.exp(-(v - 76) / 18)));
+
+const BASE_MID = 58, BASE_SPREAD = 0.75;
+
 export function makePlayer(o: { id: string; team: TeamId; name: string; nat: string; natural: number; shift: number; age: number; leader?: boolean; salt?: string }): SquadPlayer {
   const { name, natural } = o;
   const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural];
   const ph = physique(natural, name);
-  const base = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
+  const raw = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
+  // Grundprofil der Position etwas abmildern: Spezialwerte nicht schon von Haus aus nahe 90, schwache Werte nicht bei 30
+  const base = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, k === 'spd' ? v : Math.round(BASE_MID + (v - BASE_MID) * BASE_SPREAD)])) as Ratings;
   // Stärke wächst vor allem in den Werten, auf die es auf der Position ankommt
-  const share = shiftShare(natural);
+  // Jeder Spieler hat sein eigenes Profil: Der eine Prop ist ein Brecher im Scrum, der andere ein mobiler Tackler
+  const share = playerShare(natural, name);
+  const spread = 2 + Math.min(6, Math.abs(o.shift) / 4);
   // Tempo ist Körperbau: auch ein Weltklasse-Lock wird nur wenig schneller als ein durchschnittlicher
-  const cap = (k: string, v: number) => (k === 'spd' ? Math.min(v + 8, 99) : 99);
-  const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(cap(k, v), Math.round(v + o.shift * (share[k] ?? 1) + jitter(name, 'lv' + k, 2))))])) as Ratings;
+  const cap = (k: string, v: number, b: number) => (k === 'spd' ? Math.min(v, b + 8, 99) : softTop(v));
+  const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.round(cap(k, v + o.shift * (share[k] ?? 1) + jitter(name, 'lv' + k, spread), v)))])) as Ratings;
   const h = hashOf(name + (o.salt ?? ''));
   const traits: TraitId[] = [];
   // Nur Fähigkeiten, die zu Position und Werten passen (kein Box-Kick-Spezialist in der Zweiten Reihe)
@@ -248,10 +269,17 @@ export function makePlayer(o: { id: string; team: TeamId; name: string; nat: str
  * Kader aus einem Import: Name, Position, Alter, Nation und Stärke (Durchschnitt der Bewertungen) wie in der Datei,
  * Größe, Gewicht und Einzelwerte passend zur Position. Fehlen Spieler (weniger als 30), füllt der Verein mit eigenen auf.
  */
+/** Alter, wenn die Datei keins angibt: zufällig, aber fest je Spieler (18–35, meist Mitte 20; Ergänzungsspieler jünger) */
+export function guessAge(key: string, index: number): number {
+  const h = hashOf(key + ':age');
+  const a = 19 + (h % 9) + ((h >>> 8) % 9);
+  return Math.max(18, Math.min(35, index >= 30 ? a - 3 : index >= 23 ? a - 1 : a));
+}
+
 function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
   const t = teamById(id), lv = Math.round(t.level * LEVEL_SCALE);
   const players: SquadPlayer[] = im.players.slice(0, 45).map((x, i) => {
-    const age = x.age ?? 26, nat = x.nat ?? (t.names === 'mix' ? 'fr' : t.names);
+    const age = x.age ?? guessAge(x.name + t.id, i), nat = x.nat ?? (t.names === 'mix' ? 'fr' : t.names);
     const base = makePlayer({ id: `${side}-${i + 1}`, team: side, name: x.name, nat, natural: x.pos, shift: 0, age, salt: t.id });
     let shift = x.rating ? x.rating - overall(base) : lv + (i < 23 ? 1 : -3), p = base;
     // Einzelwerte stoßen an 1 bzw. 99: nachjustieren, bis der Schnitt passt

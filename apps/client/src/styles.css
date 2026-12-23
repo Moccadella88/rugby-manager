@@ -853,3 +853,4 @@ td.bad{color:#ff8a8a}
 .ed-rt small{text-align:right;opacity:.7}.ed-rt small.up{color:#9fe08a;opacity:1}.ed-rt small.down{color:#ff8a7a;opacity:1}
 @media (max-width:520px){.ed-rt{grid-template-columns:100px 1fr 54px 30px}.ed-name{grid-column:auto}}
 .ed-btns{margin-top:14px}
+.ed-refresh{width:100%;margin-bottom:8px}
