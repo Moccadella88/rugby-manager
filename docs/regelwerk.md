@@ -964,3 +964,7 @@ Drei kleine Arcade-Spiele, deren Umfang sich nach dem Ausbau im Hauptspiel richt
 - **Stadion-Imbiss** (Gastronomie): Essen an den Stationen holen und an der Theke ausgeben. Stufe 1 Pommes und Bratwurst, 2 Burger, 3 Pizza, 4 Getränke, 5 Steak; mehr Ausgabefenster mit jeder Stufe.
 - **Festzelt** (neue Einrichtung „Festplatz“ auf dem Vereinsgelände, 3 Stufen): Als Kellnerin Maßkrüge an der Schänke holen und an die Tische bringen. 4, 8 bzw. 12 Tische, ab Stufe 2 Brezn, ab Stufe 3 Hendl.
 - **Parkplatz-Chaos** (Parkplätze und Anreise): Autos antippen, die in Pfeilrichtung frei herausfahren können. Blockierte Autos stoßen an und kosten 2 Sekunden. Jeder Platz ist lösbar. Größere Plätze und Shuttlebusse mit höheren Stufen.
+
+## Hinweise
+
+Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twitter/twemoji), als Schrift aus dem Paket country-flag-emoji-polyfill.

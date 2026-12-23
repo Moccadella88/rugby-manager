@@ -61,6 +61,7 @@ export function StartScreen(p: Props) {
         {view === 'settings' && <SettingsView s={p.settings} onChange={p.onSettings} />}
         {view === 'roster' && <RosterView />}
         {view === 'file' && <FileView hasCurrent={p.hasCurrent || p.inGame} onImport={text => { const err = p.onImport(text); if (err) setNote(err); }} />}
+        {view === 'main' && <p className="start-credit">Flaggen: <a href="https://github.com/twitter/twemoji" target="_blank" rel="noreferrer">Twemoji</a> (CC-BY 4.0)</p>}
       </div>
     </main>
   );
