@@ -79,6 +79,13 @@ export function applyCommand(state: MatchState, cmd: Command, _dtMs = 0): Comman
 }
 
 
+/**
+ * Gestoppter Maul (Law 16): Chance, dass der Ball nach „Use it“ noch gespielt wird (Play on) statt Scrum.
+ * Viele bindende Verteidiger und ein klar verlorenes Duell halten den Ball eher fest.
+ */
+export function maulOutChance(binders: number, margin: number): number {
+  return Math.max(0.75, Math.min(0.92, 0.92 - Math.max(0, binders - 4) * 0.02 - Math.max(0, margin - 1) * 0.015));
+}
 /** Freier Lauf: Der Ballträger läuft weiter, bis ein Gegner, der ihn noch angreifen kann, neu so nah herankommt (m) */
 const FREE_NEAR = 5;
 /** Welche Plätze nach einem Ruck zuerst leer bleiben, wenn Spieler am Ruck gebunden sind */
@@ -474,6 +481,7 @@ export class MatchEngine {
           if (tap) this.log(`Nr. ${c.n} ${c.name} tippt den ${tap} an und startet sofort den Spielzug.`, 'ok');
           if (inContact) this.log(`Nr. ${c.n} ${c.name} spielt den Spielzug noch vor dem Tackling.`);
           if (sp.play === 'pickgo') return this.pickGoPlay(c, this.P(sp.partner));
+          if (sp.play === 'eight') return this.eightBreakPlay(c, this.P(sp.partner), sp.option);
           // Pass auf den Spieler, der den Spielzug startet (z. B. 9 auf 10, dann Loop)
           let k = c0;
           if ('via' in sp && sp.via) {
@@ -2016,7 +2024,15 @@ export class MatchEngine {
       b: { team: 'g', who: `${this.s.teamNames.g}: ${def.length} binden`, stat: 'Stürmer', bonus: stop },
       tie: 'a', win: 'Der Maul rollt!', lose: 'Der Maul steht!',
     });
-    if (!r.win) return this.scrum(j.x, j.y, 'g', 'Maul gestoppt: Der Rot-Maul steht und der Ball kommt nicht heraus.');
+    if (!r.win) {
+      // Law 16: Kommt der Maul zum Stehen, ruft der Schiedsrichter „Use it“. Meist bekommt die 9 den Ball noch heraus
+      // und es geht weiter (Play on). Nur wenn der Ball festgehalten wird, gibt es Scrum für die Verteidiger.
+      if (this.rnd() < maulOutChance(def.length, r.tb - r.ta)) {
+        this.log('Maul gestoppt: Der Rot-Maul steht, der Schiedsrichter ruft „Use it“. Der Ball kommt noch heraus, Play on (Law 16).', 'ok');
+        return this.maulOut({ jumper: j.id, drives: Math.max(1, mo.drives), pack: pack.map(p => p.id), def: def.map(p => p.id) });
+      }
+      return this.scrum(j.x, j.y, 'g', 'Maul gestoppt: Der Rot-Maul steht und der Ball kommt nicht heraus.');
+    }
     const gain = (r.ta - r.tb) * 2 + 1, to = Math.min(TRY + 1, j.x + gain);
     // Der ganze Maul rollt; die übrigen Angreifer rücken nach, die Verteidiger weichen mit der Abseitslinie zurück
     this.shiftAll(to - j.x, 'lin');
@@ -2130,7 +2146,14 @@ export class MatchEngine {
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
       else if (g === guard) t = stepToward(g, { x: clamp(stop.x + 2.5 * dir, 4, 116), y: clamp(stop.y + (35 - stop.y > 0 ? 1.5 : -1.5), 3, 67) }, (g.spd + 1) * E);
-      else if (g.n === 15) t = stepToward(g, { x: clamp(e.x + 20 * dir, 4, 116), y: (35 + e.y) / 2 }, g.spd * E);
+      else if (g.n === 15) {
+        // Schlussmann: Ist die Linie durchbrochen (kein Mitspieler mehr zwischen Ball und Mallinie) oder kommt der Läufer
+        // auf 25 m heran, rückt er auf den Ballträger auf und versucht zu tackeln, statt im Malfeld zu warten
+        const ahead = this.team(dt).some(o => o !== g && !this.bound.has(o.id) && !koff(o) && (o.x - e.x) * dir > 1);
+        const depth = (g.x - e.x) * dir;
+        if (!ahead || depth < 25) t = stepToward(g, e, g.spd * E);
+        else t = stepToward(g, { x: clamp(e.x + 20 * dir, OWN_TRY + 2, TRY - 2), y: (35 + e.y) / 2 }, g.spd * E);
+      }
       else if (g === cover) t = stepToward(g, { x: clamp(e.x + COVER_DEPTH * dir, 4, 116), y: clamp(g.y * 0.7 + e.y * 0.3, 6, 64) }, g.spd * E);
       else {
         const m = marks.get(g.id);
@@ -2634,6 +2657,49 @@ export class MatchEngine {
     return this.carryRun(f, inField({ x: f.x + Math.min(4, f.spd), y: f.y }), new Set<string>());
   }
 
+  /**
+   * Ausbruch der Nr. 8 am Ruck: Die 8 nimmt den Ball auf und läuft schräg zur Seite mit weniger Verteidigern,
+   * die 9 löst sich vom Ruck und rückt außen als Anspielstation heraus. So entsteht ein 2 gegen 1 gegen den
+   * ballnächsten Verteidiger (meist den Flanker): Er muss sich entscheiden. Pass: Die 8 bindet ihn und spielt auf die 9.
+   * Dummy: Die 8 täuscht den Pass an und geht selbst, wenn der Verteidiger auf die 9 geht.
+   */
+  eightBreakPlay(nine: PlayerState, eight: PlayerState, option: 'pass' | 'dummy'): void {
+    const spot = { x: this.s.ball.x, y: this.s.ball.y };
+    const free = this.team('g').filter(g => !g.off && !this.bound.has(g.id));
+    const near = (sg: number) => free.filter(g => (g.y - spot.y) * sg > 0 && Math.abs(g.y - spot.y) < 15 && Math.abs(g.x - spot.x) < 10).length;
+    // Seite mit weniger Verteidigern; bei Gleichstand zur Feldmitte (mehr Platz)
+    let sg = near(1) < near(-1) ? 1 : near(-1) < near(1) ? -1 : (spot.y < 35 ? 1 : -1);
+    if ((spot.y < 6 && sg < 0) || (spot.y > 64 && sg > 0)) sg = -sg;
+    this.banner('8 BRICHT AUS');
+    this.log(`Nr. 8 ${eight.name} nimmt den Ball hinten am Ruck auf und bricht zur ${sg > 0 ? 'oberen' : 'unteren'} Seite aus, Nr. 9 ${nine.name} rückt außen als Anspielstation heraus.`, 'ok');
+    this.anim(Math.max(300, (dist(eight, spot) / eight.spd) * 800), [[eight, inField({ x: spot.x - 0.3, y: spot.y })]], { to: spot, h: 0 });
+    this.hold(eight.id);
+    this.s.carrier = eight.id;
+    this.bound.delete(eight.id);
+    const P8 = inField({ x: spot.x + 1.5, y: spot.y + sg * 3 }), N9 = inField({ x: spot.x - 0.3, y: spot.y + sg * 6.5 });
+    const df = free.sort((a, b) => dist(a, P8) - dist(b, P8))[0];
+    this.anim(550, [[eight, P8], [nine, N9], ...(df ? [[df, inField(stepToward(df, { x: P8.x + 1, y: P8.y + sg * 1.5 }, Math.min(df.spd * 0.5, Math.max(0, dist(df, P8) - 2))))] as [PlayerState, Vec]] : [])], undefined, 'lin');
+    if (df) this.log(`${df.team === 'g' ? 'Gast ' : ''}Nr. ${df.n} ${df.name} steht allein gegen 8 und 9 und muss sich entscheiden.`);
+    const drill = this.drillBonus('h', 'set');
+    if (option === 'pass') {
+      // Die 8 läuft auf den Verteidiger zu, bindet ihn und spielt im letzten Moment auf die 9
+      const won = this.readDuel('8 bricht aus: Pass auf die 9', `Nr. 8 bindet, Pass auf Nr. 9`, eight.pas + 1 + drill, P8);
+      const bit = won && df ? new Set([df.id]) : new Set<string>();
+      if (won) this.hole = N9.y;
+      const cp = inField({ x: Math.min(N9.x + 1.5, P8.x - 0.3), y: N9.y });
+      const bite: [PlayerState, Vec][] = df && won ? [[df, inField(stepToward(df, P8, Math.max(0, Math.min(df.spd * 0.6, dist(df, P8) - 1.2))))]] : [];
+      if (!this.quickPass(eight, nine, cp, bite, '8 auf 9')) return;
+      if (won) this.log(`Nr. ${df!.n} geht auf die 8, Nr. 9 ${nine.name} hat freie Bahn!`, 'ok');
+      return this.carryRun(nine, inField({ x: cp.x + nine.spd, y: cp.y + sg * 1.5 }), bit, [[eight, inField({ x: P8.x + 1.5, y: P8.y })]]);
+    }
+    // Dummy: Die 8 täuscht den Pass auf die 9 an und zieht selbst nach innen durch
+    this.log(`Nr. 8 täuscht den Pass auf Nr. 9 an …`);
+    const won = this.readDuel('8 bricht aus: Dummy', `Nr. 8 Dummy auf Nr. 9`, eight.sst + 1 + drill, P8);
+    const bit = won && df ? new Set([df.id]) : new Set<string>();
+    if (won && df) { this.hole = P8.y; this.anim(350, [[df, inField(stepToward(df, N9, Math.max(0, Math.min(df.spd * 0.6, dist(df, N9) - 1.5))))], [nine, inField({ x: N9.x + 1.5, y: N9.y + sg })]]); this.log(`Nr. ${df.n} geht auf die 9, die 8 bricht durch die Lücke!`, 'ok'); }
+    return this.carryRun(eight, inField({ x: P8.x + eight.spd, y: P8.y - sg * 0.5 }), bit, [[nine, inField({ x: N9.x + 3, y: N9.y + sg })]]);
+  }
+
   /** Pod-Spielzug: Der Gedrängehalb passt auf den Pod-Führer; der Gegner weiß nicht, welche der Optionen kommt. */
   podPlay(pod: PlayerState[], option: PodOption, to: PlayerState | null): void {
     const nine = this.P(this.s.carrier), lead = pod[0], mates = pod.slice(1).filter(p => !p.off);
@@ -3133,17 +3199,18 @@ export class MatchEngine {
         tie: 'b', win: 'Maul gestoppt!', lose: 'Der Maul rollt weiter …',
       });
       if (r.win) {
-        // Law 16: Maul kommt zum Stehen und der Ball ist nicht spielbar: Scrum für das Team, das den Ball nicht hatte
+        // Law 16: Maul kommt zum Stehen. Meist kommt der Ball nach „Use it“ noch heraus (Play on), sonst Scrum für Heim
         this.anim(300, []);
-        return this.scrum(c.x, c.y, 'h', 'Maul gestoppt: Der Weiß-Maul steht und der Ball kommt nicht heraus.');
-      }
-      gain = (r.tb - r.ta) * 2 + 1;
+        if (this.rnd() >= maulOutChance(helpers.length, r.ta - r.tb)) return this.scrum(c.x, c.y, 'h', 'Maul gestoppt: Der Weiß-Maul steht und der Ball kommt nicht heraus.');
+        this.log('Maul gestoppt! Der Schiedsrichter ruft „Use it“, die Gast-9 holt den Ball noch heraus: Play on (Law 16).');
+        gain = 0;
+      } else gain = (r.tb - r.ta) * 2 + 1;
     } else gain = 5 + this.d6();
     const to = Math.max(OWN_TRY - 1, c.x - gain);
     const pack = [c, ...gfw.filter(p => p !== c), ...helpers];
     this.shiftAll(to - c.x, 'lin');
     if (to <= OWN_TRY) return this.aiTry(c, false);
-    this.log(`Der Maul schiebt ${Math.round(c.x - to)} m. Der Scrum-half nimmt den Ball.`, 'bad');
+    if (gain > 0) this.log(`Der Maul schiebt ${Math.round(c.x - to)} m. Der Scrum-half nimmt den Ball.`, 'bad');
     const g9 = this.P('g9');
     this.anim(350, [[g9, inField({ x: c.x + 1.8, y: c.y })]], { to: { x: c.x + 2.7, y: c.y - 0.9 }, h: 0 });
     this.hold(g9.id);

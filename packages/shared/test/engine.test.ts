@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ratingsAt, OFF_MALUS, PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
-  kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  kickBlockChance, pickGoPartners, eightBreakPartner, maulOutChance, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, OFFSIDE_GAP, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -649,6 +649,27 @@ test('Freier Lauf: Ein langsamer Verfolger hinten stoppt den Läufer nicht, er l
 });
 
 /* ---------- Lineout mit Gruppen, Maul, Scrum, Kick-off, Neuformierung, Laufen ohne Ball ---------- */
+
+test('Gestoppter Maul (Law 16): meist Play on nach „Use it“, Scrum für die Verteidiger nur als Ausnahme', () => {
+  assert.ok(maulOutChance(2, 0) >= 0.85 && maulOutChance(8, 5) >= 0.75 && maulOutChance(8, 5) < maulOutChance(3, 1));
+  let stopped = 0, playOn = 0, scrums = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    const j = findPlayer(e.s, 'g4');
+    j.x = 30; j.y = 8;
+    for (const p of e.s.players) if (p.n <= 8) { p.x = 30 + (p.team === 'g' ? 1 : -1); p.y = 6 + p.n; }
+    e.act(() => e.aiMaul(j, false));
+    e.finish();
+    const l = logs(applyCommand(e.s, { type: 'commit', n: 6 }).events);
+    if (!l.some(t => /Maul gestoppt/.test(t))) continue;
+    stopped++;
+    if (l.some(t => /Play on/.test(t))) playOn++;
+    if (l.some(t => /Ball kommt nicht heraus/.test(t))) scrums++;
+  }
+  assert.ok(stopped >= 10, `${stopped}`);
+  assert.equal(playOn + scrums, stopped);
+  assert.ok(playOn > scrums * 2, `Play on ${playOn}, Scrum ${scrums}`);
+});
 
 function lineoutState(seed: number, thr: 'h' | 'g', x = 50): MatchState {
   const e = new MatchEngine(structuredClone(started(seed)));
@@ -2035,6 +2056,46 @@ test('Pick & Go: nur der letzte hinten am Ruck gebundene Spieler nimmt auf und g
     if (res.state.flags.contact?.carrier === 'h7' || res.events.some(e => e.type === 'duel' && /Tackling|Side-Step/.test(e.title))) contact++;
   }
   assert.ok(contact > 5, `${contact}`);
+});
+
+test('8 bricht aus: 9 rückt als Anspielstation heraus, Pass auf die 9 oder Dummy und selbst', () => {
+  const ruck = (seed: number) => { const t = afterRuck(seed); t.flags.bound = ['h6', 'h4', 'h8', 'g7']; return t; };
+  const s = ruck(3);
+  assert.ok(s.carrier === 'h9', s.carrier);
+  assert.equal(eightBreakPartner(s)?.id, 'h8');
+  const menu = setPlayActions(s, [s.carrier]);
+  assert.ok(menu.some(a => a.id === 'play_eight_pass') && menu.some(a => a.id === 'play_eight_dummy'), JSON.stringify(menu));
+  assert.equal(eightBreakPartner(tenHasBall(3)), undefined);
+  let nineCarries = 0, eightCarries = 0, readWon = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const p = applyCommand(ruck(seed), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'pass' } });
+    assert.ok(p.events.some(e => e.type === 'banner' && e.text === '8 BRICHT AUS'));
+    assert.ok(p.events.some(e => e.type === 'hold' && e.id === 'h8'));
+    if (p.events.some(e => e.type === 'hold' && e.id === 'h9')) nineCarries++;
+    if (p.events.some(e => e.type === 'duel' && e.title === '8 bricht aus: Pass auf die 9' && e.win)) readWon++;
+    const d = applyCommand(ruck(seed), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'dummy' } });
+    if (!d.events.some(e => e.type === 'hold' && e.id === 'h9')) eightCarries++;
+  }
+  assert.ok(nineCarries >= 14, `Pass kommt bei der 9 an: ${nineCarries}/20`);
+  assert.ok(eightCarries >= 18, `Dummy: die 8 trägt selbst: ${eightCarries}/20`);
+  assert.ok(readWon > 0 && readWon < 20, `Täuschung gelingt manchmal: ${readWon}`);
+  assert.throws(() => validateSetPlay(s, { play: 'eight', partner: 'h7', option: 'pass' }), RuleError);
+});
+
+test('Schlussmann: Nach einem Durchbruch rückt die 15 auf den Läufer auf und tackelt, statt im Malfeld zu warten', () => {
+  let tackled = 0, inGoal = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = tenAt(seed, 80, 35);
+    findPlayer(s, 'h10').spd = 8;
+    for (const p of s.players) if (p.team === 'g' && p.n !== 15) { p.x = 70 - (p.n % 4); p.y = 8 + p.n * 3.5; }
+    const fb = findPlayer(s, 'g15'); fb.x = 103; fb.y = 22;
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 90, y: 38 }] });
+    const l = logs(res.events);
+    if (res.state.flags.contact?.def === 'g15' || l.some(t => /Nr\. 15 .*stellt|kommt auf 5 m/.test(t))) tackled++;
+    if (findPlayer(res.state, 'g15').x > TRY || (l.some(t => /Try!/.test(t)) && !res.events.some(e => e.type === 'anim' && e.moves.some(m => m.id === 'g15' && m.x < 100)))) inGoal++;
+  }
+  assert.equal(inGoal, 0, 'die 15 bleibt nicht im Malfeld');
+  assert.ok(tackled >= 9, `Schlussmann stellt oder kommt heran: ${tackled}/12`);
 });
 
 test('Spielzug nach Pass: 9 passt auf 10, die 10 startet den Loop', () => {

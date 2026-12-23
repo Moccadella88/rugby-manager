@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, engineMs, BIP_FACTOR, playRate, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, SCRUM_PUSH_MAX, type TickerLine,
-  colorText, dropKickRange, pickGoPartners, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
+  colorText, dropKickRange, pickGoPartners, eightBreakPartner, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -331,7 +331,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const s = ui.current.state;
     if (!s) return;
     // Spielzug nach Pass: Der zuvor gewählte Empfänger startet ihn
-    const via = ui.current.draft.via, sp: SetPlay = via && sp0.play !== 'pod' && sp0.play !== 'pickgo' ? { ...sp0, via } : sp0;
+    const via = ui.current.draft.via, sp: SetPlay = via && sp0.play !== 'pod' && sp0.play !== 'pickgo' && sp0.play !== 'eight' ? { ...sp0, via } : sp0;
     try { validateSetPlay(s, sp); }
     catch (err) { if (err instanceof RuleError) { say(err.message); return; } throw err; }
     if (ui.current.orders.length) say('Spielzug läuft: Die geplanten Einzelbefehle entfallen.');
@@ -598,6 +598,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       case 'c_offload': return setMode('offload');
       // Passempfänger fängt im Stand: kein Laufweg
       case 'catch': return setOrders(orders.filter(o => !sel.includes(o.player)));
+      case 'play_eight_pass': case 'play_eight_dummy': { setDraft({}); const e = state ? eightBreakPartner(state) : undefined; return e ? sendPlay({ play: 'eight', partner: e.id, option: id === 'play_eight_pass' ? 'pass' : 'dummy' }) : undefined; }
       case 'play_pickgo': { setDraft({}); const pg = state ? pickGoPartners(state)[0] : undefined; return pg ? sendPlay({ play: 'pickgo', partner: pg.id }) : undefined; }
       case 'play_loop': setDraft({}); return setMode('loop');
       case 'play_cross': setDraft({}); return setMode('cross');

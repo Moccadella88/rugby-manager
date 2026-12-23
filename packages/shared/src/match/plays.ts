@@ -106,6 +106,21 @@ export const pickGoPartners = (s: MatchState): PlayerState[] => {
   return p && !p.off ? [p] : [];
 };
 
+/**
+ * Ausbruch der Nr. 8 am Ruck: Die 8 steht hinten am Ruck (gebunden als Letzte oder frei bis 5 m vom Ball),
+ * die 9 hat den Ball und rückt als Anspielstation heraus. Liefert die 8 oder nichts.
+ */
+export const eightBreakPartner = (s: MatchState): PlayerState | undefined => {
+  if (!atRuck(s)) return undefined;
+  const nine = s.players.find(p => p.id === s.carrier);
+  if (!nine || nine.n !== 9) return undefined;
+  const e = s.players.find(p => p.team === 'h' && p.n === 8 && !p.off);
+  if (!e) return undefined;
+  const bound = s.flags.bound ?? [];
+  const lastBound = pickGoPartners(s)[0]?.id === e.id;
+  return lastBound || (!bound.includes(e.id) && dist(e, s.ball) <= 5) ? e : undefined;
+};
+
 /** Empfänger eines Passes, die danach einen Spielzug starten können */
 export function viaReceivers(s: MatchState): PlayerState[] {
   if (!canStartPlay(s)) return [];
@@ -183,6 +198,12 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
     case 'pickgo':
       if (!has(pickGoPartners(s), sp.partner)) throw new RuleError('Pick & Go: Nur der letzte Spieler, der hinten am Ruck gebunden ist, kann den Ball aufnehmen.');
       return { play: 'pickgo', partner: sp.partner };
+    case 'eight': {
+      const e = eightBreakPartner(s);
+      if (!e || e.id !== sp.partner) throw new RuleError('Ausbruch der 8: Nur direkt am Ruck, die 9 hat den Ball und die Nr. 8 steht hinten am Ruck.');
+      if (sp.option !== 'pass' && sp.option !== 'dummy') throw new RuleError('Unbekannte Option.');
+      return { play: 'eight', partner: e.id, option: sp.option };
+    }
     case 'crosskick':
       if (!has(crossKickTargets(s), sp.partner)) throw new RuleError(`Cross-Kick: Der Jäger muss ein Back sein, mindestens ${CROSSKICK_MIN_WIDE} m seitlich vom Kicker, neben oder hinter dem Ball und in Kickweite.`);
       if ((sp.x === undefined) !== (sp.y === undefined) || (sp.x !== undefined && (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)))) throw new RuleError('Cross-Kick: Ungültiges Ziel.');
@@ -217,6 +238,10 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   if (ids.length !== 1 || ids[0] !== s.carrier || !canStartPlay(s)) return [];
   const out: MenuAction[] = [];
   { const pg = pickGoPartners(s)[0]; if (pg) out.push({ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n}, hinten am Ruck)` }); }
+  if (eightBreakPartner(s)) {
+    out.push({ id: 'play_eight_pass', label: '8 bricht aus: Verteidiger binden, Pass auf die 9' });
+    out.push({ id: 'play_eight_dummy', label: '8 bricht aus: Dummy auf die 9, geht selbst' });
+  }
   const pods = activePods(s);
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   // Loop, Crosslauf und Cross-Kick brauchen Platz (kein freier Gegner in 5 m)
