@@ -7,9 +7,10 @@ import {
   COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, careerOffers, createManager, type CountryId, type NewGame, type MgrInput, type MgrOffer,
 } from '@rugby/shared';
 import { loadRoster, saveRoster } from './storage.ts';
+import { StartEditor } from './StartEditor.tsx';
 import { CYCLE_LABEL, IS_TEST, SLOTS, deleteSave, exportCurrent, exportName, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
 
-type View = 'main' | 'new' | 'load' | 'save' | 'settings' | 'file' | 'roster';
+type View = 'main' | 'new' | 'load' | 'save' | 'settings' | 'file' | 'roster' | 'editor';
 
 interface Props {
   /** Aus dem laufenden Spiel geöffnet: „Zurück zum Spiel“ und „Spiel speichern“ */
@@ -49,6 +50,7 @@ export function StartScreen(p: Props) {
             {p.inGame && <button onClick={() => go('save')}>Spiel speichern</button>}
             <button onClick={() => go('file')}>Spielstand als Datei</button>
             <button onClick={() => go('roster')}>Eigene Kader importieren</button>
+            {!p.inGame && <button onClick={() => go('editor')}>Editor: Spieler bearbeiten</button>}
             <button onClick={() => go('settings')}>Einstellungen</button>
             <p className="start-ver">{IS_TEST ? 'Testversion: Änderungen zum Ausprobieren, eigener Speicher' : 'Spielversion'}</p>
           </div>
@@ -60,6 +62,7 @@ export function StartScreen(p: Props) {
         {view === 'save' && <SlotList mode="save" onPick={slot => { const err = p.onSave(slot); setNote(err ?? `Gespeichert in Platz ${slot}.`); }} />}
         {view === 'settings' && <SettingsView s={p.settings} onChange={p.onSettings} />}
         {view === 'roster' && <RosterView />}
+        {view === 'editor' && !p.inGame && <StartEditor />}
         {view === 'file' && <FileView hasCurrent={p.hasCurrent || p.inGame} onImport={text => { const err = p.onImport(text); if (err) setNote(err); }} />}
         {view === 'main' && <p className="start-credit">Flaggen: <a href="https://github.com/twitter/twemoji" target="_blank" rel="noreferrer">Twemoji</a> (CC-BY 4.0)</p>}
       </div>

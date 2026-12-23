@@ -42,3 +42,24 @@ test('Editor: eigene Spieler aus der Kaderdatei neu berechnen', async () => {
   assert.equal(r.club.rt[id].str, sq.players.find(p => p.name === 'Test Prop')!.rt!.str);
   setImported(null);
 });
+
+test('Editor im Startmenü: Kaderdaten bearbeiten, anlegen, entfernen', async () => {
+  const { setImported, baseSquad, rosterSavePlayer, rosterRemovePlayer, draftOfPlayer, presetDraft } = await import('../src/index.ts');
+  setImported(null);
+  const id = 'rhe', sq = baseSquad(id, 'g');
+  const d = draftOfPlayer(sq.players[2]);
+  let r = rosterSavePlayer({}, id, 2, { ...d, name: 'Editiert Eins', rt: { ...d.rt, tck: 61 } });
+  setImported(r.clubs);
+  const after = baseSquad(id, 'g');
+  assert.equal(after.players.length, sq.players.length);
+  assert.equal(after.players[2].name, 'Editiert Eins'); assert.equal(after.players[2].rt!.tck, 61);
+  assert.equal(after.players[5].name, sq.players[5].name);
+  assert.deepEqual(after.players[5].rt, sq.players[5].rt, 'andere Spieler bleiben gleich');
+  r = rosterSavePlayer(r.clubs, id, null, { ...presetDraft(11), name: 'Neuer Flügel', age: 19 });
+  setImported(r.clubs);
+  const b = baseSquad(id, 'g');
+  assert.equal(b.players.length, sq.players.length + 1); assert.equal(b.players.at(-1)!.age, 19);
+  setImported(rosterRemovePlayer(r.clubs, id, r.index));
+  assert.equal(baseSquad(id, 'g').players.length, sq.players.length);
+  setImported(null);
+});

@@ -8,7 +8,7 @@ import { MAX_SQUAD, salaryOf, type SquadPlayer } from '../squad.ts';
 import { COND_BASE, addPlayer, newDev, syncSquad, type Club, type TrainKey } from '../club.ts';
 import { payroll, seasonEnd } from './finance.ts';
 import type { Season } from './season.ts';
-import { baseSquad, importedClub } from './teams.ts';
+import { baseSquad, importedClub, type ImportedClub, type ImportedPlayer } from './teams.ts';
 
 /** Bearbeitbare Angaben eines Spielers (Bewertungen 1–100) */
 export interface PlayerDraft {
@@ -127,4 +127,39 @@ export function refreshFromImport(c: Club, teamId: string): { club: Club; n: num
     return { ...p, ht: q.ht, wt: q.wt, traits: q.traits };
   });
   return { club: syncSquad({ ...c, squad: { ...c.squad, players }, rt, dev }), n };
+}
+
+/* ---------- Editor im Startmenü: Kaderdaten (gelten für neue Spiele, Gegner und Transfermarkt) ---------- */
+
+/** Angaben eines Spielers aus einem Vereinskader (ohne Trainingsstand) */
+export function draftOfPlayer(p: SquadPlayer): PlayerDraft {
+  const rt = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(p.rt?.[k] ?? 50)])) as Ratings;
+  return { name: p.name, natural: p.natural, age: p.age ?? 26, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: COND_BASE[p.natural] ?? 65, kon: 65 };
+}
+
+const exact = (d: PlayerDraft): ImportedPlayer => ({ name: d.name, pos: d.natural, age: d.age, nat: d.nat, rt: { ...d.rt }, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot });
+
+/** Kaderdaten eines Vereins mit allen Spielern, wie sie im Spiel erscheinen (fehlende werden mit ihren genauen Werten ergänzt) */
+function fullEntry(clubs: Record<string, ImportedClub>, id: string): ImportedClub {
+  const cur = clubs[id] ?? importedClub(id);
+  const sq = baseSquad(id, 'g').players;
+  const players = sq.map((p, i) => cur?.players[i] ?? exact(draftOfPlayer(p)));
+  return { ...(cur ?? {}), players };
+}
+
+/** Spieler eines Vereins speichern (index: Platz im Kader, null: neu anlegen). Liefert die neuen Kaderdaten und den Platz. */
+export function rosterSavePlayer(clubs: Record<string, ImportedClub>, id: string, index: number | null, draft: PlayerDraft): { clubs: Record<string, ImportedClub>; index: number } {
+  const d = cleanDraft(draft), e = fullEntry(clubs, id);
+  if (index === null && e.players.length >= MAX_SQUAD) throw new RuleError(`Der Kader ist mit ${MAX_SQUAD} Spielern voll. Entferne zuerst einen Spieler.`);
+  const players = [...e.players], i = index ?? players.length;
+  if (i < 0 || i > players.length) throw new RuleError('Diesen Spieler gibt es nicht.');
+  players[i] = exact(d);
+  return { clubs: { ...clubs, [id]: { ...e, players } }, index: i };
+}
+
+/** Spieler aus den Kaderdaten eines Vereins entfernen (mindestens 30 bleiben) */
+export function rosterRemovePlayer(clubs: Record<string, ImportedClub>, id: string, index: number): Record<string, ImportedClub> {
+  const e = fullEntry(clubs, id);
+  if (e.players.length <= 30) throw new RuleError('Ein Verein braucht mindestens 30 Spieler.');
+  return { ...clubs, [id]: { ...e, players: e.players.filter((_, i) => i !== index) } };
 }

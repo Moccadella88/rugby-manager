@@ -55,7 +55,11 @@ export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); baseCac
 
 /* ---------- Eigene Kader (Import aus einer Datei des Spielers) ---------- */
 
-export interface ImportedPlayer { name: string; pos: number; age?: number; nat?: string; rating?: number }
+export interface ImportedPlayer {
+  name: string; pos: number; age?: number; nat?: string; rating?: number;
+  /** Genaue Werte aus dem Editor (statt der Stärke): Bewertungen 1–100, Größe, Gewicht, starke Hand und Fuß */
+  rt?: Ratings; ht?: number; wt?: number; hand?: 'L' | 'R' | 'B'; foot?: 'L' | 'R' | 'B';
+}
 export interface ImportedClub { name?: string; short?: string; stadium?: string; city?: string; capacity?: number; /** Fester Vereinspokal (euro, challenge, pacific) */ cup?: 'euro' | 'challenge' | 'pacific'; players: ImportedPlayer[] }
 const IMPORTED = new Map<string, ImportedClub>();
 /** Importierte Kader und Vereinsnamen setzen (ersetzt den bisherigen Import) */
@@ -281,6 +285,12 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
   const players: SquadPlayer[] = im.players.slice(0, 45).map((x, i) => {
     const age = x.age ?? guessAge(x.name + t.id, i), nat = x.nat ?? (t.names === 'mix' ? 'fr' : t.names);
     const base = makePlayer({ id: `${side}-${i + 1}`, team: side, name: x.name, nat, natural: x.pos, shift: 0, age, salt: t.id });
+    if (x.rt) {
+      // Im Editor festgelegt: genau diese Werte
+      const rt = { ...x.rt }, ht = x.ht ?? base.ht;
+      const p: SquadPlayer = { ...base, ht, wt: x.wt ?? base.wt, ...(x.hand ? { hand: x.hand } : {}), ...(x.foot ? { foot: x.foot } : {}), ...fromRatings(rt), traits: fitTraits(base.traits, { natural: x.pos, rt, ht, name: x.name }) };
+      return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) };
+    }
     let shift = x.rating ? x.rating - overall(base) : lv + (i < 23 ? 1 : -3), p = base;
     // Einzelwerte stoßen an 1 bzw. 99: nachjustieren, bis der Schnitt passt
     for (let k = 0; k < 8 && shift; k++) {

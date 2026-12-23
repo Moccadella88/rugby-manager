@@ -983,16 +983,15 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 
 ### Nachtrag: Editormodus
 
-- Menüpunkt „Editor“: Spieler des eigenen Kaders bearbeiten (Name, Position, Nation, Alter, Größe, Gewicht, starke Hand und starker Fuß, alle Bewertungen, Kondition und Konstitution) oder neu anlegen.
+- Startmenü „Editor: Spieler bearbeiten“ (nicht im laufenden Spiel): Spieler eines beliebigen Vereins bearbeiten (Name, Position, Nation, Alter, Größe, Gewicht, starke Hand und starker Fuß, alle Bewertungen, Kondition und Konstitution) oder neu anlegen.
 - Jede Position hat eine Voreinstellung der Werte (typischer Profi der Rückennummer, ohne Streuung). Beim Anlegen gilt sie sofort, beim Bearbeiten per Knopf. Die Abweichung davon wird je Wert angezeigt.
-- Das Talent (verdeckter Höchstwert) liegt nie unter dem eingestellten Wert. Neu angelegte Spieler bekommen einen Zweijahresvertrag mit passendem Gehalt; das Gehaltsbudget wächst mit. Höchstens 45 Spieler im Kader.
+- Gespeichert wird in den eigenen Kaderdaten (wie ein Import, genaue Werte statt Stärke). Das gilt für Gegner, Transfermarkt und neue Spiele. Höchstens 45, mindestens 30 Spieler je Verein.
 
 ### Nachtrag: Varianz der Spielerwerte
 
 - Jeder Spieler hat ein persönliches Profil: Sein Anteil an der Stärke je Wert schwankt zwischen 0,45 und 1,55 des Positionsschnitts. Das Grundprofil der Position ist etwas abgemildert, und über 76 steigen Werte nur noch gebremst (weiche Obergrenze), 99 erreicht kaum jemand.
 - Größe und Gewicht streuen stärker (±6 cm, ±8 kg um den Positionsschnitt).
 - Alter: aus der Kaderdatei (für bekannte Spieler aus dem Geburtsjahr), sonst ein festes, zufälliges Alter je Spieler (18 bis 35, meist Mitte 20, Ergänzungsspieler jünger).
-- Im Editor berechnet „Werte aus Kaderdatei neu berechnen“ die eigenen importierten Spieler neu; Frische, Moral, Verträge und Verletzungen bleiben.
 - Die Stärke in der Kaderansicht ist jetzt wie überall nach Position gewichtet.
 
 ### Nachtrag: Stadiontypen
