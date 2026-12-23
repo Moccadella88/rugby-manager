@@ -232,7 +232,7 @@ export function syncFinances(f: Finances, squad: Squad, ages: Record<string, num
  * denn im Sommer kann der Spieler ablösefrei gehen.
  */
 export function marketValue(p: SquadPlayer, age: number, c: Contract | undefined, end: number): number {
-  const q = Math.max(0, overall(p) - 35);
+  const q = Math.max(0, overall(p) - 38);
   const base = 20 + q * q * 0.9;
   const ageF = age <= 21 ? 1.3 : age <= 25 ? 1.2 : age <= 29 ? 1 : age <= 32 ? 0.6 : 0.3;
   const formF = 0.85 + (p.form / 100) * 0.3;
@@ -329,7 +329,7 @@ export function careerOf(p: SquadPlayer, age: number, c: Contract | undefined, e
   const since = c?.since ?? end - 1;
   const start = since - Math.max(0, age - (end - since) - 19);
   const tryRate = p.natural >= 11 ? 0.35 : p.natural >= 9 ? 0.15 : p.natural === 8 || p.natural === 7 ? 0.12 : 0.05;
-  const perYear = clamp(Math.round(8 + (overall(p) - 40) / 3), 4, 22);
+  const perYear = clamp(Math.round(8 + (overall(p) - 43) / 3), 4, 22);
   const steps: CareerStep[] = [];
   let y = start, i = 0;
   // Bis zu fünf Stationen von 1 bis 4 Jahren; die letzte reicht bis zum Wechsel zum eigenen Verein

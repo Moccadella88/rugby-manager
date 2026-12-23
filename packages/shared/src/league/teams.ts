@@ -2,7 +2,7 @@
  * Erfundene Liga mit 14 Vereinen (Größe wie die französische Top 14). Kader mit 40 Spielern werden
  * aus dem Vereinsnamen erzeugt: gleiche Liga ergibt immer dieselben Spieler.
  */
-import { POSITIONS, POSITION_BASE, fromRatings, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
+import { POSITIONS, POSITION_BASE, fromRatings, shiftShare, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
 import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
 import { TRAITS, cleanTraits, fitTraits, traitFits, type TraitId } from '../traits.ts';
 import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
@@ -56,7 +56,7 @@ export function registerTeam(t: LeagueTeam): void { CUSTOM.set(t.id, t); baseCac
 /* ---------- Eigene Kader (Import aus einer Datei des Spielers) ---------- */
 
 export interface ImportedPlayer { name: string; pos: number; age?: number; nat?: string; rating?: number }
-export interface ImportedClub { name?: string; short?: string; players: ImportedPlayer[] }
+export interface ImportedClub { name?: string; short?: string; stadium?: string; city?: string; capacity?: number; /** Fester Vereinspokal (euro, challenge, pacific) */ cup?: 'euro' | 'challenge' | 'pacific'; players: ImportedPlayer[] }
 const IMPORTED = new Map<string, ImportedClub>();
 /** Importierte Kader und Vereinsnamen setzen (ersetzt den bisherigen Import) */
 export function setImported(clubs: Record<string, ImportedClub> | null | undefined): void {
@@ -89,7 +89,11 @@ export const teamById = (id: string): LeagueTeam => {
   const t = LEAGUE_TEAMS.find(x => x.id === id) ?? CUSTOM.get(id) ?? tryGen(id);
   if (!t) throw new Error(`Unbekanntes Team ${id}`);
   const im = IMPORTED.get(id);
-  return im?.name ? { ...t, name: im.name, short: im.short ?? t.short } : t;
+  if (!im) return t;
+  return {
+    ...t, ...(im.name ? { name: im.name, short: im.short ?? t.short } : {}),
+    ...(im.stadium ? { stadium: im.stadium } : {}), ...(im.city ? { city: im.city } : {}), ...(im.capacity ? { capacity: im.capacity } : {}),
+  };
 };
 
 /** Vereine einer Spielklasse (Frankreich, 1. Liga: die bekannte 14er-Liga) */
@@ -219,7 +223,11 @@ export function makePlayer(o: { id: string; team: TeamId; name: string; nat: str
   const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural];
   const ph = physique(natural, name);
   const base = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
-  const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(99, Math.round(v + o.shift + jitter(name, 'lv' + k, 2))))])) as Ratings;
+  // Stärke wächst vor allem in den Werten, auf die es auf der Position ankommt
+  const share = shiftShare(natural);
+  // Tempo ist Körperbau: auch ein Weltklasse-Lock wird nur wenig schneller als ein durchschnittlicher
+  const cap = (k: string, v: number) => (k === 'spd' ? Math.min(v + 8, 99) : 99);
+  const rt = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.max(1, Math.min(cap(k, v), Math.round(v + o.shift * (share[k] ?? 1) + jitter(name, 'lv' + k, 2))))])) as Ratings;
   const h = hashOf(name + (o.salt ?? ''));
   const traits: TraitId[] = [];
   // Nur Fähigkeiten, die zu Position und Werten passen (kein Box-Kick-Spezialist in der Zweiten Reihe)
@@ -247,7 +255,7 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
     const base = makePlayer({ id: `${side}-${i + 1}`, team: side, name: x.name, nat, natural: x.pos, shift: 0, age, salt: t.id });
     let shift = x.rating ? x.rating - overall(base) : lv + (i < 23 ? 1 : -3), p = base;
     // Einzelwerte stoßen an 1 bzw. 99: nachjustieren, bis der Schnitt passt
-    for (let k = 0; k < 4 && shift; k++) {
+    for (let k = 0; k < 8 && shift; k++) {
       p = makePlayer({ id: `${side}-${i + 1}`, team: side, name: x.name, nat, natural: x.pos, shift, age, salt: t.id });
       const miss = x.rating ? x.rating - overall(p) : 0;
       if (!miss) break;

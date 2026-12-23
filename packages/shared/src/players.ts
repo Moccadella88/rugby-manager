@@ -207,6 +207,32 @@ export const POSITION_BASE: Record<number, number[]> = {
   13: [9, 2, 2, 2, 1, 2, 2, 2], 14: [10, 1, 1, 1, 0, 3, 2, 2], 15: [9, 1, 2, 2, 2, 3, 3, 3],
 };
 
+/**
+ * Gewicht der Werte je Rückennummer (Reihenfolge wie RATING_KEYS: Tempo, Kraft, Side-Step, Tackle, Passen, Kicken,
+ * Kicktechnik, Ballsicherheit, Fangen, Disziplin, Übersicht, Kreativität). Bestimmt die Gesamtstärke und wohin
+ * Stärke wächst: Ein starker Lock wird kräftiger und sicherer am Ball, aber kaum schneller.
+ */
+const W_PROP = [0.3, 1.6, 0.3, 1.3, 0.5, 0.2, 0.2, 1.2, 0.6, 1.1, 0.6, 0.4];
+const W_LOCK = [0.35, 1.5, 0.3, 1.3, 0.6, 0.2, 0.2, 1.2, 1.3, 1.1, 0.8, 0.4];
+const W_FLANK = [0.5, 1.3, 0.6, 1.6, 0.8, 0.2, 0.2, 1.3, 1.0, 1.1, 1.0, 0.6];
+const W_CENTRE = [0.7, 1.1, 1.2, 1.3, 1.2, 0.5, 0.4, 1.3, 1.0, 1.0, 1.0, 1.0];
+const W_WING = [0.8, 0.7, 1.5, 0.9, 0.8, 0.5, 0.4, 1.1, 1.3, 0.9, 0.8, 1.1];
+export const POSITION_WEIGHT: Record<number, number[]> = {
+  1: W_PROP, 3: W_PROP,
+  2: [0.35, 1.4, 0.4, 1.3, 0.8, 0.2, 0.3, 1.2, 1.0, 1.1, 0.8, 0.5],
+  4: W_LOCK, 5: W_LOCK, 6: W_FLANK, 7: W_FLANK,
+  8: [0.5, 1.4, 0.8, 1.3, 0.9, 0.2, 0.2, 1.4, 1.1, 1.0, 1.0, 0.7],
+  9: [0.7, 0.6, 1.0, 0.9, 1.6, 1.0, 0.8, 1.1, 1.0, 1.0, 1.4, 1.2],
+  10: [0.6, 0.5, 1.0, 0.8, 1.5, 1.5, 1.4, 1.0, 1.0, 1.0, 1.5, 1.4],
+  12: W_CENTRE, 13: W_CENTRE, 11: W_WING, 14: W_WING,
+  15: [0.75, 0.7, 1.3, 1.0, 1.1, 1.1, 0.9, 1.1, 1.5, 1.0, 1.2, 1.1],
+};
+/** Anteil an einer Stärkeänderung je Wert (Mittel 1) */
+export function shiftShare(natural: number): Record<string, number> {
+  const w = POSITION_WEIGHT[natural] ?? RATING_KEYS.map(() => 1), m = w.reduce((a, b) => a + b, 0) / w.length;
+  return Object.fromEntries(RATING_KEYS.map((k, i) => [k, w[i] / m]));
+}
+
 export function makeSquad(team: TeamId, names: string[]): PlayerDef[] {
   return names.slice(0, 15).map((name, i) => {
     const n = i + 1;

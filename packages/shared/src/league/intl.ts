@@ -1,5 +1,5 @@
 /**
- * Internationale Wettbewerbe einer Saison: Vereinspokale (Europapokal, Euro-Challenge, Pazifik-Pokal) und
+ * Internationale Wettbewerbe einer Saison: Vereinspokale (Europapokal, Euro-Challenge, Super Rugby) und
  * Länderturniere (Six Nations, Rugby-Europameisterschaft, alle vier Jahre die Weltmeisterschaft).
  * Vereinspokale: Gruppen zu sechs, vier Gruppenspiele an den spielfreien Wochenenden der Liga im Dezember und Januar,
  * dann Viertelfinale, Halbfinale und Finale. Spielt der eigene Verein mit, stehen seine Spiele als Ansetzungen
@@ -9,7 +9,7 @@ import { Rng } from '../rng.ts';
 import type { Club } from '../club.ts';
 import { CUPS, NATIONAL_TEAMS, countryOfTeam, eraStrength, nationLabel, type CupId, type NationCup, type Title } from './history.ts';
 import { COUNTRIES, type CountryId } from './world.ts';
-import { teamById, tierTeamIds } from './teams.ts';
+import { importedClub, teamById, tierTeamIds } from './teams.ts';
 
 export type CompId = CupId | NationCup;
 export interface IMatch { id: string; date: string; home: string; away: string; round: string; group?: number; ko?: boolean; h?: number; a?: number; th?: number; ta?: number; decided?: string }
@@ -55,10 +55,22 @@ export function entrants(cup: CupId, year: number, own?: { country: CountryId; o
   for (const [c, n] of Object.entries(QUOTA[cup]) as [CountryId, number][]) {
     if (!COUNTRIES.some(x => x.id === c)) continue;
     const ids = own && own.country === c ? own.order : tierTeamIds(c, 1).map(id => ({ id, s: eraStrength(id, c, 1, year) })).sort((a, b) => b.s - a.s).map(x => x.id);
-    const skip = cup === 'challenge' ? (QUOTA.euro[c] ?? 0) : 0;
-    out.push(...ids.slice(skip, skip + n));
+    out.push(...pick(cup, c, ids));
   }
   return out;
+}
+
+/** Feste Teilnehmer aus einem Kader-Import (z. B. die echten Super-Rugby-Teams) kommen zuerst, dann nach Rangfolge */
+function pick(cup: CupId, c: CountryId, ids: string[]): string[] {
+  const fixed = (id: string) => importedClub(id)?.cup;
+  const take = (k: CupId, from: string[]) => {
+    // Vereine mit festem Pokal: nur in diesem Pokal, dafür immer
+    const n = QUOTA[k][c] ?? 0, mine = from.filter(id => fixed(id) === k);
+    return [...mine, ...from.filter(id => !fixed(id))].slice(0, Math.max(n, mine.length));
+  };
+  if (cup !== 'challenge') return take(cup, ids);
+  const euro = new Set(take('euro', ids));
+  return take('challenge', ids.filter(id => !euro.has(id)));
 }
 
 /** Gruppen zu sechs (gesetzt nach Stärke, Schlange) */

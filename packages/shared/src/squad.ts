@@ -1,4 +1,4 @@
-import { POSITIONS, fromRatings, jitter, physique, mentalBase, ratingsFrom, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
+import { POSITIONS, POSITION_WEIGHT, RATING_KEYS, fromRatings, jitter, physique, mentalBase, ratingsFrom, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
 import { RuleError } from './match/rules.ts';
 import { SAMPLE_TRAITS, fitTraits } from './traits.ts';
 
@@ -75,12 +75,15 @@ function makeSquadPlayers(team: TeamId, rows: Row[]): SquadPlayer[] {
   });
 }
 
-/** Durchschnitt der Bewertungen eines Spielers (1–100) */
+/** Gesamtstärke eines Spielers (1–100): Bewertungen gewichtet nach seiner Position (ohne Position: Durchschnitt) */
 export const overall = (p: PlayerStats): number => {
   const r = p.rt;
   if (!r) return 50;
-  const v = Object.values(r);
-  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+  const w = POSITION_WEIGHT[(p as { natural?: number }).natural ?? 0];
+  if (!w) { const v = Object.values(r); return Math.round(v.reduce((a, b) => a + b, 0) / v.length); }
+  let a = 0, b = 0;
+  RATING_KEYS.forEach((k, i) => { const v = r[k]; if (v !== undefined) { a += v * w[i]; b += w[i]; } });
+  return Math.round(a / b);
 };
 
 /**
@@ -88,7 +91,8 @@ export const overall = (p: PlayerStats): number => {
  * Stammspieler und erfahrene Spieler bekommen etwas mehr, junge Ergänzungsspieler wenig.
  */
 export function salaryOf(p: PlayerStats, age: number, regular: boolean): number {
-  const q = Math.max(0, overall(p) - 30);
+  // Gesamtstärke nach Position liegt etwa 3 Punkte über dem alten Durchschnitt aller Werte
+  const q = Math.max(0, overall(p) - 33);
   const base = 35 + q * q * 0.22;
   const exp = age < 22 ? 0.6 : age < 25 ? 0.85 : age > 32 ? 0.9 : 1;
   return Math.round((base * exp * (regular ? 1.15 : 0.9)) / 5) * 5;

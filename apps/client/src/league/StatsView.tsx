@@ -81,8 +81,13 @@ function RunView({ run, user }: { run: CompRun; user: string }) {
 export function StatsView({ season, club }: { season: Season; club: Club }) {
   const [tab, setTab] = useState<Tab>('comps');
   const runs = season.intl ?? [];
-  const [runId, setRunId] = useState<string>(() => (runs.find(r => r.kind === 'club' && r.groups.flat().includes(season.user)) ?? runs[0])?.id ?? '');
-  const [cup, setCup] = useState<CupId>('euro');
+  const myCountry = season.league?.country ?? 'fr';
+  // Zuerst der Wettbewerb mit dem eigenen Verein, sonst der Vereinspokal des eigenen Landes
+  const [runId, setRunId] = useState<string>(() => (runs.find(r => r.kind === 'club' && r.groups.flat().includes(season.user))
+    ?? runs.find(r => r.kind === 'club' && CUPS.find(c => c.id === r.id)?.countries.includes(myCountry)) ?? runs[0])?.id ?? '');
+  // Vereinspokale: zuerst der Pokal, in dem der eigene Verein spielt (sonst der seines Landes)
+  const [cup, setCup] = useState<CupId>(() => (runs.find(r => r.kind === 'club' && r.groups.flat().includes(season.user))?.id as CupId | undefined)
+    ?? CUPS.find(c => c.countries.includes(myCountry))?.id ?? 'euro');
   const [nat, setNat] = useState<NationCup>('wc');
   const others = teamsOf(season).filter(id => id !== season.user);
   const [opp, setOpp] = useState(others[0] ?? '');

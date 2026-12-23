@@ -923,9 +923,9 @@ Umgesetzt in `packages/shared/src/league/planner.ts` und `sponsors.ts`, Oberflä
 
 ## Internationale Wettbewerbe
 
-- Vereinspokale: Europapokal (24 Erstligisten aus Frankreich, England, Irland, Wales, Schottland und Italien), Euro-Challenge (die nächsten 24, dazu Georgien) und Pazifik-Pokal (Neuseeland, Australien, Fidschi, Japan).
+- Vereinspokale: Europapokal (24 Erstligisten aus Frankreich, England, Irland, Wales, Schottland und Italien), Euro-Challenge (die nächsten 24, dazu Georgien) und Super Rugby (Neuseeland, Australien, Fidschi, Japan).
 - Startplätze: In der ersten Saison nach Vereinsstärke, danach nach der Abschlusstabelle der eigenen Liga (Meister zuerst).
-- Ablauf: Gruppen zu sechs (gesetzt nach Stärke), vier Gruppenspiele an den ligafreien Wochenenden im Dezember und Januar. Die beiden Besten jeder Gruppe (Pazifik-Pokal: die vier Besten) spielen Viertelfinale, Halbfinale und Finale (Februar und März).
+- Ablauf: Gruppen zu sechs (gesetzt nach Stärke), vier Gruppenspiele an den ligafreien Wochenenden im Dezember und Januar. Die beiden Besten jeder Gruppe (Super Rugby: die vier Besten) spielen Viertelfinale, Halbfinale und Finale (Februar und März).
 - Gruppenpunkte wie in der Liga: Sieg 4, Remis 2, Offensivbonus bei mindestens drei Versuchen mehr, Defensivbonus bei höchstens fünf Punkten Rückstand. K.-o.-Spiele werden bei Gleichstand entschieden (Versuche, dann Heimrecht).
 - Eigene Pokalspiele stehen im Kalender und werden wie Ligaspiele gespielt oder simuliert; alle anderen Spiele werden kurz berechnet.
 - Länderturniere: Six Nations jedes Jahr im Februar und März (fünf Spieltage, Grand Slam bei fünf Siegen), Rugby-Europameisterschaft (zwei Gruppen zu vier, Halbfinale, Finale), Weltmeisterschaft 2027, 2031 … mit 24 Mannschaften (sechs Gruppen zu vier, die beiden Besten und die vier besten Dritten im Achtelfinale).
@@ -968,3 +968,9 @@ Drei kleine Arcade-Spiele, deren Umfang sich nach dem Ausbau im Hauptspiel richt
 ## Hinweise
 
 Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twitter/twemoji), als Schrift aus dem Paket country-flag-emoji-polyfill.
+
+### Nachtrag: Gesamtstärke nach Position, Stadien und feste Pokale im Import
+
+- Die Gesamtstärke eines Spielers gewichtet die Werte nach seiner Position (beim Prop zählen Kraft, Tackle und Ballsicherheit viel, Kicken kaum). Stärke wächst vor allem in diesen Werten; Tempo steigt höchstens um 8 Punkte über den Positionswert.
+- Kader-Import: optional `stadion`, `stadt` und `plaetze` (500 bis 100.000) je Verein, gilt für neue Spielstände. `wettbewerb` („Europapokal“, „Euro-Challenge“ oder „Super Rugby“) setzt einen Verein fest in diesen Pokal.
+- Der Pazifik-Pokal heißt jetzt Super Rugby. Die Statistik öffnet mit dem Pokal, in dem der eigene Verein spielt.

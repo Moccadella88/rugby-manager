@@ -28,7 +28,7 @@ export interface CupDef { id: CupId; name: string; short: string; info: string; 
 export const CUPS: CupDef[] = [
   { id: 'euro', name: 'Europapokal', short: 'EP', info: '24 Vereine aus Frankreich, England, Irland, Schottland, Wales und Italien. Vier Gruppen zu sechs, je vier Gruppenspiele im Dezember und Januar, die beiden Besten jeder Gruppe spielen Viertelfinale, Halbfinale und Finale.', countries: ['fr', 'en', 'ie', 'sc', 'wa', 'it'], tier: 1, half: 'top' },
   { id: 'challenge', name: 'Euro-Challenge', short: 'EC', info: 'Der zweite europäische Vereinspokal für die übrigen Erstligisten, gleiches Format.', countries: ['fr', 'en', 'ie', 'sc', 'wa', 'it', 'ge'], tier: 1, half: 'bottom' },
-  { id: 'pacific', name: 'Pazifik-Pokal', short: 'PP', info: 'Die besten Vereine aus Neuseeland, Australien, Fidschi und Japan: zwei Gruppen zu sechs, die vier Besten jeder Gruppe im Viertelfinale.', countries: ['nz', 'au', 'fj', 'jp'], tier: 1, half: 'all' },
+  { id: 'pacific', name: 'Super Rugby', short: 'SR', info: 'Die besten Vereine aus Neuseeland, Australien, Fidschi und Japan: zwei Gruppen zu sechs, die vier Besten jeder Gruppe im Viertelfinale.', countries: ['nz', 'au', 'fj', 'jp'], tier: 1, half: 'all' },
 ];
 export const cupById = (id: CupId): CupDef => CUPS.find(c => c.id === id)!;
 
