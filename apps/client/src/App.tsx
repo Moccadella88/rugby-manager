@@ -242,7 +242,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   };
   let body: JSX.Element;
   if (page === 'training') {
-    body = <TrainingView club={club} matchDays={matchDaysOf(season)} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(base, Math.floor(Math.random() * 2 ** 31)))} />;
+    body = <TrainingView club={club} matchDays={matchDaysOf(season)} onPlayer={(id, t) => openPlayer(id, t)} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(base, Math.floor(Math.random() * 2 ** 31)))} />;
   } else if (page === 'table') body = <TableView season={season} />;
   else if (page === 'fixtures') body = <FixturesView season={season} />;
   else if (page === 'year') body = <YearView season={season} club={club} onChange={(s2, c2) => { setSeason(s2); if (c2 !== club) setClub(c2); }} />;

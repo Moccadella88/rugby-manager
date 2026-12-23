@@ -896,3 +896,11 @@ td.bad{color:#ff8a8a}
 .ed-alt-list{display:flex;flex-wrap:wrap;gap:4px}
 .lu-all td.l,.lu-all th.l{text-align:left}
 .lu-all td,.lu-all th{padding:5px 6px}
+/* Sondertraining */
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.sp-list{list-style:none;padding:0;margin:4px 0 10px;display:grid;gap:6px}
+.sp-list li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.sp-list .bad{border-color:#c0392b88}
+.sp-n{align-items:center}
+.pd-links .on{border-color:var(--acc);color:var(--acc)}
+.sp-cur{border:1px solid var(--ln);border-radius:10px;padding:8px 12px;margin-bottom:10px}

@@ -2,13 +2,14 @@ import { useState, type JSX } from 'react';
 import {
   MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, type TalkKind, STAT_LABELS, answerOffer, bonusWorth, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
   marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentOf, teamById, yearsLeft,
+  goalLabel, setSpecial, specialOptions, specialRate, stopSpecial, SPECIAL_COST, SPECIAL_FRESH, SPECIAL_MAX, TRAITS, TRAIN_LABEL, type SpecialGoal, type TrainKey,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
 } from '@rugby/shared';
 import { FormChip, OvrChip } from '../lineup/LineupView.tsx';
 import { TraitList } from '../ui/TraitChips.tsx';
 
-export type PlayerTab = 'overview' | 'ratings' | 'form' | 'morale' | 'contract' | 'history';
-const TABS: [PlayerTab, string][] = [['overview', 'Übersicht'], ['ratings', 'Werte'], ['form', 'Form & Fitness'], ['morale', 'Moral'], ['contract', 'Vertrag'], ['history', 'Vereinshistorie']];
+export type PlayerTab = 'overview' | 'ratings' | 'form' | 'special' | 'morale' | 'contract' | 'history';
+const TABS: [PlayerTab, string][] = [['overview', 'Übersicht'], ['ratings', 'Werte'], ['form', 'Form & Fitness'], ['special', 'Sondertraining'], ['morale', 'Moral'], ['contract', 'Vertrag'], ['history', 'Vereinshistorie']];
 
 const T = (v: number) => `${v.toLocaleString('de-DE')} T€`;
 const club$ = (c: Season) => { try { return teamById(c.user).name; } catch { return 'Eigener Verein'; } };
@@ -82,6 +83,8 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
     );
   } else if (tab === 'contract') {
     body = <ContractTab season={season} fin={fin} p={p} age={age} morale={d?.morale ?? 60} onFin={onFin} onFinance={onFinance} />;
+  } else if (tab === 'special') {
+    body = <SpecialTab season={season} club={{ ...club, fin }} p={p} onClub={onClub} />;
   } else if (tab === 'morale') {
     body = <MoraleTab season={season} club={club} p={p} onClub={onClub} />;
   } else if (tab === 'history') {
@@ -246,6 +249,67 @@ function MoraleTab({ season, club, p, onClub }: { season: Season; club: Club; p:
         {(Object.keys(TALK_LABEL) as TalkKind[]).map(k => <button key={k} className="ghost" onClick={() => talk(k)}>{TALK_LABEL[k]}</button>)}
       </div>
       <p className="muted">Loben wirkt, wenn er in Form ist. Kritik stachelt Kämpfer und Musterprofis an, kränkt aber Diven. Ein Einsatzversprechen hilft sofort, muss aber in drei Spielen mit mindestens 40 Minuten eingelöst werden. Perspektive zeigen wirkt vor allem bei jungen Spielern.</p>
+      {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
+    </div>
+  );
+}
+
+/** Sondertraining: zusätzliche Einheiten für eine Spezialität, gegen eine Schwäche, für einen Wert oder die schwache Seite */
+function SpecialTab({ season, club, p, onClub }: { season: Season; club: Club; p: SquadPlayer; onClub: (c: Club) => void }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const cur = club.special?.[p.id];
+  const [n, setN] = useState(cur?.sessions ?? 2);
+  const [key, setKey] = useState<TrainKey | ''>('');
+  const o = specialOptions(club, p.id), d = club.dev[p.id];
+  const busy = Object.keys(club.special ?? {}).length;
+  const start = (g: SpecialGoal, sessions = n) => {
+    try { onClub(setSpecial(club, p.id, g, sessions, season.date)); setMsg({ ok: true, text: `${goalLabel(g)}: ${sessions} Zusatzeinheit${sessions === 1 ? '' : 'en'} pro Woche ab sofort.` }); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Das ging nicht.' }); }
+  };
+  const rate = cur ? specialRate(club, season, p.id, cur) : 0;
+  const weeks = cur && cur.goal.kind !== 'value' && rate > 0 ? Math.ceil((100 - cur.progress) / rate) : null;
+  const pick = (g: SpecialGoal, label: string, info: string, cls = '') => (
+    <li key={label}><button className={`ghost sm${cls}`} onClick={() => start(g)}>{label}</button> <small className="muted">{info}</small></li>
+  );
+  return (
+    <div className="panel">
+      <h2>Sondertraining</h2>
+      <p className="muted">Zusätzlich zum Vereinstraining: {SPECIAL_COST} T€ und etwa {SPECIAL_FRESH} % Frische je Einheit, abgerechnet am Sonntag. Wie schnell es geht, hängt von Alter, Moral, Trainingsfleiß und dem passenden Trainer im Stab ab. Höchstens {SPECIAL_MAX} Spieler gleichzeitig (gerade {busy}).</p>
+      {cur ? (
+        <div className="sp-cur">
+          <p className="pd-big">🎯 {goalLabel(cur.goal)}</p>
+          {cur.goal.kind !== 'value'
+            ? <div className="st"><span>Fortschritt</span><i><em style={{ width: `${Math.max(2, cur.progress)}%` }} /></i><b>{Math.round(cur.progress)} %</b></div>
+            : <p>Bisher +{cur.progress.toFixed(1).replace('.', ',')} auf {TRAIN_LABEL[cur.goal.key]}.</p>}
+          <p className="muted">{cur.sessions} Zusatzeinheit{cur.sessions === 1 ? '' : 'en'} pro Woche · {cur.sessions * SPECIAL_COST} T€ pro Woche{weeks !== null ? ` · etwa ${weeks} Woche${weeks === 1 ? '' : 'n'} bis zum Ziel (${rate.toLocaleString('de-DE')} % pro Woche)` : ''}{d?.injury ? ' · ruht, solange er verletzt ist' : ''}</p>
+          <div className="pd-links">
+            {[1, 2, 3].map(k => <button key={k} className={`ghost sm${cur.sessions === k ? ' on' : ''}`} onClick={() => { setN(k); start(cur.goal, k); }}>{k}× pro Woche</button>)}
+            <button className="ghost sm" onClick={() => { onClub(stopSpecial(club, p.id)); setMsg({ ok: true, text: 'Sondertraining beendet. Der Fortschritt geht verloren.' }); }}>Beenden</button>
+          </div>
+        </div>
+      ) : <p>Gerade kein Sondertraining.</p>}
+      <h3>{cur ? 'Ziel wechseln' : 'Neues Sondertraining'}</h3>
+      <div className="pd-links sp-n"><small className="muted">Einheiten pro Woche</small>{[1, 2, 3].map(k => <button key={k} className={`ghost sm${n === k ? ' on' : ''}`} aria-pressed={n === k} onClick={() => setN(k)}>{k}×</button>)}</div>
+      <div className="sp-grid">
+        <div>
+          <h4>Spezialität entwickeln</h4>
+          {o.develop.length ? <ul className="sp-list">{o.develop.map(t => pick({ kind: 'trait', trait: t }, TRAITS[t].label, TRAITS[t].info))}</ul>
+            : <p className="muted">{(p.traits ?? []).filter(t => !TRAITS[t].weak).length >= 3 ? 'Er hat schon drei Stärken.' : 'Keine Spezialität passt gerade zu Position und Werten.'}</p>}
+        </div>
+        <div>
+          <h4>Schwäche abtrainieren</h4>
+          {o.fix.length ? <ul className="sp-list">{o.fix.map(t => pick({ kind: 'fix', trait: t }, TRAITS[t].label, TRAITS[t].info, ' bad'))}</ul> : <p className="muted">Keine Schwächen.</p>}
+          <h4>Wert gezielt verbessern</h4>
+          <div className="pd-links">
+            <select value={key} aria-label="Wert" onChange={e => setKey(e.target.value as TrainKey)}>
+              <option value="">Wert wählen …</option>
+              {o.values.map((k, i) => <option key={k} value={k}>{TRAIN_LABEL[k]}{i < 3 ? ' (Schwachpunkt für die Position)' : ''}</option>)}
+            </select>
+            <button className="ghost sm" disabled={!key} onClick={() => key && start({ kind: 'value', key })}>Starten</button>
+          </div>
+          {o.weak.length > 0 && <><h4>Schwache Seite</h4><ul className="sp-list">{o.weak.map(w => pick({ kind: 'weak', side: w }, w === 'hand' ? 'Schwache Hand' : 'Schwacher Fuß', `jetzt ${Math.round(d?.weak?.[w] ?? 0)} % ausgeglichen`))}</ul></>}
+        </div>
+      </div>
       {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
     </div>
   );

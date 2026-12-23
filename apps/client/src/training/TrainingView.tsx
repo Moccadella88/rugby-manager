@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, INDIVIDUAL_UNITS, WEEKDAYS, MAX_SESSIONS, presetSchedule,
+  goalLabel, SPECIAL_COST, SPECIAL_FRESH, AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, INDIVIDUAL_UNITS, WEEKDAYS, MAX_SESSIONS, presetSchedule,
   naturalPos, scheduleOf, sessionLabel, setSlotUnit, sessionsPerWeek, talentOf, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
@@ -12,6 +12,8 @@ interface Props {
   onReset: () => void;
   /** Wochentage mit Spiel in der laufenden Woche (0 = Montag) */
   matchDays?: number[];
+  /** Spielerseite öffnen (Reiter Sondertraining) */
+  onPlayer?: (id: string, tab: 'special') => void;
 }
 
 const TRAIN_KEYS = Object.keys(TRAIN_LABEL) as TrainKey[];
@@ -27,7 +29,7 @@ const indFrom = (v: string): Individual | null =>
  * Trainingsseite: Teamplan oder eigene Verteilung, Einzeltraining je Spieler,
  * Kader mit Alter, Kondition, Frische, Konstitution, Talent-Hinweis und Verletzungen, Wochenbericht.
  */
-export function TrainingView({ club, onChange, onLineup, onReset, matchDays = [] }: Props) {
+export function TrainingView({ club, onChange, onLineup, onReset, matchDays = [], onPlayer }: Props) {
   const [err] = useState<string | null>(null);
   const customSum = AREAS.reduce((a, k) => a + (club.custom[k] ?? 0), 0);
   const indCount = Object.keys(club.individual).length;
@@ -195,6 +197,16 @@ export function TrainingView({ club, onChange, onLineup, onReset, matchDays = []
           </div>
         </section>
         <aside>
+          <div className="panel">
+            <h2>Sondertraining</h2>
+            {Object.keys(club.special ?? {}).length ? (
+              <ul className="pd-list">{Object.entries(club.special ?? {}).map(([id, sp]) => {
+                const p = club.squad.players.find(x => x.id === id);
+                return p ? <li key={id}>{onPlayer ? <button className="linkish" onClick={() => onPlayer(id, 'special')}>{p.name}</button> : p.name}: {goalLabel(sp.goal)} · {sp.sessions}× pro Woche{sp.goal.kind !== 'value' ? ` · ${Math.round(sp.progress)} %` : ''}</li> : null;
+              })}</ul>
+            ) : <p className="muted">Niemand im Sondertraining.</p>}
+            <p className="muted">Zusätzliche Einheiten für einzelne Spieler: neue Spezialität, Schwäche abtrainieren, einzelner Wert oder schwache Seite. Anlegen auf der Spielerseite unter „Sondertraining“ ({SPECIAL_COST} T€ und etwa {SPECIAL_FRESH} % Frische je Einheit).</p>
+          </div>
           <div className="panel">
             <h2>Teamwerte</h2>
             <p className="muted">50 ist neutral. Darüber gibt es im Spiel einen Bonus, darunter einen Malus (bis ±1 auf die Probe). Ohne Training sinken die Werte ab der 2. Woche.</p>

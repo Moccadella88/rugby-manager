@@ -20,6 +20,7 @@ import { watchText, type WatchInfo } from './watch.ts';
 import { countryById, type CountryId, type LeagueFormat } from './world.ts';
 import { clubStrength, marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
+import { specialWeek } from './special.ts';
 import { scoutWeek, playerEstimate, estText } from './scout.ts';
 import { moraleWeek } from './morale.ts';
 import { planDay, planWeek, popularityOf, type Planned } from './planner.ts';
@@ -461,6 +462,9 @@ export function advanceDay(season: Season, club0: Club): DayResult {
     push(s, { date: s.date, kind: 'training', title: club.report?.title ?? 'Trainingswoche', text: club.report?.team.length ? club.report.team.join(' · ') : 'Wochenbericht im Training.', pause: false });
   }
   if (dow === 6) {
+    const sp = specialWeek(club, s);
+    club = sp.club;
+    for (const e of sp.events) push(s, e);
     club = youthWeek(club);
     const sw = scoutWeek(club, s);
     club = sw.club;

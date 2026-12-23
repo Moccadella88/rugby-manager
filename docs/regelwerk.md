@@ -1045,3 +1045,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Marktwert in T€ aus Stärke, Alter, Form und Restvertrag; ab Stärke 75 steigt er deutlich steiler (Weltklasse). Bei fremden Spielern erscheint er als Spanne passend zur Scouting-Kenntnis.
 - Kaderseite: Tribüne und „Ganzer Kader“ lassen sich nach Position, Form, Vertragsdauer und Stärke sortieren.
 - Meldungen zu eigenen Spielern (Angebote, Klauseln, Vorverträge, Verletzungen) führen direkt zu Spielerdetails, Vertrag und Angebot.
+
+## Nachtrag: Sondertraining
+
+- Zusätzlich zum Vereinstraining bekommen bis zu 8 Spieler 1 bis 3 Zusatzeinheiten pro Woche (Spielerseite, Reiter „Sondertraining“). Je Einheit 3 T€ und etwa 4 % Frische, abgerechnet am Sonntag; kleines Verletzungsrisiko (0,2 % je Einheit).
+- Ziele: neue Spezialität (passend zu Position und Werten, höchstens drei Stärken, Führungsstärke und Eisenhart nicht trainierbar), Schwäche abtrainieren (Kopfsachen wie Hitzkopf oder Diva dauern länger), einzelner Wert, schwache Hand oder schwacher Fuß.
+- Fortschritt je Einheit: Spezialität 6 %, Schwäche 5 % (Kopfsache 3,5 %), schwache Seite 5 %, mal Alter (bis 21: 1,3, ab 33: 0,5), Moral, Trainingsfleiß (Musterprofi, Trainingsfaul) und Trainer im Stab (Sturm- oder Hintermannschaftstrainer, Athletiktrainer für Kraft, Tempo und Kondition, Sportpsychologe für Kopfsachen: bis +30 %). Ein junger Spieler braucht mit zwei Einheiten etwa sechs bis acht Wochen für eine Spezialität.
+- Verletzte Spieler pausieren. Ist das Ziel erreicht, gibt es eine Meldung und +4 Moral.

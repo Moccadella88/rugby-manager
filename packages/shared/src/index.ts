@@ -51,3 +51,4 @@ export * from './league/arcade.ts';
 export * from './league/parking.ts';
 export * from './league/editor.ts';
 export * from './league/scout.ts';
+export * from './league/special.ts';

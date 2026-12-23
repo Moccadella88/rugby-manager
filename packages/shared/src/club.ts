@@ -188,6 +188,8 @@ export interface Club {
   scout?: import('./league/scout.ts').ScoutState;
   /** Nächste Nummer für im Editor angelegte Spieler (ed1, ed2, …) */
   edNext?: number;
+  /** Sondertraining einzelner Spieler (zusätzlich zum Vereinstraining) */
+  special?: Record<string, import('./league/special.ts').Special>;
 }
 
 /** Besonderer Trainingstag (Jahresplan): Reisetag ohne Training, Trainingslager mit höherem Faktor */
