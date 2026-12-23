@@ -994,3 +994,20 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Alter: aus der Kaderdatei (für bekannte Spieler aus dem Geburtsjahr), sonst ein festes, zufälliges Alter je Spieler (18 bis 35, meist Mitte 20, Ergänzungsspieler jünger).
 - Im Editor berechnet „Werte aus Kaderdatei neu berechnen“ die eigenen importierten Spieler neu; Frische, Moral, Verträge und Verletzungen bleiben.
 - Die Stärke in der Kaderansicht ist jetzt wie überall nach Position gewichtet.
+
+### Nachtrag: Stadiontypen
+
+| Typ | Plätze | Tribüne je Seite |
+|---|---|---|
+| Sportplatz | bis 2.500 (4 offene Kurven à 500 Stehplätze, Stehplatzwall +500) | keine |
+| Kleines Stadion | bis 10.000 | 2.500 |
+| Mittleres Stadion | bis 30.000 | 7.500 |
+| Großes Stadion | bis 50.000 | 12.500 |
+| Modernes Stadion | bis 70.000 | 17.500 |
+| Arena | bis 90.000 | 22.500 |
+
+- Jede der vier Seiten (Haupttribüne West, Gegentribüne Ost, Nord, Süd) hat entweder eine Tribüne oder ist eine offene Kurve mit 500 Stehplätzen.
+- Der Startausbau richtet sich nach der echten Stadiongröße (z. B. Eden Park mit 50.000: Großes Stadion, vier Tribünen, Gastronomie, Videowand, VIP-Logen). Die echte Platzzahl bleibt erhalten.
+- Ein Neubau als größerer Typ baut die Tribünen größer neu (mindestens zwei und so viele, dass das Stadion größer wird als der kleinere Typ).
+- VIP-Logen ab dem großen Stadion (20, 40, 70 Logen; je Loge und Heimspiel 0,8 T€ beim Standardpreis 20 €). Vereinsheim auf dem Vereinsgelände: VIP-Raum (3 T€) und Bankettsaal (8 T€) je Heimspiel.
+- Alte Spielstände werden mit gleicher Platzzahl umgerechnet; vorhandener Ausbau bleibt, soweit der Typ ihn erlaubt.

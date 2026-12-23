@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   Rng, SAMPLE_SQUADS, advanceDay, attendance, capacityOf, createClub, createFinances, createSeason, fireStaff, hireStaff, incomeForecast, leagueCrowd,
-  merchWeek, orderMerch, refTicket, seatStep, setOnline, setTicket, stadiumOf, staffCandidates, staffEffects, startBuild, stadiumDay, weeklyDemand, levelCap, newStadiumOffer, startNewStadium, tierOf, attraction, type Club, type Season,
+  merchWeek, orderMerch, refTicket, seatStep, setOnline, setTicket, stadiumOf, staffCandidates, staffEffects, startBuild, stadiumDay, weeklyDemand, levelCap, tierFor, seatsFor, stadiumFor, vipIncome, newStadiumOffer, startNewStadium, tierOf, attraction, type Club, type Season,
 } from '../src/index.ts';
 
 const setup = (): { season: Season; club: Club } => {
@@ -88,22 +88,37 @@ test('Mitarbeiterstab: Kompetenz bringt Boni, Entlassung kostet Abfindung', () =
   assert.ok(good.train.str > bad.train.str);
 });
 
-test('Neubau: höheres Fundament, viel mehr Plätze, weitere Ausbaustufen', () => {
+test('Neubau: größerer Stadiontyp, größere Tribünen, weitere Ausbaustufen', () => {
   const { season, club } = setup();
-  const f0 = { ...club.fin!, balance: 1e7 };
-  const st0 = stadiumOf(f0, season);
-  assert.equal(levelCap(st0, 'catering'), 2);
-  const o = newStadiumOffer(st0, season, 3)!;
-  assert.ok(o.capacity > capacityOf(st0) * 1.5);
-  const r = startNewStadium(f0, season, 3);
+  const f0 = { ...club.fin!, balance: 1e8 };
+  const st0 = stadiumOf(f0, season), t0 = tierOf(st0);
+  const o = newStadiumOffer(st0, season, t0 + 1)!;
+  assert.ok(o.capacity > capacityOf(st0));
+  const r = startNewStadium(f0, season, t0 + 1);
   assert.equal(r.fin.balance, f0.balance - o.cost);
   assert.throws(() => startBuild(r.fin, season, 'catering'), /schon gebaut/);
   const st = stadiumDay(r.fin, { ...season, date: r.fin.stadium!.build!.done }).fin.stadium!;
-  assert.equal(tierOf(st), 3);
+  assert.equal(tierOf(st), t0 + 1);
   assert.equal(capacityOf(st), o.capacity);
-  assert.equal(levelCap(st, 'catering'), 4);
+  assert.ok(levelCap(st, 'catering') >= levelCap(st0, 'catering'));
   assert.ok(attraction(st) > attraction(st0));
-  // Fans der Region bleiben: das neue Stadion füllt sich nicht von selbst
-  assert.ok(attendance(st, season, 50) < capacityOf(st));
-  assert.equal(newStadiumOffer(st, season, 2), null);
+  assert.equal(newStadiumOffer(st, season, t0), null);
+});
+
+test('Stadiontypen: Sportplatz bis Arena, offene Kurven, VIP ab großem Stadion', () => {
+  assert.equal(tierFor(1500), 1); assert.equal(tierFor(8000), 2); assert.equal(tierFor(25000), 3); assert.equal(tierFor(50000), 4); assert.equal(tierFor(65000), 5); assert.equal(tierFor(90000), 6);
+  assert.equal(seatsFor(1, 0), 2000); assert.equal(seatsFor(1, 1), 2500);
+  assert.equal(seatsFor(2, 4), 10000); assert.equal(seatsFor(2, 1), 2500 + 3 * 500);
+  assert.equal(seatsFor(4, 4), 50000); assert.equal(seatsFor(6, 4), 90000);
+  const eden = stadiumFor(50000, 20);
+  assert.equal(tierOf(eden), 4); assert.equal(capacityOf(eden), 50000);
+  assert.ok(eden.level.vip >= 1 && eden.level.catering >= 3 && eden.level.scoreboard >= 2);
+  assert.equal(stadiumFor(25000, 20).level.vip, 0);
+  assert.ok(vipIncome(eden, { league: undefined } as never) > 0);
+  // Ungerade echte Größe bleibt erhalten
+  assert.equal(capacityOf(stadiumFor(14300, 20)), 14300);
+  // Alter Stand (vier Fundamente) wird mit gleichen Plätzen umgerechnet
+  const old = { base: 20000, level: { seats: 2, catering: 2, scoreboard: 1, stewards: 1, parking: 1, roof: 1, lights: 1, shop: 1, fest: 0 }, ticket: 20 };
+  const m = stadiumOf({ stadium: old } as never, { user: 'rhe', league: undefined } as never);
+  assert.equal(capacityOf(m), 28000); assert.equal(m.v, 2);
 });

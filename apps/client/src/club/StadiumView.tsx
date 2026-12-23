@@ -3,7 +3,7 @@ import { ArcadeTab } from './Arcade.tsx';
 import {
   FACILITIES, FACILITY_DEF, MERCH_DEF, MERCH_ITEMS, ONLINE_FEE, ONLINE_SETUP, RuleError, SHIPPING, attendance, attraction, bulkDiscount, capacityOf, cateringSpend, costScale,
   fanDemand, gameIncome, merchOf, nextLevel, orderCost, orderMerch, popularityOf, refTicket, seatStep, setMerchItem, setOnline, setTicket, stadiumOf, stadiumUpkeep,
-  startBuild, weeklyDemand, STADIUM_TIERS, buildLabel, levelCap, newStadiumOffer, startNewStadium, tierOf, type Club, type Facility, type Finances, type MerchItem, type Season,
+  startBuild, weeklyDemand, STADIUM_TIERS, buildLabel, levelCap, levelsOf, OPEN_SIDE, vipIncome, newStadiumOffer, startNewStadium, tierOf, type Club, type Facility, type Finances, type MerchItem, type Season,
 } from '@rugby/shared';
 
 const T = (v: number) => `${(Math.round(v * 10) / 10).toLocaleString('de-DE')} T€`;
@@ -50,9 +50,9 @@ function BuildTab({ season, fin, run }: { season: Season; fin: Finances; run: (f
       <p className="muted">Jede Einrichtung macht das Stadion attraktiver (zurzeit +{Math.round(attraction(st) * 100)} % Nachfrage) und kostet Betrieb ({T(stadiumUpkeep(st, season))} pro Saison). Bezahlt wird beim Bauauftrag, gebaut wird immer nur an einer Stelle. Mehr Plätze lohnen sich erst, wenn das Stadion oft voll ist; das 3D-Stadion wächst mit.</p>
       {st.build && <p className="warn">Baustelle: {buildLabel(st.build)}, fertig am {dmy(st.build.done)}.</p>}
       <div className="sd-found">
-        <div className="sd-h"><span className="sd-ic" aria-hidden="true">🏗️</span><b>Fundament: {STADIUM_TIERS[tierOf(st) - 1].label}</b><small className="muted">Stufe {tierOf(st)} von {STADIUM_TIERS.length}</small></div>
+        <div className="sd-h"><span className="sd-ic" aria-hidden="true">🏗️</span><b>Stadiontyp: {STADIUM_TIERS[tierOf(st) - 1].label}</b><small className="muted">Stufe {tierOf(st)} von {STADIUM_TIERS.length}</small></div>
         <div className="sd-lv">{STADIUM_TIERS.map((t, i) => <i key={t.label} className={i < tierOf(st) ? 'on' : st.build?.what === 'new' && i === st.build.level - 1 ? 'bau' : ''} title={t.label} />)}</div>
-        <p className="muted">{STADIUM_TIERS[tierOf(st) - 1].info} Ein Neubau auf einem höheren Fundament bringt viel mehr Plätze, mehr Anziehungskraft und schaltet weitere Ausbaustufen frei. Während der Bauzeit wird im alten Stadion gespielt.</p>
+        <p className="muted">{STADIUM_TIERS[tierOf(st) - 1].info} Ein Neubau als größerer Stadiontyp baut die Tribünen größer neu (mindestens zwei), bringt mehr Anziehungskraft und schaltet weitere Ausbaustufen frei. Während der Bauzeit wird im alten Stadion gespielt.</p>
         <div className="sd-new">{STADIUM_TIERS.map((_, i) => newStadiumOffer(st, season, i + 1)).filter(o => o).map(o => (
           <div key={o!.tier} className="sd-newc">
             <b>{o!.label}</b>
@@ -63,12 +63,13 @@ function BuildTab({ season, fin, run }: { season: Season; fin: Finances; run: (f
       </div>
       <div className="sd-grid">
         {FACILITIES.map(k => {
-          const def = FACILITY_DEF[k], lv = st.level[k], nx = nextLevel(st, season, k);
+          const def = { ...FACILITY_DEF[k], levels: levelsOf(st, k) }, lv = st.level[k], nx = nextLevel(st, season, k);
+          if (k === 'vip' && levelCap(st, k) === 0 && tierOf(st) < 4) return null;
           return (
             <div key={k} className="sd-card">
               <div className="sd-h"><FacIcon k={k} /><b>{def.label}</b><small className="muted">Stufe {lv} von {levelCap(st, k)}{levelCap(st, k) < def.levels.length ? ` (bis ${def.levels.length} mit Neubau)` : ''}</small></div>
               <div className="sd-lv">{def.levels.map((l, i) => <i key={l} className={i < lv ? 'on' : st.build?.what === k && i === lv ? 'bau' : i >= levelCap(st, k) ? 'lock' : ''} title={i >= levelCap(st, k) ? `${l} (erst mit Neubau)` : l} />)}</div>
-              <p className="muted">{lv ? `Jetzt: ${def.levels[lv - 1]}. ` : ''}{def.info}{k === 'seats' ? ` ${N(capacityOf(st))} Plätze, je Stufe +${N(seatStep(st))}.` : ` +${Math.round(def.attract * 100)} % Anziehungskraft je Stufe.`}</p>
+              <p className="muted">{lv ? `Jetzt: ${def.levels[lv - 1]}. ` : ''}{def.info}{k === 'seats' ? ` ${N(capacityOf(st))} Plätze${tierOf(st) > 1 ? `, ${4 - lv} offene Kurven mit je ${N(OPEN_SIDE)} Stehplätzen` : ''}${seatStep(st) > 0 && lv < levelCap(st, k) ? `, nächste Stufe +${N(seatStep(st))}` : ''}.` : ` +${Math.round(def.attract * 100)} % Anziehungskraft je Stufe.`}{(k === 'vip' || k === 'heim') && vipIncome(st, season) > 0 ? ` Zurzeit ${T(vipIncome(st, season))} je Heimspiel.` : ''}</p>
               {nx
                 ? <button className="ghost" disabled={!!st.build || nx.cost > fin.balance} onClick={() => run(() => startBuild(fin, season, k as Facility))}>{nx.label}: {T(nx.cost)}, {nx.weeks} Wochen</button>
                 : <small className={levelCap(st, k) < def.levels.length ? 'muted' : 'pd-ok'}>{levelCap(st, k) < def.levels.length ? `Mehr erst mit Neubau (${def.levels[lv]})` : 'Voll ausgebaut'}</small>}
@@ -147,6 +148,6 @@ function MerchTab({ season, fin, pop, run, onFin }: { season: Season; fin: Finan
 
 /** Kleine Symbole für die Einrichtungen */
 function FacIcon({ k }: { k: Facility }) {
-  const map: Record<Facility, string> = { seats: '🏟️', catering: '🍺', scoreboard: '📺', stewards: '🦺', parking: '🅿️', roof: '☂️', lights: '💡', shop: '🛍️', fest: '🎪' };
+  const map: Record<Facility, string> = { seats: '🏟️', catering: '🍺', scoreboard: '📺', stewards: '🦺', parking: '🅿️', roof: '☂️', lights: '💡', shop: '🛍️', vip: '🥂', heim: '🏠', fest: '🎪' };
   return <span className="sd-ic" aria-hidden="true">{map[k]}</span>;
 }

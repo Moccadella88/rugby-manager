@@ -7,7 +7,7 @@ test('Arcade: Stufen aus dem Hauptspiel, Wochengrenze, Verbesserungen', () => {
   const base = createClub(SAMPLE_SQUADS.h, 3);
   const fin = createFinances(base.squad, Object.fromEntries(Object.entries(base.dev).map(([id, d]) => [id, d.age])), s);
   const c = { ...base, fin };
-  assert.equal(arcadeLevel(c, s, 'imbiss'), 1);
+  assert.equal(arcadeLevel(c, s, 'imbiss'), Math.min(3, stadiumOf(fin, s).level.catering));
   assert.equal(arcadeLevel(c, s, 'fest'), 0, 'ohne Festplatz kein Festzelt');
   assert.throws(() => finishShift(c, s, 'fest', { served: 5, missed: 0, coins: 10 }));
   // alter Stand ohne Festplatz: wird mit 0 ergänzt

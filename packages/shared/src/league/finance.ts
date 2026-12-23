@@ -173,6 +173,7 @@ export function incomeForecast(season: Season, fin?: Finances, pop?: number): { 
   return [
     { label: `Zuschauer (${home} Heimspiele, ${g.fans.toLocaleString('de-DE')} von ${capacityOf(st).toLocaleString('de-DE')} im Schnitt, ${String(st.ticket).replace('.', ',')} €)`, amount: r5(g.tickets * home) },
     { label: 'Gastronomie im Stadion', amount: r5(g.catering * home) },
+    ...(g.vip ? [{ label: 'VIP-Logen und Bankett (Vereinsheim)', amount: r5(g.vip * home) }] : []),
     ...sponsorIncome(fin, season),
     { label: `TV-Gelder und Verband${st.level.lights ? ' (mit Flutlicht)' : ''}`, amount: r5(tv * (1 + 0.05 * st.level.lights)) },
   ];
