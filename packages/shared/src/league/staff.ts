@@ -10,8 +10,8 @@ import type { Finances } from './finance.ts';
 import type { Season } from './season.ts';
 import { costScale, stadiumOf } from './stadium.ts';
 
-export type StaffRole = 'head' | 'assistant' | 'forwards' | 'backs' | 'sc' | 'analyst' | 'doctor' | 'physio' | 'psych';
-export const STAFF_ROLES: StaffRole[] = ['head', 'assistant', 'forwards', 'backs', 'sc', 'analyst', 'doctor', 'physio', 'psych'];
+export type StaffRole = 'head' | 'assistant' | 'forwards' | 'backs' | 'sc' | 'analyst' | 'doctor' | 'physio' | 'psych' | 'scout';
+export const STAFF_ROLES: StaffRole[] = ['head', 'assistant', 'forwards', 'backs', 'sc', 'analyst', 'doctor', 'physio', 'psych', 'scout'];
 
 export interface RoleDef { label: string; effect: string; /** Gehaltsgewicht */ pay: number; /** Pflichtstelle (fehlt: Abzug) */ core?: boolean }
 export const ROLE_DEF: Record<StaffRole, RoleDef> = {
@@ -24,6 +24,7 @@ export const ROLE_DEF: Record<StaffRole, RoleDef> = {
   doctor: { label: 'Mannschaftsarzt', effect: 'Kürzere Verletzungsdauer', pay: 1.3, core: true },
   physio: { label: 'Physiotherapeut', effect: 'Weniger Verletzungen, bessere Regeneration', pay: 0.8, core: true },
   psych: { label: 'Sportpsychologe', effect: 'Stimmung der Spieler', pay: 0.7 },
+  scout: { label: 'Scout', effect: 'Beobachtet Gegner oder einzelne Spieler: genauere Werte statt Schätzungen (Spanne von 15 Punkten)', pay: 0.8 },
 };
 
 export interface StaffMember { id: string; name: string; role: StaffRole; skill: number; salary: number; until: number }

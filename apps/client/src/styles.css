@@ -861,3 +861,27 @@ td.bad{color:#ff8a8a}
 @media (max-width:520px){.ed-rt{grid-template-columns:100px 1fr 54px 30px}.ed-name{grid-column:auto}}
 .ed-btns{margin-top:14px}
 .ed-club .swatches{display:flex;flex-wrap:wrap;gap:6px}
+/* Vereins- und Spielerübersicht */
+.info-link{all:unset;cursor:pointer;color:inherit;border-bottom:1px dotted #ffffff55}
+.info-link:hover,.info-link:focus-visible{color:var(--acc);border-bottom-color:var(--acc)}
+.crest.click{cursor:pointer}
+.info-ov{position:fixed;inset:0;z-index:150;background:#000b;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.info-box{position:relative;width:min(980px,100%);background:#121813;border:1px solid var(--ln);border-radius:14px;padding:18px 20px 22px;box-shadow:0 20px 60px #000c}
+.info-x{position:absolute;top:10px;right:10px}
+.info-head{display:flex;gap:14px;align-items:center;margin-bottom:10px;padding-right:40px}
+.info-head h2{margin:0}
+.info-head p{margin:3px 0}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.info-sec{background:#0e130f;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.info-sec h3{margin:6px 0;font-size:15px}
+.info-cmp{width:100%;border-collapse:collapse}
+.info-cmp td,.info-cmp th{padding:4px 6px;text-align:center}
+.info-cmp tbody th{font-weight:400;color:var(--mu)}
+.info-vals{width:100%;border-collapse:collapse}
+.info-vals th{text-align:left;font-weight:400;padding:2px 6px 2px 0;white-space:nowrap}
+.info-vals td{padding:2px 4px;white-space:nowrap}
+.info-vals td:first-of-type{width:100%}
+.info-bar{position:relative;display:block;height:8px;border-radius:4px;background:#ffffff14}
+.info-bar i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.info-scout{display:inline-flex;flex-direction:column;gap:4px}
+.info-squad td,.info-squad th{white-space:nowrap}

@@ -42,7 +42,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
   let body: JSX.Element;
   if (tab === 'sponsors') body = <SponsorsTab season={season} club={club} fin={fin} onFin={onFin} />;
   else if (tab === 'offers') body = <OffersTab season={season} club={club} fin={fin} onClub={onClub} onPlayer={onPlayer} />;
-  else if (tab === 'transfers') body = <MarketTab season={season} club={club} fin={fin} onClub={onClub} />;
+  else if (tab === 'transfers') body = <MarketTab season={season} club={club} fin={fin} onClub={onClub} focus={focus ?? null} />;
   else if (tab === 'contracts') {
     const rows = [...players].sort((a, b) => {
       const ca = fin.contracts[a.id], cb = fin.contracts[b.id];

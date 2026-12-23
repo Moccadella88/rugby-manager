@@ -16,6 +16,7 @@ const hashSeed = (s: string) => { let h = 2166136261; for (const ch of s) h = Ma
 import { KEYS, registerSeason, saveTo, type Settings } from './game/storage.ts';
 import { FinanceView, type FinanceTab } from './finance/FinanceView.tsx';
 import { PlayerPage, type PlayerTab } from './finance/PlayerPage.tsx';
+import { InfoModal, InfoProvider, type InfoTarget } from './info/InfoPanels.tsx';
 import { StadiumView } from './club/StadiumView.tsx';
 import { StatsView } from './league/StatsView';
 import { CareerView } from './league/CareerView.tsx';
@@ -86,6 +87,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   const squad = club.squad;
   const [lineup, setLineup] = useState<Lineup>(() => loadLineup(squad));
   const [page, setPage] = useState<ManagerPage>('season');
+  const [info, setInfo] = useState<InfoTarget | null>(null);
   /** Offenes Trainings-Minispiel */
   const [drill, setDrill] = useState<{ dow: number; index: number; area: Area; date: string } | null>(null);
   // Spielerdetails und Finanzbereich: gewählter Spieler, Reiter und die Seite, von der man kam
@@ -246,7 +248,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   else if (page === 'year') body = <YearView season={season} club={club} onChange={(s2, c2) => { setSeason(s2); if (c2 !== club) setClub(c2); }} />;
   else if (page === 'finance') body = <FinanceView season={season} club={{ ...club, fin }} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onClub={changeClub} onPlayer={openPlayer} onLineup={() => setPage('lineup')} onYouth={() => setPage('youth')} />;
   else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} onClub={changeClub} />;
-  else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} />;
+  else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} club={{ ...club, fin }} onClub={changeClub} />;
   else if (page === 'stats') body = <StatsView season={season} club={club} />;
   else if (page === 'career') body = <CareerView season={season} club={club} onClub={changeClub} onSwitch={o => {
     try { const r = takeJob(mgrOf(club, season), o, season, Math.floor(Math.random() * 2 ** 31)); setRunning(false); onSwitch?.(r.season, r.club); }
@@ -298,7 +300,12 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
         onDone={score => { setClub(applyDrill(live.current.club, drill.dow, drill.index, score)); setDrill(null); }} />
     </Suspense>
   );
-  return <>{nav}{body}{drillView}</>;
+  const infoCtx = {
+    season, club: { ...club, fin }, onClub: changeClub, open: setInfo,
+    onOwnPlayer: (id: string) => { setInfo(null); openPlayer(id); },
+    onMarket: (team: string, name: string) => { setInfo(null); openFinance('transfers', `${team}|${name}`); },
+  };
+  return <InfoProvider value={infoCtx}>{nav}{body}{drillView}<InfoModal target={info} onClose={() => setInfo(null)} /></InfoProvider>;
 }
 
 /** Wochentage (0 = Montag) mit eigenem Spiel in der laufenden Woche */

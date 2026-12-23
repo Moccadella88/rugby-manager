@@ -76,6 +76,6 @@ test('Editor: Vereinsdaten bearbeiten; eigener Verein ersetzt die gewählte Mann
   setImported(null);
   const tier = bottomTier(countryById('de')), ids = tierTeamIds('de', tier);
   const g = startGame({ mode: 'found', club: { name: 'RC Neu', city: 'Neustadt', color: 2, country: 'de', replace: ids[0], stadium: 'Neuer Platz', capacity: 1800 } }, 5);
-  assert.ok(!g.season.teams.includes(ids[0])); assert.ok(g.season.teams.includes(ids.at(-1)!)); assert.ok(g.season.teams.includes('usr'));
+  assert.ok(!g.season.teams!.includes(ids[0])); assert.ok(g.season.teams!.includes(ids.at(-1)!)); assert.ok(g.season.teams!.includes('usr'));
   assert.equal(teamById('usr').stadium, 'Neuer Platz'); assert.equal(teamById('usr').capacity, 1800);
 });

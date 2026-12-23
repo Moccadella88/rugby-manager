@@ -184,6 +184,8 @@ export interface Club {
   popularity?: number;
   /** Arcade-Spiele im Stadion (Imbiss, Festzelt): Taler, Verbesserungen, Wochenbonus */
   arcade?: import('./league/arcade.ts').ArcadeState;
+  /** Scouting: Wissen über fremde Mannschaften und Spieler, laufender Auftrag */
+  scout?: import('./league/scout.ts').ScoutState;
   /** Nächste Nummer für im Editor angelegte Spieler (ed1, ed2, …) */
   edNext?: number;
 }

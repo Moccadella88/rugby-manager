@@ -20,6 +20,7 @@ import { watchText, type WatchInfo } from './watch.ts';
 import type { CountryId } from './world.ts';
 import { clubStrength, marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
+import { scoutWeek, playerEstimate, estText } from './scout.ts';
 import { moraleWeek } from './morale.ts';
 import { planDay, planWeek, popularityOf, type Planned } from './planner.ts';
 import { stadiumDay } from './stadium.ts';
@@ -417,6 +418,9 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   }
   if (dow === 6) {
     club = youthWeek(club);
+    const sw = scoutWeek(club, s);
+    club = sw.club;
+    if (sw.text) push(s, { date: s.date, kind: 'info', title: 'Scoutbericht', text: sw.text, pause: false });
     club = planWeek(club, s);
     const mo = moraleWeek(club, s);
     club = mo.club;
@@ -601,46 +605,50 @@ export interface MatchPreview {
   facts: string[];
 }
 
+/** Vorschau eines Vereins: Tabelle, Form, Stärke, Players to watch (auch für die Vereinsübersicht) */
+export function teamPreview(s: Season, club: Club, id: string, seed = 'info'): TeamPreview {
+  const tbl = table(s), f = { id: seed };
+  const t = teamById(id), pos = tbl.findIndex(x => x.team === id) + 1, row: TableRow = tbl[pos - 1] ?? { team: id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 };
+  const user = id === s.user, squad = user ? club.squad : opponentSquad(id);
+  const n = Math.max(1, row.played);
+  const ratingOf = user ? clubOverall(club) : overall;
+  const out = user ? injuredOf(club) : new Set<string>();
+  const sc = (p: SquadPlayer) => s.scorers[`${id}:${p.id}`] ?? { tries: 0, points: 0 };
+  const avail = squad.players.filter(p => !out.has(p.id));
+  const watch: Watch[] = [];
+  const used = new Set<string>();
+  const ranked = [...avail].sort((a, b) => ratingOf(b) - ratingOf(a));
+  const info = (p: SquadPlayer): WatchInfo => ({ rt: user ? club.rt[p.id] : p.rt, age: user ? club.dev[p.id]?.age : p.age, rank: ranked.indexOf(p) + 1, overall: ratingOf(p), tries: sc(p).tries, points: sc(p).points, seed: f.id });
+  const add = (p: SquadPlayer | undefined, reason: 'tries' | 'kick' | 'best') => {
+    if (!p || used.has(p.id)) return;
+    used.add(p.id);
+    watch.push({ name: p.name, pos: posLabel(p), why: watchText(p, info(p), reason), note: `Stärke ${user ? ratingOf(p) : estText(playerEstimate(club, s, id, p).overall)} · Form ${p.form}` });
+  };
+  const tries = [...avail].sort((a, b) => sc(b).tries - sc(a).tries)[0];
+  if (tries && sc(tries).tries) add(tries, 'tries');
+  const kick = [...avail].sort((a, b) => sc(b).points - sc(b).tries * 5 - (sc(a).points - sc(a).tries * 5))[0];
+  if (kick && sc(kick).points - sc(kick).tries * 5 > 0) add(kick, 'kick');
+  // Die Besten im Kader, je Position nur einer (aus verschiedenen Mannschaftsteilen)
+  const seenPos = new Set<number>();
+  for (const p of ranked) {
+    if (watch.length >= 3) break;
+    if (seenPos.has(p.natural)) continue;
+    seenPos.add(p.natural);
+    add(p, 'best');
+  }
+  if (user) for (const m of s.mods) { const p = squad.players.find(x => x.id === m.player); if (p) watch.push({ name: p.name, pos: posLabel(p), why: m.label, note: [m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konzentration −${Math.abs(m.focus)}` : ''].filter(Boolean).join(', ') }); }
+  return {
+    id, name: t.name, short: t.short, color: t.color, pos, row, form: formOf(s, id).map(x => x.r),
+    pf: Math.round(row.pf / n), pa: Math.round(row.pa / n), tf: Math.round((row.tf / n) * 10) / 10,
+    strength: teamStrength(id, club, s), watch, injured: out.size,
+  };
+
+}
+
 export function matchPreview(s: Season, club: Club, fixtureId: string): MatchPreview {
   const f = s.fixtures.find(x => x.id === fixtureId);
   if (!f) throw new RuleError('Unbekanntes Spiel.');
-  const tbl = table(s);
-  const team = (id: string): TeamPreview => {
-    const t = teamById(id), pos = tbl.findIndex(x => x.team === id) + 1, row: TableRow = tbl[pos - 1] ?? { team: id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 };
-    const user = id === s.user, squad = user ? club.squad : opponentSquad(id);
-    const n = Math.max(1, row.played);
-    const ratingOf = user ? clubOverall(club) : overall;
-    const out = user ? injuredOf(club) : new Set<string>();
-    const sc = (p: SquadPlayer) => s.scorers[`${id}:${p.id}`] ?? { tries: 0, points: 0 };
-    const avail = squad.players.filter(p => !out.has(p.id));
-    const watch: Watch[] = [];
-    const used = new Set<string>();
-    const ranked = [...avail].sort((a, b) => ratingOf(b) - ratingOf(a));
-    const info = (p: SquadPlayer): WatchInfo => ({ rt: user ? club.rt[p.id] : p.rt, age: user ? club.dev[p.id]?.age : p.age, rank: ranked.indexOf(p) + 1, overall: ratingOf(p), tries: sc(p).tries, points: sc(p).points, seed: f.id });
-    const add = (p: SquadPlayer | undefined, reason: 'tries' | 'kick' | 'best') => {
-      if (!p || used.has(p.id)) return;
-      used.add(p.id);
-      watch.push({ name: p.name, pos: posLabel(p), why: watchText(p, info(p), reason), note: `Stärke ${ratingOf(p)} · Form ${p.form}` });
-    };
-    const tries = [...avail].sort((a, b) => sc(b).tries - sc(a).tries)[0];
-    if (tries && sc(tries).tries) add(tries, 'tries');
-    const kick = [...avail].sort((a, b) => sc(b).points - sc(b).tries * 5 - (sc(a).points - sc(a).tries * 5))[0];
-    if (kick && sc(kick).points - sc(kick).tries * 5 > 0) add(kick, 'kick');
-    // Die Besten im Kader, je Position nur einer (aus verschiedenen Mannschaftsteilen)
-    const seenPos = new Set<number>();
-    for (const p of ranked) {
-      if (watch.length >= 3) break;
-      if (seenPos.has(p.natural)) continue;
-      seenPos.add(p.natural);
-      add(p, 'best');
-    }
-    if (user) for (const m of s.mods) { const p = squad.players.find(x => x.id === m.player); if (p) watch.push({ name: p.name, pos: posLabel(p), why: m.label, note: [m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konzentration −${Math.abs(m.focus)}` : ''].filter(Boolean).join(', ') }); }
-    return {
-      id, name: t.name, short: t.short, color: t.color, pos, row, form: formOf(s, id).map(x => x.r),
-      pf: Math.round(row.pf / n), pa: Math.round(row.pa / n), tf: Math.round((row.tf / n) * 10) / 10,
-      strength: teamStrength(id, club, s), watch, injured: out.size,
-    };
-  };
+  const team = (id: string): TeamPreview => teamPreview(s, club, id, f.id);
   const home = team(f.home), away = team(f.away);
   const d = home.strength.overall - away.strength.overall + HOME_EDGE;
   const pHome = 1 / (1 + Math.exp(-d / 4)), draw = 0.04;

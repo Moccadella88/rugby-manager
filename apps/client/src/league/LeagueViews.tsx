@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PlayerLink, TeamLink, useInfo } from '../info/InfoPanels.tsx';
 import { NavIcon, type NavIconName } from './NavIcon.tsx';
 import { FullscreenButton } from '../game/Fullscreen.tsx';
 import { teamsOf,
@@ -26,8 +27,10 @@ export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage
 
 /** Wappen: Kürzel auf der Vereinsfarbe */
 export function Crest({ id, big }: { id: string; big?: boolean }) {
-  const t = teamById(id);
-  return <span className={`crest${big ? ' big' : ''}`} style={{ background: t.color }} aria-hidden="true">{t.short}</span>;
+  const t = teamById(id), ctx = useInfo();
+  if (!ctx) return <span className={`crest${big ? ' big' : ''}`} style={{ background: t.color }} aria-hidden="true">{t.short}</span>;
+  return <span className={`crest click${big ? ' big' : ''}`} style={{ background: t.color }} role="button" tabIndex={-1} title={`Übersicht: ${t.name}`}
+    onClick={e => { e.stopPropagation(); ctx.open({ kind: 'team', id }); }}>{t.short}</span>;
 }
 
 const resultText = (f: Fixture) => (f.result ? `${f.result.h}:${f.result.a}` : '–:–');
@@ -179,7 +182,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
           {next && (
             <div className="panel">
               <h2>Nächstes Spiel</h2>
-              <p className="nx"><Crest id={next.home} /> {teamById(next.home).name}<br /><Crest id={next.away} /> {teamById(next.away).name}</p>
+              <p className="nx"><Crest id={next.home} /> <TeamLink id={next.home} /><br /><Crest id={next.away} /> <TeamLink id={next.away} /></p>
               <p className="muted">{longDate(next.date)} · {fixtureLabel(next)}</p>
             </div>
           )}
@@ -224,7 +227,7 @@ function MiniTable({ season }: { season: Season }) {
       <tbody>
         {show.map(({ r, i }, k) => (
           <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length)?.cls ?? ''}${k > 0 && show[k - 1].i !== i - 1 ? ' gap' : ''}`}>
-            <td>{i + 1}</td><td><Crest id={r.team} /> {teamById(r.team).short}</td><td>{r.played}</td><td><b>{r.points}</b></td>
+            <td>{i + 1}</td><td><Crest id={r.team} /> <TeamLink id={r.team} short /></td><td>{r.played}</td><td><b>{r.points}</b></td>
           </tr>
         ))}
       </tbody>
@@ -251,7 +254,7 @@ export function TableView({ season }: { season: Season }) {
             <tbody>
               {tbl.map((r, i) => (
                 <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length)?.cls ?? ''}`} title={zone(i + 1, tbl.length)?.label}>
-                  <td>{i + 1}</td><td className="tn"><Crest id={r.team} /> {teamById(r.team).name}</td><td>{r.played}</td><td>{r.won}</td><td>{r.drawn}</td><td>{r.lost}</td>
+                  <td>{i + 1}</td><td className="tn"><Crest id={r.team} /> <TeamLink id={r.team} /></td><td>{r.played}</td><td>{r.won}</td><td>{r.drawn}</td><td>{r.lost}</td>
                   <td>{r.pf}</td><td>{r.pa}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td><td>{r.tf}</td><td>{r.bonus}</td><td><b>{r.points}</b></td><td><FormChips form={formOf(season, r.team).map(x => x.r)} /></td>
                 </tr>
               ))}
@@ -288,9 +291,9 @@ export function FixturesView({ season: s0 }: { season: Season }) {
           <ul className="fx">
             {fs.map(f => (
               <li key={f.id} className={isUserFixture(season, f) ? 'me' : ''}>
-                <span className="fx-t r"><span>{teamById(f.home).name}</span> <Crest id={f.home} /></span>
+                <span className="fx-t r"><span><TeamLink id={f.home} /></span> <Crest id={f.home} /></span>
                 <b className="fx-s">{resultText(f)}</b>
-                <span className="fx-t"><Crest id={f.away} /> <span>{teamById(f.away).name}</span></span>
+                <span className="fx-t"><Crest id={f.away} /> <span><TeamLink id={f.away} /></span></span>
                 <small>{f.result ? `Versuche ${f.result.th}:${f.result.ta}${f.result.decided ? ` · ${f.result.decided}` : ''}` : teamById(f.home).stadium}</small>
               </li>
             ))}
@@ -386,7 +389,7 @@ export function PreviewView({ season, club, busy, error, onLineup, onStart, onTi
               {[pv.home, pv.away].map(t => (
                 <div key={t.id}>
                   <h3><Crest id={t.id} /> {t.short}</h3>
-                  <ul>{t.watch.map((w, i) => <li key={i}><b>{w.name}</b> <small>{w.pos}</small><br />{w.why}{w.note ? <em> · {w.note}</em> : null}</li>)}</ul>
+                  <ul>{t.watch.map((w, i) => <li key={i}><PlayerLink team={t.id} name={w.name}><b>{w.name}</b></PlayerLink> <small>{w.pos}</small><br />{w.why}{w.note ? <em> · {w.note}</em> : null}</li>)}</ul>
                   {t.injured > 0 && <p className="muted">{t.injured} Spieler verletzt</p>}
                 </div>
               ))}
@@ -408,7 +411,7 @@ function TeamHead({ t, side }: { t: TeamPreview; side: string }) {
   return (
     <div className="pv-team">
       <Crest id={t.id} big />
-      <h2>{t.name}</h2>
+      <h2><TeamLink id={t.id} /></h2>
       <small>{side}{t.row.played ? ` · Platz ${t.pos} · ${t.row.points} Punkte` : ' · Saisonstart'}</small>
       <FormChips form={t.form} />
     </div>

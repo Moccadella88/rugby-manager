@@ -1022,3 +1022,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 
 - Der Editor im Startmenü hat zwei Bereiche: „Verein“ (Name, Kürzel, Stadt, Stadion, Plätze, Vereinsfarbe, fester Wettbewerb) und „Spieler“.
 - „Eigenen Verein gründen“: Erst wählst du die Mannschaft der untersten Liga, die dein Verein ersetzt. Danach geht es direkt in den Editor für Verein und Kader, dann weiter zum Managerprofil.
+
+## Nachtrag: Vereins- und Spielerübersicht, Scouting
+
+- Ein Klick auf einen Vereinsnamen oder ein Wappen (Tabelle, Spielplan, Kalender, Spielvorschau, Statistik, Transfermarkt) öffnet die Vereinsübersicht: Teamwerte, Spielstil, Players to watch, Historie (Titel, Direktvergleich, Legenden) und Kader. Steht ein Spiel gegen diesen Verein an, erscheint oben der Vergleich wie in der Spielvorschau.
+- Ein Klick auf einen Spieler öffnet die Spielerübersicht mit Werten, Besonderheiten, Saisonstatistik und Aktionen (Scout ansetzen, Transfermarkt). Eigene Spieler öffnen die Spielerseite mit Gespräch, Vertrag und Verlängerung.
+- Werte fremder Spieler und Vereine sind geschätzt: Ohne Kenntnis ist die Spanne 15 Punkte breit, der echte Wert liegt sicher darin. Mit wachsender Kenntnis schrumpft die Spanne bis auf den exakten Wert.
+- Scout (Mitarbeiter, Gehalt 0,8): Spielbeobachtung eines Vereins steigert die Vereinskenntnis pro Woche um 25 % plus bis 30 % je nach Können, Spielerfokus steigert die Spielerkenntnis um 35 % plus bis 40 %, der Verein selbst wird dabei nur um 5 bis 10 % genauer. Der Spielstil wird ab 25 %, Besonderheiten eines Spielers ab 50 % Kenntnis sichtbar. Spielerkenntnis ist mindestens 60 % der Vereinskenntnis.

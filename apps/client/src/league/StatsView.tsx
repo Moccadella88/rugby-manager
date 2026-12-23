@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { TeamLink } from '../info/InfoPanels.tsx';
 import { useState } from 'react';
 import {
   CUPS, NATION_CUPS, clubLegends, clubTitles, compTeamName, countryById, cupTitles, groupTable, headToHead, leagueTitles, mWinner, nationLabel, nationTitles,
@@ -8,10 +10,11 @@ type Tab = 'comps' | 'league' | 'cups' | 'nations' | 'club' | 'h2h';
 const TABS: [Tab, string][] = [['comps', 'Diese Saison'], ['league', 'Liga'], ['cups', 'Vereinspokale'], ['nations', 'Nationen'], ['club', 'Verein'], ['h2h', 'Direktvergleich']];
 
 const clubName = (id: string) => { try { return teamById(id).name; } catch { return id; } };
+const clubLink = (id: string): ReactNode => <TeamLink id={id}>{clubName(id)}</TeamLink>;
 const shortD = (iso: string) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
 
 /** Siegerliste mit Rekordsiegern */
-function TitleList({ titles, name, user }: { titles: Title[]; name: (id: string) => string; user?: string }) {
+function TitleList({ titles, name, user }: { titles: Title[]; name: (id: string) => ReactNode; user?: string }) {
   const rec = recordWinners(titles).filter(r => r.titles > 0);
   return (
     <div className="st-grid">
@@ -108,14 +111,14 @@ export function StatsView({ season, club }: { season: Season; club: Club }) {
       </>
     );
   } else if (tab === 'league') {
-    body = <><p className="muted">Alle Meister der {lg.name} seit 2001/02 und die Saisons deiner Karriere.</p><TitleList titles={leagueTitles(lg.country, lg.tier, hist)} name={clubName} user={season.user} /></>;
+    body = <><p className="muted">Alle Meister der {lg.name} seit 2001/02 und die Saisons deiner Karriere.</p><TitleList titles={leagueTitles(lg.country, lg.tier, hist)} name={clubLink} user={season.user} /></>;
   } else if (tab === 'cups') {
     const def = CUPS.find(c => c.id === cup)!;
     body = (
       <>
         <div className="btns lu-top"><select value={cup} onChange={e => setCup(e.target.value as CupId)} aria-label="Pokal">{CUPS.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         <p className="muted">{def.info}</p>
-        <TitleList titles={cupTitles(cup, hist)} name={clubName} user={season.user} />
+        <TitleList titles={cupTitles(cup, hist)} name={clubLink} user={season.user} />
       </>
     );
   } else if (tab === 'nations') {
@@ -152,7 +155,7 @@ export function StatsView({ season, club }: { season: Season; club: Club }) {
         <div className="btns lu-top"><select value={opp} onChange={e => setOpp(e.target.value)} aria-label="Gegner">{others.map(id => <option key={id} value={id}>{clubName(id)}</option>)}</select></div>
         {h && (
           <div className="panel">
-            <h2>{clubName(season.user)} gegen {clubName(opp)}</h2>
+            <h2>{clubName(season.user)} gegen <TeamLink id={opp} /></h2>
             <div className="st-fx">
               <span>{h.games} Spiele</span><span className="ok">{h.won} Siege</span><span>{h.drawn} Remis</span><span className="bad">{h.lost} Niederlagen</span><span>Punkte {h.pf}:{h.pa}</span>
             </div>

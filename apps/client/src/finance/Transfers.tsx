@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { PlayerLink, TeamLink } from '../info/InfoPanels.tsx';
 import {
-  COUNTRIES, NATIONS, POSITIONS, RuleError, bonusWorth, loanIn, loanMinShare, moveDemand, natFlag, natName, ownStrength, respondOffer, signPlayer, talkPlayer, askOf, expiring, preContractTime, transferMarket, transferWindow,
+  COUNTRIES, NATIONS, POSITIONS, RuleError, estText, playerEstimate, bonusWorth, loanIn, loanMinShare, moveDemand, natFlag, natName, ownStrength, respondOffer, signPlayer, talkPlayer, askOf, expiring, preContractTime, transferMarket, transferWindow,
   type Club, type Finances, type MarketPlayer, type PlayerBonus, type OfferAction, type Season,
 } from '@rugby/shared';
 
@@ -62,7 +63,7 @@ export function OffersTab({ season, club, fin, onClub, onPlayer }: { season: Sea
 }
 
 /** Weltweiter Transfermarkt: filtern, Ablöse verhandeln, Vertrag anbieten oder ausleihen */
-export function MarketTab({ season, club, fin, onClub }: { season: Season; club: Club; fin: Finances; onClub: (c: Club) => void }) {
+export function MarketTab({ season, club, fin, onClub, focus }: { season: Season; club: Club; fin: Finances; onClub: (c: Club) => void; focus?: string | null }) {
   const all = useMemo(() => transferMarket(season, fin), [season, fin]);
   const own = useMemo(() => ownStrength(club), [club]);
   const [grp, setGrp] = useState(0);
@@ -70,7 +71,10 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
   const [land, setLand] = useState('');
   const [maxFee, setMaxFee] = useState(0);
   const [onlyLoan, setOnlyLoan] = useState(false);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(() => (focus ? all.find(m => `${m.club}|${m.p.name}` === focus)?.key ?? null : null));
+  const missing = !!focus && !all.some(m => `${m.club}|${m.p.name}` === focus);
+  /** Stärke fremder Spieler nur geschätzt (Scouting macht sie genauer) */
+  const est = (m: MarketPlayer) => estText(playerEstimate({ ...club, fin }, season, m.club ?? 'fa', m.p).overall);
   const [fee, setFee] = useState<number | null>(null);
   const [years, setYears] = useState(2);
   const [sal, setSal] = useState<number | null>(null);
@@ -97,6 +101,7 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
     <div className="panel">
       <h2>Transfermarkt</h2>
       <p className="muted">{win.text}. Spieler von Vereinen aus {COUNTRIES.length} Ländern (außerhalb deiner Liga) und vereinslose Spieler, die jederzeit unterschreiben dürfen. Die Auswahl wechselt jede Woche. Budget: {T(fin.transferBudget)} Ablöse, Kader {club.squad.players.length} Spieler.</p>
+      {missing && <p className="muted">Dieser Spieler steht derzeit nicht auf dem Transfermarkt. Sein Verein gibt ihn nicht ab.</p>}
       <div className="tr-filter">
         <select value={grp} onChange={e => setGrp(Number(e.target.value))} aria-label="Position">{GROUPS.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select>
         <select value={nat} onChange={e => setNat(e.target.value)} aria-label="Nationalität">
@@ -116,9 +121,9 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
           <thead><tr><th>Spieler</th><th>Pos.</th><th>Alter</th><th>Stärke</th><th>Verein</th><th>Marktwert</th><th>Ablöse</th><th></th></tr></thead>
           <tbody>{list.map(m => (
             <tr key={m.key} className={m.key === sel ? 'focus' : ''}>
-              <td title={natName(m.p.nat)}>{natFlag(m.p.nat)} {m.p.name}</td>
-              <td>{POSITIONS[m.p.natural - 1]}</td><td>{m.age}</td><td>{m.ovr}</td>
-              <td>{m.clubName}</td><td>{T(m.value)}</td><td>{m.club ? T(m.ask) : 'ablösefrei'}{m.loan && <small className="tag-m"> leihbar</small>}</td>
+              <td title={natName(m.p.nat)}>{natFlag(m.p.nat)} {m.club ? <PlayerLink team={m.club} name={m.p.name} /> : m.p.name}</td>
+              <td>{POSITIONS[m.p.natural - 1]}</td><td>{m.age}</td><td>{est(m)}</td>
+              <td>{m.club ? <TeamLink id={m.club} /> : m.clubName}</td><td>{T(m.value)}</td><td>{m.club ? T(m.ask) : 'ablösefrei'}{m.loan && <small className="tag-m"> leihbar</small>}</td>
               <td><button className="ghost sm" onClick={() => pick(m)}>Verhandeln ▸</button></td>
             </tr>))}</tbody>
         </table>
@@ -126,7 +131,7 @@ export function MarketTab({ season, club, fin, onClub }: { season: Season; club:
       {!list.length && <p className="muted">Niemand passt zu diesem Filter.</p>}
       {mp && (
         <div className="tr-deal" aria-label={`Verhandlung mit ${mp.p.name}`}>
-          <h3>{natFlag(mp.p.nat)} {mp.p.name} · {POSITIONS[mp.p.natural - 1]} · {mp.age} Jahre · Stärke {mp.ovr}</h3>
+          <h3>{natFlag(mp.p.nat)} {mp.p.name} · {POSITIONS[mp.p.natural - 1]} · {mp.age} Jahre · Stärke {est(mp)}</h3>
           <p className="muted">{natName(mp.p.nat)} · {mp.p.ht} cm, {mp.p.wt} kg · {mp.clubName}{mp.club ? `, Vertrag noch ${mp.years} Jahr${mp.years === 1 ? '' : 'e'}` : ''} · Marktwert {T(mp.value)}</p>
           <div className="pd-nego">
             <strong className="tr-step">1. Vertrag mit dem Spieler{talk?.agreed ? ' ✓' : ''}</strong>

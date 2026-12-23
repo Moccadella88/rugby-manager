@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import {
   ROLE_DEF, RuleError, STAFF_ROLES, extendStaff, fireStaff, hireStaff, memberOf, severance, staffCandidates, staffEffects, staffOf, staffPayroll,
-  type Finances, type Season, type StaffRole,
+  scoutOf, setScoutTask, taskLabel, type Club, type Finances, type Season, type StaffRole,
 } from '@rugby/shared';
+import { ScoutReports } from '../info/InfoPanels.tsx';
 
 const T = (v: number) => `${Math.round(v).toLocaleString('de-DE')} T€`;
 const pc = (f: number) => `${f >= 1 ? '+' : '−'}${Math.abs(Math.round((f - 1) * 100))} %`;
 const AREA_LABEL: Record<string, string> = { cond: 'Kondition', str: 'Kraft', speed: 'Schnelligkeit', contact: 'Kontakt', ball: 'Ballhandling', kick: 'Kicken', set: 'Standards', setplay: 'Spielzüge', pod: 'Pods' };
-const ICON: Record<StaffRole, string> = { head: '📋', assistant: '🧢', forwards: '💪', backs: '🏉', sc: '🏋️', analyst: '🎥', doctor: '🩺', physio: '💆', psych: '🧠' };
+const ICON: Record<StaffRole, string> = { head: '📋', assistant: '🧢', forwards: '💪', backs: '🏉', sc: '🏋️', analyst: '🎥', doctor: '🩺', physio: '💆', psych: '🧠', scout: '🔭' };
 
 /** Kompetenz als Balken mit Wort */
 const skillWord = (v: number) => (v >= 80 ? 'Spitzenklasse' : v >= 65 ? 'stark' : v >= 50 ? 'solide' : v >= 35 ? 'schwach' : 'unerfahren');
 
 /** Mitarbeiterstab: Stellen, Kompetenzen, Boni, Bewerber */
-export function StaffView({ season, fin, onFin }: { season: Season; fin: Finances; onFin: (f: Finances) => void }) {
+export function StaffView({ season, fin, onFin, club, onClub }: { season: Season; fin: Finances; onFin: (f: Finances) => void; club?: Club; onClub?: (c: Club) => void }) {
   const st = staffOf(fin, season), fx = staffEffects(st);
   const [open, setOpen] = useState<StaffRole | null>(null);
   const [years, setYears] = useState(2);
@@ -77,6 +78,17 @@ export function StaffView({ season, fin, onFin }: { season: Season; fin: Finance
               })}
             </div>
           </div>
+          {club && (
+            <div className="panel">
+              <h2>🔭 Scouting</h2>
+              {memberOf(st, 'scout') ? <>
+                <p>{scoutOf(club).task ? <>Scout {memberOf(st, 'scout')!.name} {taskLabel(scoutOf(club).task!)}. Der Bericht kommt jeweils sonntags.</> : <>Scout {memberOf(st, 'scout')!.name} hat gerade keinen Auftrag. Klicke auf einen Verein oder Spieler und wähle dort „Scout“.</>}</p>
+                {scoutOf(club).task && onClub && <div className="btns"><button className="ghost" onClick={() => onClub(setScoutTask(club, season, null))}>Auftrag beenden</button></div>}
+              </> : <p className="muted">Ohne Scout kennst du die Werte fremder Spieler nur als Spanne von 15 Punkten. Ein Scout beobachtet Spiele einer Mannschaft (Spielstil, Teamwerte, alle Spannen etwas kleiner) oder einzelne Spieler (sehr genau).</p>}
+              <h3>Berichte</h3>
+              <ScoutReports club={club} />
+            </div>
+          )}
         </section>
       </main>
     </>
