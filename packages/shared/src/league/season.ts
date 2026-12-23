@@ -63,6 +63,8 @@ export interface Fixture {
   comp?: CompId;
   label?: string;
   ko?: boolean;
+  /** Freundschaftsspiel (Jahresplan): zählt nicht für Tabelle und Form */
+  friendly?: boolean;
 }
 
 export type EventKind = 'match' | 'results' | 'training' | 'player' | 'stage' | 'info';
@@ -417,7 +419,7 @@ export function zone(pos: number, size = 14, format?: LeagueFormat): { label: st
 
 /** Letzte Ergebnisse eines Teams, neueste zuletzt: S (Sieg), U (Unentschieden), N (Niederlage) */
 export function formOf(s: Season, team: string, n = 5): { r: 'S' | 'U' | 'N'; f: Fixture }[] {
-  return s.fixtures.filter(f => f.result && (f.home === team || f.away === team)).sort((a, b) => a.date.localeCompare(b.date)).slice(-n).map(f => {
+  return s.fixtures.filter(f => f.result && !f.friendly && (f.home === team || f.away === team)).sort((a, b) => a.date.localeCompare(b.date)).slice(-n).map(f => {
     const w = winner(f);
     return { r: w === null ? 'U' : w === team ? 'S' : 'N', f };
   });

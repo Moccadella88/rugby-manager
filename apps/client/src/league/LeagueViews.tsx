@@ -357,7 +357,7 @@ export function PreviewView({ season, club, busy, error, onLineup, onStart, onTi
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>Spielvorschau</h1><p>{STAGE_LABEL[f.stage]}{f.stage === 'league' ? ` ${f.round}` : ''} · {longDate(f.date)} · {pv.venue.stadium}, {pv.venue.city} ({pv.venue.capacity.toLocaleString('de-DE')} Plätze)</p></div>
+        <div className="ttl"><h1>Spielvorschau</h1><p>{fixtureLabel(f)} · {longDate(f.date)} · {pv.venue.stadium}, {pv.venue.city} ({pv.venue.capacity.toLocaleString('de-DE')} Plätze)</p></div>
         <div className="btns lu-top">
           <button className="ghost" onClick={onLineup}>Aufstellung</button>
           {due && <>

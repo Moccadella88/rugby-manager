@@ -10,8 +10,10 @@ import { RuleError } from '../match/rules.ts';
 import type { Rng } from '../rng.ts';
 import type { Club, TrainOpts } from '../club.ts';
 import type { Finances } from './finance.ts';
-import { addDays, isUserFixture, weekday, type PlayerMod, type Season, type SeasonEvent } from './season.ts';
-import { teamById } from './teams.ts';
+import { addDays, isUserFixture, teamStrength, weekday, type PlayerMod, type Season, type SeasonEvent } from './season.ts';
+import { isTeam, teamById, tierTeamIds } from './teams.ts';
+import { clubStrength } from './transfers.ts';
+import { countryById } from './world.ts';
 
 type Ev = Omit<SeasonEvent, 'id'>;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -72,10 +74,63 @@ export const CLUB_EVENTS: Record<ClubEventId, ClubEventDef> = {
   gala: { label: 'Sponsorenabend', cost: 10, spirit: 0, popularity: 1, sponsor: 0.05, info: 'Abend mit Partnern und Werbekunden: Sponsorenangebote der nächsten 60 Tage 5 % besser.' },
 };
 
+/* ---------- Freundschaftsspiele und Turniere ---------- */
+export type MatchPlanId = 'friendly_home' | 'friendly_away' | 'tour_host' | 'tour_away' | 'sevens_cup' | 'sevens_fun';
+export interface MatchPlanDef {
+  label: string;
+  /** Turniertage */
+  days: number;
+  /** Kosten (Erstliga-Maßstab, tiefere Ligen günstiger) */
+  cost: number;
+  /** Feste Einnahme (Antrittsgeld, Eintritt und Catering beim eigenen Turnier) */
+  income?: number;
+  /** Preisgeld für Platz 1, 2, 3 */
+  prize?: number[];
+  /** Gegner wählen: ein echtes Spiel im Spielplan (Vorschau, live oder simuliert) */
+  match?: 'home' | 'away';
+  /** 7er-Turnier: nur im Sommer (Juni bis August), 12 Spieler */
+  sevens?: boolean;
+  /** Teilnehmer: Frische, Stimmung (Tage), Mannschaftsgefühl, Popularität */
+  fresh: number;
+  morale: number;
+  moraleDays: number;
+  spirit: number;
+  popularity: number;
+  /** Teams im Turnier */
+  field?: number;
+  info: string;
+}
+export const MATCH_PLANS: Record<MatchPlanId, MatchPlanDef> = {
+  friendly_home: { label: 'Freundschaftsspiel (Heim)', days: 1, cost: 2, match: 'home', fresh: 0, morale: 0, moraleDays: 0, spirit: 1, popularity: 1, info: 'Testspiel im eigenen Stadion gegen einen Verein deiner Wahl. Gespielt wird wie ein Ligaspiel (Vorschau, live oder simuliert), mit Zuschauereinnahmen. Zählt nicht für die Tabelle.' },
+  friendly_away: { label: 'Freundschaftsspiel (auswärts)', days: 1, cost: 4, income: 3, match: 'away', fresh: 0, morale: 0, moraleDays: 0, spirit: 1, popularity: 0, info: 'Testspiel beim Gegner: Antrittsgeld, Reisekosten, Spielpraxis. Zählt nicht für die Tabelle.' },
+  tour_host: { label: 'Vorbereitungsturnier ausrichten', days: 1, cost: 12, income: 22, field: 4, fresh: -14, morale: 2, moraleDays: 5, spirit: 2, popularity: 3, info: 'Vier Mannschaften im eigenen Stadion, kurze Spiele (2 × 20 Minuten). Eintritt und Catering, Popularität +3. Kostet Frische wie ein Spiel.' },
+  tour_away: { label: 'Einladungsturnier (15er)', days: 1, cost: 6, prize: [10, 5, 2], field: 6, fresh: -14, morale: 2, moraleDays: 5, spirit: 2, popularity: 1, info: 'Turnier eines anderen Vereins mit sechs Mannschaften: Spielpraxis gegen neue Gegner, Preisgeld für die ersten drei.' },
+  sevens_cup: { label: '7er-Meisterschaft', days: 2, cost: 5, prize: [12, 6, 3], sevens: true, field: 12, fresh: -12, morale: 4, moraleDays: 10, spirit: 3, popularity: 2, info: 'Nur im Sommer: die nationale 7er-Meisterschaft an einem Wochenende mit zwölf Vereinen. Tempo zählt. Preisgeld, Popularität, gute Stimmung bei den zwölf Spielern.' },
+  sevens_fun: { label: 'Spaß-7er-Turnier', days: 2, cost: 2, sevens: true, field: 16, fresh: -18, morale: 7, moraleDays: 14, spirit: 5, popularity: 1, info: 'Nur im Sommer: Beach- oder Festivalturnier mit Zeltlager und Party. Weniger Erholung (Frische −18), dafür Moral +7 für zwei Wochen bei den Teilnehmern und Mannschaftsgefühl +5.' },
+};
+/** Name des Turniers je Land (7er-Meisterschaft) */
+export const matchPlanTitle = (s: Pick<Season, 'league'>, type: MatchPlanId): string =>
+  type === 'sevens_cup' ? ((s.league?.country ?? 'fr') === 'de' ? 'Deutsche 7er-Meisterschaft' : `7er-Meisterschaft ${countryById(s.league?.country ?? 'fr').name}`) : MATCH_PLANS[type].label;
+const SUMMER = [6, 7, 8];
+/** Wer fährt mit: die Besten (7er: die schnellsten) oder die Ergänzungsspieler (Stammkräfte schonen) */
+export type PlanSquad = 'best' | 'fringe';
+
+/** Gegner für Freundschaftsspiele: Vereine des eigenen Landes, alle Ligen */
+export function friendlyOpponents(s: Season): { id: string; name: string; tier: number }[] {
+  const c = countryById(s.league?.country ?? 'fr'), out: { id: string; name: string; tier: number }[] = [];
+  for (let t = 1; t <= c.tiers.length; t++) for (const id of tierTeamIds(c.id, t)) if (id !== s.user) out.push({ id, name: teamById(id).name, tier: t });
+  return out;
+}
+
 export interface Planned {
   id: number;
-  kind: 'camp' | 'event';
-  type: CampId | ClubEventId;
+  kind: 'camp' | 'event' | 'match';
+  type: CampId | ClubEventId | MatchPlanId;
+  /** Freundschaftsspiel: Gegner; Turnier: angezeigter Name */
+  opp?: string;
+  title?: string;
+  /** Turnier: wer mitfährt */
+  squad?: PlanSquad;
   /** Erster Tag (bei Lagern mit Anreise: der Anreisetag) */
   start: string;
   /** Tage im Lager ohne Reisetage (Ereignis: 1) */
@@ -87,11 +142,13 @@ export interface Planned {
 export type PlanRole = 'out' | 'camp' | 'back' | 'event';
 export const ROLE_TEXT: Record<PlanRole, string> = { out: 'Anreise', camp: 'Trainingslager', back: 'Abreise', event: 'Ereignis' };
 
-export const planLabel = (p: Pick<Planned, 'kind' | 'type'>): string => (p.kind === 'camp' ? CAMPS[p.type as CampId].label : CLUB_EVENTS[p.type as ClubEventId].label);
+export const planLabel = (p: Pick<Planned, 'kind' | 'type'> & { title?: string; opp?: string }): string =>
+  p.kind === 'camp' ? CAMPS[p.type as CampId].label : p.kind === 'match' ? (p.title ?? MATCH_PLANS[p.type as MatchPlanId].label) + (p.opp ? ` gegen ${teamById(p.opp).name}` : '') : CLUB_EVENTS[p.type as ClubEventId].label;
 
 /** Alle Tage eines Plans mit ihrer Rolle */
 export function planDays(p: Pick<Planned, 'kind' | 'type' | 'start' | 'days'>): { date: string; role: PlanRole }[] {
   if (p.kind === 'event') return [{ date: p.start, role: 'event' }];
+  if (p.kind === 'match') return Array.from({ length: Math.max(1, p.days) }, (_, i) => ({ date: addDays(p.start, i), role: 'event' as PlanRole }));
   const t = CAMPS[p.type as CampId].travel, out: { date: string; role: PlanRole }[] = [];
   let k = 0;
   for (let i = 0; i < t; i++) out.push({ date: addDays(p.start, k++), role: 'out' });
@@ -111,6 +168,7 @@ export function plannedOn(s: Season, date: string): { plan: Planned; role: PlanR
 export function planCost(s: Season, kind: Planned['kind'], type: string, days: number): number {
   const tier = s.league?.tier ?? 1, scale = tier <= 1 ? 1 : tier === 2 ? 0.7 : 0.45;
   if (kind === 'camp') { const c = CAMPS[type as CampId]; return Math.round(c.costDay * (days + 2 * c.travel) * scale); }
+  if (kind === 'match') return Math.max(1, Math.round(MATCH_PLANS[type as MatchPlanId].cost * scale));
   return Math.max(1, Math.round(CLUB_EVENTS[type as ClubEventId].cost * scale));
 }
 
@@ -121,10 +179,14 @@ export const seasonLast = (s: Season): string => s.fixtures.reduce((a, f) => (f.
 export function checkPlan(s: Season, kind: Planned['kind'], type: string, start: string, days = 1): { cost: number; days: { date: string; role: PlanRole }[] } {
   if (kind === 'camp' && !(type in CAMPS)) throw new RuleError('Unbekanntes Trainingslager.');
   if (kind === 'event' && !(type in CLUB_EVENTS)) throw new RuleError('Unbekanntes Ereignis.');
+  if (kind === 'match' && !(type in MATCH_PLANS)) throw new RuleError('Unbekanntes Spiel oder Turnier.');
+  const md = kind === 'match' ? MATCH_PLANS[type as MatchPlanId] : null;
+  if (md) days = md.days;
+  if (md?.sevens && /^\d{4}-\d{2}-\d{2}$/.test(start) && (!SUMMER.includes(Number(start.slice(5, 7))) || !SUMMER.includes(Number(addDays(start, md.days - 1).slice(5, 7))))) throw new RuleError('7er-Turniere gibt es nur im Sommer (Juni bis August), außerhalb der normalen Saison.');
   if (kind === 'camp' && !CAMP_LENGTHS.includes(days)) throw new RuleError(`Ein Trainingslager dauert ${CAMP_LENGTHS.join(', ')} Tage.`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new RuleError('Bitte ein Datum wählen.');
   if (start <= s.date) throw new RuleError('Geplant werden kann erst ab morgen.');
-  const p = { kind, type: type as CampId, start, days: kind === 'camp' ? days : 1 };
+  const p = { kind, type: type as CampId, start, days: kind === 'camp' || kind === 'match' ? days : 1 };
   const all = planDays(p);
   if (all[all.length - 1].date > seasonLast(s)) throw new RuleError('Das liegt nach dem Saisonende.');
   const ev = kind === 'event' ? CLUB_EVENTS[type as ClubEventId] : null;
@@ -135,17 +197,32 @@ export function checkPlan(s: Season, kind: Planned['kind'], type: string, start:
     const busy = plannedOn(s, d.date);
     if (busy) throw new RuleError(`Am ${d.date.split('-').reverse().join('.')} ist schon etwas geplant: ${planLabel(busy.plan)}.`);
   }
+  if (md) {
+    // Ein Tag Abstand zu Pflichtspielen
+    for (const x of [addDays(start, -1), addDays(start, md.days)]) {
+      const fx = s.fixtures.find(f => f.date === x && isUserFixture(s, f) && !f.result);
+      if (fx) throw new RuleError(`Zu nah an einem Pflichtspiel (${x.split('-').reverse().join('.')}). Lass mindestens einen Tag Pause.`);
+    }
+  }
   return { cost: planCost(s, kind, type, p.days), days: all };
 }
 
 /** Plan eintragen (Kosten werden am ersten Tag gebucht) */
-export function addPlan(s: Season, kind: Planned['kind'], type: string, start: string, days = 1): Season {
+export function addPlan(s: Season, kind: Planned['kind'], type: string, start: string, days = 1, extra: { opp?: string; squad?: PlanSquad } = {}): Season {
   const { cost } = checkPlan(s, kind, type, start, days);
+  const md = kind === 'match' ? MATCH_PLANS[type as MatchPlanId] : null;
+  if (md?.match && (!extra.opp || extra.opp === s.user || !isTeam(extra.opp))) throw new RuleError('Bitte einen Gegner wählen.');
   const plans = [...(s.plans ?? [])];
   const id = plans.reduce((a, p) => Math.max(a, p.id), 0) + 1;
-  plans.push({ id, kind, type: type as CampId, start, days: kind === 'camp' ? days : 1, cost });
+  plans.push({ id, kind, type: type as CampId, start, days: kind === 'camp' ? days : md ? md.days : 1, cost,
+    ...(md?.match ? { opp: extra.opp } : {}), ...(md && !md.match ? { title: matchPlanTitle(s, type as MatchPlanId), squad: extra.squad ?? 'best' } : {}) });
   plans.sort((a, b) => a.start.localeCompare(b.start));
-  return { ...s, plans };
+  let fixtures = s.fixtures;
+  if (md?.match) {
+    const [home, away] = md.match === 'home' ? [s.user, extra.opp!] : [extra.opp!, s.user];
+    fixtures = [...fixtures, { id: `fr${id}`, round: 0, date: start, home, away, stage: 'cup' as const, label: 'Freundschaftsspiel', friendly: true }].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  return { ...s, plans, fixtures };
 }
 
 /** Absagen: kostenlos bis eine Woche vorher, danach wird die Hälfte fällig (Stornogebühr) */
@@ -156,7 +233,7 @@ export function cancelPlan(s: Season, club: Club, id: number): { season: Season;
   const fee = p.start <= addDays(s.date, 7) ? Math.round(p.cost / 2) : 0;
   let c = club;
   if (fee && c.fin) c = { ...c, fin: book(c.fin, s.date, `Stornogebühr: ${planLabel(p)}`, -fee) };
-  return { season: { ...s, plans: (s.plans ?? []).filter(x => x.id !== id) }, club: c, fee };
+  return { season: { ...s, plans: (s.plans ?? []).filter(x => x.id !== id), fixtures: s.fixtures.filter(f => f.id !== `fr${id}` || !!f.result) }, club: c, fee };
 }
 
 const book = (f: Finances, date: string, text: string, amount: number): Finances => ({ ...f, balance: f.balance + amount, ledger: [{ date, text, amount }, ...f.ledger].slice(0, 80) });
@@ -187,6 +264,7 @@ export function planDay(s: Season, club0: Club, r: Rng): { club: Club; train: Tr
     c.fin = book(c.fin, s.date, `${planLabel(plan)}${plan.kind === 'camp' ? ` (${CAMPS[plan.type as CampId].place}, ${plan.days} Tage)` : ''}`, -plan.cost);
     plan.paid = true;
   }
+  if (plan.kind === 'match') return { club: c, train: matchPlanDay(s, c, plan, r, ev, mod), events: ev };
   if (plan.kind === 'event') {
     const d = CLUB_EVENTS[plan.type as ClubEventId];
     c.spirit = clamp(spiritOf(c) + d.spirit, 1, 100);
@@ -269,3 +347,54 @@ export function planWeek(c0: Club, s: Season): Club {
 
 /** Wochentag-Kürzel für Anzeigen */
 export const dayShort = (iso: string): string => ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][weekday(iso)];
+
+/** Teilnehmer eines Turniers: 7er die schnellsten fitten Spieler (12), sonst 26; „fringe“: ohne die Startformation */
+export function tourSquad(c: Club, plan: Pick<Planned, 'type' | 'squad'>, lineup?: string[]): string[] {
+  const md = MATCH_PLANS[plan.type as MatchPlanId], n = md.sevens ? 12 : 26;
+  const starters = new Set((lineup ?? []).slice(0, 15));
+  const fit = c.squad.players.filter(p => !c.dev[p.id]?.injury && (plan.squad !== 'fringe' || !starters.has(p.id) || c.squad.players.length - starters.size < n));
+  const rt = (id: string) => c.rt[id];
+  const score = (id: string) => { const r = rt(id); if (!r) return 0; return md.sevens ? (r.spd * 2 + r.sst + r.pas + r.fng + r.tck) / 6 : (r.spd + r.str + r.tck + r.pas + r.bsi + r.fng) / 6; };
+  // Ergänzungsspieler: ohne die stärksten 15 (nach Stärke), wenn keine Aufstellung bekannt ist
+  let pool = fit;
+  if (plan.squad === 'fringe' && !lineup) pool = [...fit].sort((a, b) => score(b.id) - score(a.id)).slice(Math.min(15, Math.max(0, fit.length - n)));
+  return [...pool].sort((a, b) => score(b.id) - score(a.id)).slice(0, n).map(p => p.id);
+}
+
+/** Turniertag: kein Vereinstraining; am letzten Tag Ergebnis, Preisgeld, Stimmung und Frische der Teilnehmer */
+function matchPlanDay(s: Season, c: Club, plan: Planned, r: Rng, ev: Ev[], mod: (m: PlayerMod) => void): TrainOpts {
+  const md = MATCH_PLANS[plan.type as MatchPlanId];
+  const all = planDays(plan), last = all[all.length - 1].date === s.date, first = all[0].date === s.date;
+  if (md.match) {
+    // Das Spiel selbst läuft über den Spielplan; hier nur Antrittsgeld und Stimmung
+    if (md.income && c.fin) c.fin = book(c.fin, s.date, `Antrittsgeld: ${planLabel(plan)}`, md.income);
+    c.spirit = clamp(spiritOf(c) + md.spirit, 1, 100);
+    c.popularity = clamp(popularityOf(c, s) + md.popularity, 1, 100);
+    return {};
+  }
+  const who = tourSquad(c, plan);
+  const name = (id: string) => c.squad.players.find(p => p.id === id)?.name ?? id;
+  for (const id of who) c.dev[id].fresh = clamp(c.dev[id].fresh + md.fresh / md.days, 0, 100);
+  if (first && md.days > 1) ev.push({ date: s.date, kind: 'info', title: `${planLabel(plan)}: Tag 1`, pause: false, text: `${who.length} Spieler sind dabei: ${who.map(name).join(', ')}.` });
+  if (!last) return { skip: true };
+  // Ergebnis: eigene Stärke (7er: mit Tempo der Teilnehmer) gegen das Feld
+  const tier1 = tierTeamIds(s.league?.country ?? 'fr', 1), field = tier1.reduce((a, id) => a + clubStrength(id), 0) / Math.max(1, tier1.length);
+  const own = teamStrength(s.user, c, s).overall;
+  const pace = md.sevens ? who.reduce((a, id) => a + (c.rt[id]?.spd ?? 50), 0) / Math.max(1, who.length) - 60 : 0;
+  const ref = plan.type === 'tour_host' ? field - 4 : plan.type === 'sevens_fun' ? field - 8 : field;
+  const n = md.field ?? 8, diff = own - ref + pace / 3 + (r.next() - 0.5) * 6;
+  const place = clamp(Math.round((n + 1) / 2 - diff / 2), 1, n);
+  const prize = md.prize?.[place - 1] ?? 0, scale = (s.league?.tier ?? 1) <= 1 ? 1 : (s.league?.tier ?? 1) === 2 ? 0.7 : 0.45;
+  const money = Math.round(((md.income ?? 0) + prize) * scale);
+  if (money && c.fin) c.fin = book(c.fin, s.date, `${planLabel(plan)}${prize ? `: Platz ${place}` : ''}`, money);
+  const top = place <= 3;
+  c.spirit = clamp(spiritOf(c) + md.spirit + (place === 1 ? 2 : 0), 1, 100);
+  c.popularity = clamp(popularityOf(c, s) + md.popularity + (top && md.prize ? 1 : 0), 1, 100);
+  const mo = md.morale + (place === 1 ? 2 : top ? 1 : 0);
+  for (const id of who) mod({ player: id, until: addDays(s.date, md.moraleDays - 1), morale: mo, focus: 0, label: planLabel(plan) });
+  const res = place === 1 ? 'gewonnen' : `Platz ${place} von ${n}`;
+  ev.push({ date: s.date, kind: 'info', title: `${planLabel(plan)}: ${res}`, pause: true, players: who.slice(0, 3),
+    text: `${place === 1 ? 'Turniersieg! ' : ''}${planLabel(plan)} beendet, ${res}. Dabei waren ${who.map(name).join(', ')}.${money ? ` Einnahmen ${money} T€.` : ''}`,
+    effect: [`Moral +${mo} für ${md.moraleDays} Tage bei den Teilnehmern`, `Frische ${md.fresh} %`, `Mannschaftsgefühl +${md.spirit + (place === 1 ? 2 : 0)}`, md.popularity ? `Popularität +${md.popularity + (top && md.prize ? 1 : 0)}` : ''].filter(Boolean).join(', ') });
+  return { skip: true };
+}

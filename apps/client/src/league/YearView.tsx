@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  MATCH_PLANS, friendlyOpponents, matchPlanTitle, type MatchPlanId, type PlanSquad,
   CAMPS, CAMP_LENGTHS, CLUB_EVENTS, ROLE_TEXT, RuleError, addDays, addPlan, cancelPlan, checkPlan, isUserFixture, planDays, planLabel, plannedOn,
   popularityOf, seasonLast, spiritOf, teamById, weekday,
   type CampId, type Club, type ClubEventId, type Season,
@@ -22,7 +23,10 @@ export function YearView({ season, club, onChange }: { season: Season; club: Clu
     while (d <= last) { out.push(d); const [y, m] = d.split('-').map(Number); d = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; }
     return out;
   }, [season.date, last]);
-  const [kind, setKind] = useState<'camp' | 'event'>('camp');
+  const [kind, setKind] = useState<'camp' | 'event' | 'match'>('camp');
+  const [opp, setOpp] = useState('');
+  const [squad, setSquad] = useState<PlanSquad>('best');
+  const opps = useMemo(() => friendlyOpponents(season), [season.user, season.league?.country]);
   const [type, setType] = useState<string>('south');
   const [len, setLen] = useState(7);
   const [start, setStart] = useState('');
@@ -32,7 +36,11 @@ export function YearView({ season, club, onChange }: { season: Season; club: Clu
   if (start) { try { preview = checkPlan(season, kind, type, start, len); } catch (e) { if (e instanceof RuleError) err = e.message; else throw e; } }
 
   const plan = () => {
-    try { onChange(addPlan(season, kind, type, start, len), club); setMsg({ ok: true, text: `${kind === 'camp' ? CAMPS[type as CampId].label : CLUB_EVENTS[type as ClubEventId].label} ab ${dm(start)} eingeplant.` }); setStart(''); }
+    try {
+      onChange(addPlan(season, kind, type, start, len, { opp: opp || undefined, squad }), club);
+      const label = kind === 'camp' ? CAMPS[type as CampId].label : kind === 'match' ? matchPlanTitle(season, type as MatchPlanId) : CLUB_EVENTS[type as ClubEventId].label;
+      setMsg({ ok: true, text: `${label} ab ${dm(start)} eingeplant.${kind === 'match' && MATCH_PLANS[type as MatchPlanId].match ? ' Das Spiel steht jetzt im Spielplan.' : ''}` }); setStart('');
+    }
     catch (e) { if (e instanceof RuleError) setMsg({ ok: false, text: e.message }); else throw e; }
   };
   const cancel = (id: number) => {
@@ -52,11 +60,12 @@ export function YearView({ season, club, onChange }: { season: Season; club: Clu
             <div className="tabs" role="tablist">
               <button role="tab" aria-selected={kind === 'camp'} className={kind === 'camp' ? 'on' : ''} onClick={() => { setKind('camp'); setType('south'); }}>Trainingslager</button>
               <button role="tab" aria-selected={kind === 'event'} className={kind === 'event' ? 'on' : ''} onClick={() => { setKind('event'); setType('teamnight'); }}>Vereinsereignis</button>
+              <button role="tab" aria-selected={kind === 'match'} className={kind === 'match' ? 'on' : ''} onClick={() => { setKind('match'); setType('friendly_home'); }}>Spiele und Turniere</button>
             </div>
             <div className="yr-types">
-              {(kind === 'camp' ? Object.entries(CAMPS) : Object.entries(CLUB_EVENTS)).map(([id, d]) => (
+              {(kind === 'camp' ? Object.entries(CAMPS) : kind === 'match' ? Object.entries(MATCH_PLANS) : Object.entries(CLUB_EVENTS)).map(([id, d]) => (
                 <button key={id} className={`yr-type${type === id ? ' on' : ''}`} onClick={() => setType(id)} aria-pressed={type === id}>
-                  <strong>{d.label}</strong>
+                  <strong>{kind === 'match' ? matchPlanTitle(season, id as MatchPlanId) : d.label}{'sevens' in d && d.sevens ? ' ☀' : ''}</strong>
                   {'place' in d && <small>{d.place}{d.travel ? ` · je ${d.travel} Reisetag${d.travel > 1 ? 'e' : ''}` : ' · keine Reisetage'}</small>}
                   <small className="muted">{d.info}</small>
                 </button>
@@ -64,10 +73,12 @@ export function YearView({ season, club, onChange }: { season: Season; club: Clu
             </div>
             <div className="yr-row">
               <label>Beginn <input type="date" value={start} min={addDays(season.date, 1)} max={last} onChange={e => { setStart(e.target.value); setMsg(null); }} /></label>
+              {kind === 'match' && MATCH_PLANS[type as MatchPlanId]?.match && <label>Gegner <select value={opp} onChange={e => setOpp(e.target.value)}><option value="">wählen …</option>{[1, 2, 3].map(t => { const xs = opps.filter(o => o.tier === t); return xs.length ? <optgroup key={t} label={`${t}. Liga`}>{xs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup> : null; })}</select></label>}
+              {kind === 'match' && MATCH_PLANS[type as MatchPlanId] && !MATCH_PLANS[type as MatchPlanId].match && <label>Wer fährt mit <select value={squad} onChange={e => setSquad(e.target.value as PlanSquad)}><option value="best">{MATCH_PLANS[type as MatchPlanId].sevens ? 'die schnellsten Spieler' : 'die besten Spieler'}</option><option value="fringe">Ergänzungsspieler (Stammkräfte schonen)</option></select></label>}
               {kind === 'camp' && <label>Lagertage <select value={len} onChange={e => setLen(Number(e.target.value))}>{CAMP_LENGTHS.map(n => <option key={n} value={n}>{n} Tage</option>)}</select></label>}
-              <button className="go" disabled={!preview} onClick={plan}>Einplanen</button>
+              <button className="go" disabled={!preview || (kind === 'match' && !!MATCH_PLANS[type as MatchPlanId]?.match && !opp)} onClick={plan}>Einplanen</button>
             </div>
-            <p className="muted">Tipp: Ein Tag im Kalender unten setzt den Beginn.</p>
+            <p className="muted">Tipp: Ein Tag im Kalender unten setzt den Beginn.{kind === 'match' ? ' ☀ = nur im Sommer (Juni bis August). Zu Pflichtspielen bleibt mindestens ein Tag Abstand.' : ''}</p>
             {preview && <p className="yr-prev">{kind === 'camp'
               ? <>{preview.days.filter(d => d.role === 'out').length ? `Anreise ${preview.days.filter(d => d.role === 'out').map(d => dm(d.date)).join(', ')}, ` : ''}Lager {dm(preview.days.find(d => d.role === 'camp')!.date)} bis {dm(preview.days.filter(d => d.role === 'camp').at(-1)!.date)}{preview.days.some(d => d.role === 'back') ? `, Abreise ${preview.days.filter(d => d.role === 'back').map(d => dm(d.date)).join(', ')}` : ''}. Kosten {T(preview.cost)}.</>
               : <>{WD[weekday(start)]} {dm(start)}. Kosten {T(preview.cost)}.</>}</p>}

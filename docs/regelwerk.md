@@ -1052,3 +1052,12 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Ziele: neue Spezialität (passend zu Position und Werten, höchstens drei Stärken, Führungsstärke und Eisenhart nicht trainierbar), Schwäche abtrainieren (Kopfsachen wie Hitzkopf oder Diva dauern länger), einzelner Wert, schwache Hand oder schwacher Fuß.
 - Fortschritt je Einheit: Spezialität 6 %, Schwäche 5 % (Kopfsache 3,5 %), schwache Seite 5 %, mal Alter (bis 21: 1,3, ab 33: 0,5), Moral, Trainingsfleiß (Musterprofi, Trainingsfaul) und Trainer im Stab (Sturm- oder Hintermannschaftstrainer, Athletiktrainer für Kraft, Tempo und Kondition, Sportpsychologe für Kopfsachen: bis +30 %). Ein junger Spieler braucht mit zwei Einheiten etwa sechs bis acht Wochen für eine Spezialität.
 - Verletzte Spieler pausieren. Ist das Ziel erreicht, gibt es eine Meldung und +4 Moral.
+
+## Nachtrag: Freundschaftsspiele und Turniere (Jahresplan)
+
+- Neuer Reiter „Spiele und Turniere“ im Jahresplan. Zu Pflichtspielen bleibt mindestens ein Tag Abstand.
+- Freundschaftsspiel (Heim oder auswärts) gegen einen Verein des eigenen Landes nach Wahl: ein echtes Spiel im Kalender (Vorschau, live oder simuliert), zählt nicht für Tabelle und Form. Heim: Zuschauereinnahmen, Kosten 2 T€. Auswärts: 3 T€ Antrittsgeld, 4 T€ Reisekosten. Mannschaftsgefühl +1.
+- Vorbereitungsturnier ausrichten (vier Teams, ein Tag): Eintritt und Catering 22 T€, Kosten 12 T€, Popularität +3, Frische −14 bei den Teilnehmern.
+- Einladungsturnier (15er, sechs Teams): Preisgeld 10/5/2 T€ für die ersten drei.
+- Nur im Sommer (Juni bis August, außerhalb der normalen Saison): nationale 7er-Meisterschaft (in Deutschland „Deutsche 7er-Meisterschaft“, zwölf Vereine, zwei Tage, Preisgeld 12/6/3 T€, Tempo der zwölf Spieler zählt) und Spaß-7er-Turnier (Beach- oder Festivalturnier: Frische −18, aber Moral +7 für zwei Wochen und Mannschaftsgefühl +5).
+- Teilnehmer: die besten (bei 7ern die schnellsten) fitten Spieler oder die Ergänzungsspieler, um Stammkräfte zu schonen. Turniertage ersetzen das Vereinstraining. Platzierung aus der eigenen Stärke gegen die erste Liga des Landes, mit etwas Glück; Sieger bekommen Extra-Moral und Teamgeist. Beträge in tieferen Ligen kleiner (70 % bzw. 45 %).
