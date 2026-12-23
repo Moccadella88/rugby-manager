@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import {
   POSITIONS, RATING_KEYS, RuleError, STAT_LABELS, TRAITS, clubLegends, clubTitles, countryOfTeam, estText, headToHead, memberOf, natFlag, natName, opponentSquad,
-  overall, ownGames, playStyle, playerEstimate, playerKnowledge, scoutOf, setScoutTask, staffOf, taskLabel, teamById, teamEstimate, teamKnowledge, teamPreview, longDate, shortDate,
+  overall, marketValue, ownGames, altOf, POS_SHORT, foreignValue, fmtT, seasonEnd, playStyle, playerEstimate, playerKnowledge, scoutOf, setScoutTask, staffOf, taskLabel, teamById, teamEstimate, teamKnowledge, teamPreview, longDate, shortDate,
   type Club, type Season, type SquadPlayer,
 } from '@rugby/shared';
 import { FormChips } from '../league/LeagueViews.tsx';
@@ -14,9 +14,11 @@ interface InfoCtx {
   onClub: (c: Club) => void;
   open: (t: InfoTarget) => void;
   /** Eigener Spieler: Spielerseite mit Gespräch, Vertrag und Verlängerung */
-  onOwnPlayer: (id: string) => void;
+  onOwnPlayer: (id: string, tab?: 'overview' | 'contract') => void;
   /** Fremder Spieler: auf dem Transfermarkt ansehen */
   onMarket: (team: string, name: string) => void;
+  /** Finanzbereich auf einem Reiter öffnen (z. B. Angebote) */
+  onOffers?: () => void;
 }
 const Ctx = createContext<InfoCtx | null>(null);
 export const InfoProvider = ({ value, children }: { value: InfoCtx; children: ReactNode }) => <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -136,15 +138,17 @@ function TeamInfo({ id }: { id: string }) {
       <section className="info-sec">
         <h3>Kader ({squad.length})</h3>
         <div className="fin-scroll"><table className="pd-table info-squad">
-          <thead><tr><th>Spieler</th><th>Position</th><th>Alter</th><th>Stärke</th><th>Tore</th></tr></thead>
+          <thead><tr><th>Spieler</th><th>Position</th><th>Neben</th><th>Alter</th><th>Stärke</th><th>Marktwert</th><th>Tore</th></tr></thead>
           <tbody>{sorted.map(p => {
             const sc = s.scorers[`${id}:${p.id}`];
             return (
               <tr key={p.id}>
                 <td title={natName(p.nat)}>{natFlag(p.nat)} <PlayerLink team={id} name={p.name} id={p.id} /></td>
                 <td>{POSITIONS[p.natural - 1]}</td>
+                <td>{altOf(p).map(n => POS_SHORT[n]).join(', ') || '–'}</td>
                 <td>{own ? club.dev[p.id]?.age ?? p.age : p.age ?? '–'}</td>
                 <td>{own ? Math.round(ownOverall(club, p)) : estText(playerEstimate(club, s, id, p).overall)}</td>
+                <td>{(() => { const end = seasonEnd(s); if (own) return fmtT(marketValue({ ...p, rt: club.rt[p.id] ?? p.rt }, club.dev[p.id]?.age ?? p.age ?? 26, club.fin?.contracts[p.id], end)); const e = playerEstimate(club, s, id, p).overall, lo = foreignValue(id, p, end, e.lo), hi = foreignValue(id, p, end, e.hi); return lo === hi ? fmtT(lo) : `${fmtT(lo)}–${fmtT(hi)}`; })()}</td>
                 <td>{sc ? `${sc.tries} V · ${sc.points} P` : '–'}</td>
               </tr>
             );
@@ -173,6 +177,7 @@ function PlayerInfo({ team, name }: { team: string; name: string }) {
         <div>
           <h2>{natFlag(p.nat)} {p.name}</h2>
           <p className="muted">{POSITIONS[p.natural - 1]} · {p.age ?? '–'} Jahre · {natName(p.nat)} · {p.ht} cm, {p.wt} kg · <TeamLink id={team} /></p>
+          <p>Marktwert <b>{(() => { const end = seasonEnd(s), lo = foreignValue(team, p, end, e.overall.lo), hi = foreignValue(team, p, end, e.overall.hi); return lo === hi ? fmtT(lo) : `${fmtT(lo)} bis ${fmtT(hi)}`; })()}</b> · Nebenposition {altOf(p).map(n => POS_SHORT[n]).join(', ') || 'keine'}</p>
           <p>Stärke <b>{estText(e.overall)}</b> <small className="muted">(Kenntnis {Math.round(know * 100)} %{e.overall.exact ? ', genau' : ', der echte Wert liegt irgendwo in der Spanne'})</small></p>
         </div>
       </header>

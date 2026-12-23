@@ -268,8 +268,9 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
     body = (
       <LineupView
         squad={club.squad}
+        season={season}
         lineup={lineup}
-        club={club}
+        club={{ ...club, fin }}
         mods={allMods()}
         error={error}
         onChange={save}
@@ -302,7 +303,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   );
   const infoCtx = {
     season, club: { ...club, fin }, onClub: changeClub, open: setInfo,
-    onOwnPlayer: (id: string) => { setInfo(null); openPlayer(id); },
+    onOwnPlayer: (id: string, tab: 'overview' | 'contract' = 'overview') => { setInfo(null); openPlayer(id, tab); },
+    onOffers: () => { setInfo(null); openFinance('offers'); },
     onMarket: (team: string, name: string) => { setInfo(null); openFinance('transfers', `${team}|${name}`); },
   };
   return <InfoProvider value={infoCtx}>{nav}{body}{drillView}<InfoModal target={info} onClose={() => setInfo(null)} /></InfoProvider>;

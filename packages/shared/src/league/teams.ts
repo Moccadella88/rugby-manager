@@ -3,7 +3,8 @@
  * aus dem Vereinsnamen erzeugt: gleiche Liga ergibt immer dieselben Spieler.
  */
 import { POSITIONS, POSITION_BASE, fromRatings, shiftShare, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
-import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
+import { posFit } from '../positions.ts';
+import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, slotFit, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
 import { TRAITS, cleanTraits, fitTraits, traitFits, type TraitId } from '../traits.ts';
 import { COUNTRIES, countryById, type Country, type CountryId, type Tier } from './world.ts';
 import { CITIES, CLUBS, FOREIGN, NAMES, type NatId } from './nations.ts';
@@ -59,6 +60,8 @@ export interface ImportedPlayer {
   name: string; pos: number; age?: number; nat?: string; rating?: number;
   /** Mögliche Maximalstärke 40–100 (Talent) */
   pot?: number;
+  /** Nebenpositionen (Rückennummern) */
+  alt?: number[];
   /** Genaue Werte aus dem Editor (statt der Stärke): Bewertungen 1–100, Größe, Gewicht, starke Hand und Fuß */
   rt?: Ratings; ht?: number; wt?: number; hand?: 'L' | 'R' | 'B'; foot?: 'L' | 'R' | 'B';
 }
@@ -303,7 +306,7 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
       // Im Editor festgelegt: genau diese Werte
       const rt = { ...x.rt }, ht = x.ht ?? base.ht;
       const p: SquadPlayer = { ...base, ht, wt: x.wt ?? base.wt, ...(x.hand ? { hand: x.hand } : {}), ...(x.foot ? { foot: x.foot } : {}), ...fromRatings(rt), traits: fitTraits(base.traits, { natural: x.pos, rt, ht, name: x.name }) };
-      return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE), ...(x.pot ? { pot: x.pot } : {}) };
+      return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE), ...(x.pot ? { pot: x.pot } : {}), ...(x.alt?.length ? { alt: x.alt } : {}) };
     }
     let shift = x.rating ? x.rating - overall(base) : lv + (i < 23 ? 1 : -3), p = base;
     // Einzelwerte stoßen an 1 bzw. 99: nachjustieren, bis der Schnitt passt
@@ -313,7 +316,7 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
       if (!miss) break;
       shift += miss;
     }
-    return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE), ...(x.pot ? { pot: x.pot } : {}) };
+    return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE), ...(x.pot ? { pot: x.pot } : {}), ...(x.alt?.length ? { alt: x.alt } : {}) };
   });
   const used = new Set(players.map(p => p.name));
   for (let i = players.length; i < 30; i++) {
@@ -397,8 +400,13 @@ export function autoLineup(squad: Squad, out: ReadonlySet<string> = new Set(), s
   const taken = new Set<string>();
   const near: Record<number, number[]> = { 1: [3], 3: [1], 2: [1, 3], 4: [5, 6], 5: [4, 6], 6: [7, 8, 4], 7: [6, 8], 8: [6, 7], 9: [10], 10: [12, 15, 9], 11: [14, 15], 12: [13, 10], 13: [12, 11, 14], 14: [11, 15], 15: [14, 11, 10] };
   const pick = (pos: number): string | null => {
-    const cand = (ns: number[]) => free.filter(p => !taken.has(p.id) && ns.includes(p.natural)).sort((a, b) => score(b) - score(a))[0];
-    const p = cand([pos]) ?? cand(near[pos]) ?? free.filter(x => !taken.has(x.id)).sort((a, b) => score(b) - score(a))[0];
+    const best = (xs: SquadPlayer[]) => xs.sort((a, b) => score(b) - score(a))[0];
+    const open = () => free.filter(p => !taken.has(p.id));
+    // Startelf: Stammposition, dann Nebenposition, dann die Nachbarn; Bank: nach Stammposition
+    const p = best(open().filter(x => x.natural === pos))
+      ?? best(open().filter(x => posFit(x, pos) === 'natural'))
+      ?? best(open().filter(x => posFit(x, pos) === 'alt'))
+      ?? best(open().filter(x => near[pos].includes(x.natural))) ?? best(open());
     if (!p) return null;
     taken.add(p.id);
     return p.id;
@@ -422,8 +430,10 @@ export interface Strength { overall: number; forwards: number; backs: number; be
 
 export function squadStrength(squad: Squad, out: ReadonlySet<string> = new Set(), ratingsOf: (p: SquadPlayer) => number = overall): Strength {
   const l = autoLineup(squad, out, ratingsOf), by = new Map(squad.players.map(p => [p.id, p]));
-  const avg = (ids: string[]) => Math.round(ids.reduce((a, id) => a + ratingsOf(by.get(id)!), 0) / Math.max(1, ids.length));
-  return { overall: avg(l.slice(0, STARTERS)), forwards: avg(l.slice(0, 8)), backs: avg(l.slice(8, STARTERS)), bench: avg(l.slice(STARTERS)) };
+  // Startelf mit Malus für Neben- und fremde Positionen (etwa 3 bzw. 9 Punkte Gesamtstärke)
+  const at = (id: string, slot: number) => { const p = by.get(id)!, f = slotFit(p, slot); return ratingsOf(p) - (f === 'alt' ? 3 : f === 'off' ? 9 : 0); };
+  const avg = (ids: string[], from: number) => Math.round(ids.reduce((a, id, i) => a + at(id, from + i), 0) / Math.max(1, ids.length));
+  return { overall: avg(l.slice(0, STARTERS), 0), forwards: avg(l.slice(0, 8), 0), backs: avg(l.slice(8, STARTERS), 8), bench: avg(l.slice(STARTERS), STARTERS) };
 }
 
 /** Positionsname eines Kaderspielers */

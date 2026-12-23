@@ -1036,3 +1036,12 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - 2. Rugby-Bundesliga: 16 Plätze in den Staffeln Nord/Ost und Süd/West zu je 8 Vereinen, Hin- und Rückrunde in der Staffel (14 Spieltage). Danach Aufstiegs-Halbfinale über Kreuz (Erster gegen Zweiten der anderen Staffel, Heimrecht der Staffelsieger) und Aufstiegsfinale. Der Sieger darf in die Relegation um die 1. Liga, die Letzten jeder Staffel steigen ab.
 - Die Regionalliga bleibt eine Staffel mit 10 Vereinen und dem gewohnten Modus.
 - Gilt für neue Spielstände und ab der nächsten Saison. Alte Spielstände behalten ihre Vereine; die früheren Plätze 11 und 12 der 1. Liga gibt es für sie weiter.
+
+## Nachtrag: Nebenpositionen, Marktwert, Kader sortieren
+
+- Jeder Spieler hat eine Stammposition und bis zu drei Nebenpositionen. Schwesterpositionen (beide Locks, beide Flügel) zählen wie die Stammposition.
+- Auf einer Nebenposition verlieren die Fertigkeiten (Side-Step, Tackling, Passen, Kicken, Technik, Ballsicherheit, Fangen, Spielübersicht) 4 Punkte, auf einer fremden Position 12 Punkte. Tempo, Kraft, Disziplin, Kreativität, Größe und Gewicht bleiben.
+- Typische Nebenpositionen ohne Angabe: Props wechseln die Seite, Flanker ab 1,94 m und Nummer 8 ab 1,95 m spielen Lock, Center tauschen oft untereinander, Verbinder auch Innencenter oder Schlussmann, Flügel und Schlussmann untereinander. In der Kaderdatei und im Editor lassen sie sich frei setzen („nebenposition“: Zahl, Name oder Liste).
+- Marktwert in T€ aus Stärke, Alter, Form und Restvertrag; ab Stärke 75 steigt er deutlich steiler (Weltklasse). Bei fremden Spielern erscheint er als Spanne passend zur Scouting-Kenntnis.
+- Kaderseite: Tribüne und „Ganzer Kader“ lassen sich nach Position, Form, Vertragsdauer und Stärke sortieren.
+- Meldungen zu eigenen Spielern (Angebote, Klauseln, Vorverträge, Verletzungen) führen direkt zu Spielerdetails, Vertrag und Angebot.

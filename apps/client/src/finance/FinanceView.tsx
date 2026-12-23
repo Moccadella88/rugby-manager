@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { LoanList, MarketTab, OffersTab } from './Transfers.tsx';
 import { SponsorsTab } from './Sponsors.tsx';
 import {
-  MARKET_LABEL, RATING_KEYS, costForecast, incomeForecast, natFlag, transferWindow, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
+  MARKET_LABEL, overall, costForecast, incomeForecast, natFlag, transferWindow, interestOf, marketValue, naturalPos, payroll, seasonEnd, setMarket, yearsLeft,
   type Club, type Finances, type MarketStatus, type Season,
 } from '@rugby/shared';
 
@@ -31,7 +31,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
   const players = club.squad.players;
   const age = (id: string) => club.dev[id]?.age ?? 26;
   const value = (id: string) => marketValue(players.find(p => p.id === id)!, age(id), fin.contracts[id], end);
-  const ovr = (id: string) => { const r = club.rt[id]; return r ? Math.round(RATING_KEYS.reduce((a, k) => a + r[k], 0) / RATING_KEYS.length) : 50; };
+  const ovr = (id: string) => { const p = players.find(x => x.id === id); return p ? overall({ ...p, rt: club.rt[id] ?? p.rt }) : 50; };
   const sum = payroll(fin), inc = incomeForecast(season, fin, club.popularity), incSum = inc.reduce((a, x) => a + x.amount, 0);
   const costs = costForecast(season, fin, incSum), staff = costs[0].amount, ops = costs[1].amount + costs[2].amount;
   const result = incSum - sum - staff - ops;

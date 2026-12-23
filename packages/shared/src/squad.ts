@@ -1,5 +1,6 @@
 import { POSITIONS, POSITION_WEIGHT, RATING_KEYS, fromRatings, jitter, physique, mentalBase, ratingsFrom, type PlayerDef, type PlayerStats, type TeamId, type TeamInfo } from './players.ts';
 import { RuleError } from './match/rules.ts';
+import { altOf, posFit, ratingsAt, type PosFit } from './positions.ts';
 import { SAMPLE_TRAITS, fitTraits } from './traits.ts';
 
 /** Anzahl Spieler in der Startformation und auf der Ersatzbank. */
@@ -29,6 +30,8 @@ export interface SquadPlayer extends PlayerStats {
   nat?: string;
   /** Mögliche Maximalstärke (Talent) aus Kaderdatei oder Editor; fehlt: aus Alter und Namen */
   pot?: number;
+  /** Nebenpositionen (Rückennummern) aus Kaderdatei oder Editor; fehlt: typische Wechsel je Position */
+  alt?: number[];
 }
 
 export interface Squad {
@@ -48,7 +51,16 @@ export const slotLabel = (i: number): string => (i < STARTERS ? POSITIONS[i] : '
 /** Name der Stammposition eines Spielers. */
 export const naturalPos = (p: SquadPlayer): string => POSITIONS[p.natural - 1];
 /** Spielt der Spieler auf diesem Platz außerhalb seiner Stammposition? (Bank zählt nicht) */
-export const outOfPosition = (p: SquadPlayer, slot: number): boolean => slot < STARTERS && POSITIONS[slot] !== naturalPos(p);
+export const outOfPosition = (p: SquadPlayer, slot: number): boolean => slot < STARTERS && posFit(p, slot + 1) !== 'natural';
+/** Passung auf einem Kaderplatz (Bank: immer Stammposition) */
+export const slotFit = (p: SquadPlayer, slot: number): PosFit => (slot < STARTERS ? posFit(p, slot + 1) : 'natural');
+/** Gesamtstärke auf einem Kaderplatz (mit Malus für Neben- und fremde Positionen) */
+export const overallAt = (p: SquadPlayer, slot: number, rt = p.rt): number => {
+  const fit = slotFit(p, slot);
+  return fit === 'natural' || !rt ? overall({ ...p, rt }) : overall({ ...p, rt: ratingsAt(rt, fit) });
+};
+/** Nebenpositionen als Text */
+export const altText = (p: SquadPlayer): string => altOf(p).map(n => POSITIONS[n - 1]).join(', ');
 
 export function formLabel(form: number): string {
   if (form >= 85) return 'Topform';
@@ -217,7 +229,10 @@ export function lineupToTeam(squad: Squad, lineup: Lineup = defaultLineup(squad)
   validateLineup(squad, lineup);
   const byId = new Map(squad.players.map(p => [p.id, p]));
   const players: PlayerDef[] = lineup.slice(0, STARTERS).map((sid, i) => {
-    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name, traits, dis, vis, cre, weak } = byId.get(sid)!;
+    const p0 = byId.get(sid)!, fit = posFit(p0, i + 1);
+    // Neben- oder fremde Position: Fertigkeiten mit Malus
+    const q = fit === 'natural' || !p0.rt ? p0 : { ...p0, ...fromRatings(ratingsAt(p0.rt, fit)) };
+    const { spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, rt, name, traits, dis, vis, cre, weak } = q;
     return { id: `${squad.team}${i + 1}`, team: squad.team, n: i + 1, name, pos: POSITIONS[i], sid, spd, str, tck, pas, kck, sst, bsi, fng, ht, wt, tec, dis, vis, cre, rt, traits, ...(weak ? { weak } : {}) };
   });
   const bench: PlayerDef[] = lineup.slice(STARTERS).filter(sid => byId.has(sid)).map((sid, i) => {

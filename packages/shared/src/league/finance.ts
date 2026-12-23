@@ -232,15 +232,22 @@ export function syncFinances(f: Finances, squad: Squad, ages: Record<string, num
  * Marktwert in T€: Qualität, Alter und Restlaufzeit. Ein auslaufender Vertrag drückt den Wert,
  * denn im Sommer kann der Spieler ablösefrei gehen.
  */
-export function marketValue(p: SquadPlayer, age: number, c: Contract | undefined, end: number): number {
-  const q = Math.max(0, overall(p) - 38);
-  const base = 20 + q * q * 0.9;
-  const ageF = age <= 21 ? 1.3 : age <= 25 ? 1.2 : age <= 29 ? 1 : age <= 32 ? 0.6 : 0.3;
+export function marketValue(p: SquadPlayer, age: number, c: Contract | undefined, end: number, ovr = overall(p)): number {
+  const q = Math.max(0, ovr - 38);
+  // Weltklasse (über 75) wird deutlich teurer: bei 95 rund das Dreieinhalbfache der reinen Kurve
+  const base = (20 + q * q * 0.9) * (1 + Math.max(0, ovr - 75) / 8);
+  const ageF = age <= 21 ? 1.3 : age <= 25 ? 1.2 : age <= 29 ? 1 : age <= 32 ? 0.75 : 0.35;
   const formF = 0.85 + (p.form / 100) * 0.3;
   const yl = c ? yearsLeft(c, end) : 1;
   const contractF = yl === 0 ? 0.35 : yl === 1 ? 0.75 : 1;
   return r5(base * ageF * formF * contractF);
 }
+
+/** Marktwert eines Spielers bei einem anderen Verein (Vertrag fest je Spieler 1 bis 3 Jahre), optional für eine geschätzte Stärke */
+export function foreignValue(team: string, p: SquadPlayer, end: number, ovr?: number): number {
+  return marketValue(p, p.age ?? 26, { salary: p.salary ?? 50, until: end + (hashStr(`${team}:${p.name}`) % 3), since: 0 }, end, ovr);
+}
+const hashStr = (s: string): number => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
 
 /** Loyalität 0–1 (fest je Spieler): wie leicht er sich bei Verhandlungen mit etwas weniger zufriedengibt */
 export const loyaltyOf = (p: { name: string }): number => (hash(p.name + '#loyal') % 100) / 100;

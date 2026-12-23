@@ -28,6 +28,8 @@ export interface PlayerDraft {
   kon: number;
   /** Talent: mögliche Maximalstärke 40–100 (fehlt: aus dem Alter geschätzt) */
   pot?: number;
+  /** Nebenpositionen (Rückennummern; fehlt: typische Wechsel je Position) */
+  alt?: number[];
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number.isFinite(v) ? v : lo)));
@@ -55,7 +57,7 @@ export function draftOf(c: Club, id: string): PlayerDraft {
   const p = c.squad.players.find(x => x.id === id), d = c.dev[id];
   if (!p || !d) throw new RuleError('Der Spieler steht nicht im Kader.');
   const rt = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(c.rt[id]?.[k] ?? p.rt?.[k] ?? 50)])) as Ratings;
-  return { name: p.name, natural: p.natural, age: d.age, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: Math.round(d.cond), kon: Math.round(d.kon) };
+  return { name: p.name, natural: p.natural, age: d.age, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: Math.round(d.cond), kon: Math.round(d.kon), ...(p.alt ? { alt: p.alt } : {}) };
 }
 
 /** Angaben prüfen und in gültige Bereiche bringen. Wirft RuleError bei fehlendem Namen oder falscher Position. */
@@ -69,6 +71,7 @@ export function cleanDraft(d: PlayerDraft): PlayerDraft {
     name, natural: Math.round(d.natural), age: clamp(d.age, ...EDIT_AGE), nat: (d.nat || 'de').slice(0, 3), ht: clamp(d.ht, ...EDIT_HT), wt: clamp(d.wt, ...EDIT_WT),
     hand: side(d.hand), foot: side(d.foot), rt, cond: clamp(d.cond, 1, 100), kon: clamp(d.kon, 1, 100),
     ...(d.pot ? { pot: clamp(d.pot, 20, 100) } : {}),
+    ...(d.alt ? { alt: [...new Set(d.alt.map(Math.round).filter(n => n >= 1 && n <= 15 && n !== Math.round(d.natural)))].slice(0, 3) } : {}),
   };
 }
 
@@ -85,7 +88,8 @@ export function editPlayer(c: Club, id: string, draft: PlayerDraft): Club {
   const d0 = c.dev[id], p0 = c.squad.players.find(x => x.id === id);
   if (!p0 || !d0) throw new RuleError('Der Spieler steht nicht im Kader.');
   const d = cleanDraft(draft);
-  const p: SquadPlayer = { ...p0, name: d.name, natural: d.natural, nat: d.nat, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot };
+  const { alt: _a, ...rest } = p0; void _a;
+  const p: SquadPlayer = { ...rest, name: d.name, natural: d.natural, nat: d.nat, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot, ...(d.alt ? { alt: d.alt } : {}) };
   const peak = { ...d0.peak, ...d.rt, cond: d.cond };
   const dev = { ...d0, age: d.age, cond: d.cond, kon: d.kon, peak, talent: lift(d0.talent, d.rt, d.cond) };
   return syncSquad({ ...c, squad: { ...c.squad, players: c.squad.players.map(x => (x.id === id ? p : x)) }, rt: { ...c.rt, [id]: d.rt }, dev: { ...c.dev, [id]: dev } });
@@ -98,7 +102,7 @@ export function createPlayer(c: Club, s: Pick<Season, 'date'>, draft: PlayerDraf
   let n = c.edNext ?? 1;
   while (c.squad.players.some(x => x.id === `ed${n}`) || c.fin?.contracts[`ed${n}`]) n++;
   const id = `ed${n}`;
-  const p: SquadPlayer = { id, team: c.squad.team, name: d.name, natural: d.natural, form: 55, ht: d.ht, wt: d.wt, nat: d.nat, hand: d.hand, foot: d.foot, spd: 0, str: 0, tck: 0, pas: 0, kck: 0, sst: 0, bsi: 0, fng: 0, rt: d.rt };
+  const p: SquadPlayer = { id, team: c.squad.team, name: d.name, natural: d.natural, form: 55, ht: d.ht, wt: d.wt, nat: d.nat, hand: d.hand, foot: d.foot, spd: 0, str: 0, tck: 0, pas: 0, kck: 0, sst: 0, bsi: 0, fng: 0, rt: d.rt, ...(d.alt ? { alt: d.alt } : {}) };
   const base = newDev(p, d.age);
   const dev = { ...base.dev, cond: d.cond, kon: d.kon, peak: { ...base.dev.peak, ...d.rt, cond: d.cond }, talent: lift(base.dev.talent, d.rt, d.cond), joined: s.date, morale: 65 };
   let fin = c.fin;
@@ -137,10 +141,10 @@ export function refreshFromImport(c: Club, teamId: string): { club: Club; n: num
 /** Angaben eines Spielers aus einem Vereinskader (ohne Trainingsstand) */
 export function draftOfPlayer(p: SquadPlayer): PlayerDraft {
   const rt = Object.fromEntries(RATING_KEYS.map(k => [k, Math.round(p.rt?.[k] ?? 50)])) as Ratings;
-  return { name: p.name, natural: p.natural, age: p.age ?? 26, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: COND_BASE[p.natural] ?? 65, kon: 65, ...(p.pot ? { pot: p.pot } : {}) };
+  return { name: p.name, natural: p.natural, age: p.age ?? 26, nat: p.nat ?? 'de', ht: p.ht, wt: p.wt, hand: p.hand ?? 'R', foot: p.foot ?? 'R', rt, cond: COND_BASE[p.natural] ?? 65, kon: 65, ...(p.pot ? { pot: p.pot } : {}), ...(p.alt ? { alt: p.alt } : {}) };
 }
 
-const exact = (d: PlayerDraft): ImportedPlayer => ({ name: d.name, pos: d.natural, age: d.age, nat: d.nat, rt: { ...d.rt }, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot, ...(d.pot ? { pot: d.pot } : {}) });
+const exact = (d: PlayerDraft): ImportedPlayer => ({ name: d.name, pos: d.natural, age: d.age, nat: d.nat, rt: { ...d.rt }, ht: d.ht, wt: d.wt, hand: d.hand, foot: d.foot, ...(d.pot ? { pot: d.pot } : {}), ...(d.alt ? { alt: d.alt } : {}) });
 
 /** Kaderdaten eines Vereins mit allen Spielern, wie sie im Spiel erscheinen (fehlende werden mit ihren genauen Werten ergänzt) */
 function fullEntry(clubs: Record<string, ImportedClub>, id: string): ImportedClub {

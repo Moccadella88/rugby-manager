@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
+import { ratingsAt, OFF_MALUS, PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
   kickBlockChance, pickGoPartners, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
@@ -208,8 +208,11 @@ test('Aufstellung: Tausch über Positionen und mit der Bank landet im Match', ()
   const p1 = team.players.find(p => p.id === 'h1')!, p11 = team.players.find(p => p.id === 'h11')!, p10 = team.players.find(p => p.id === 'h10')!;
   assert.equal(p1.name, 'Roth'); assert.equal(p1.pos, 'Loosehead Prop'); assert.ok(p1.spd > 9.4);
   assert.equal(p11.name, 'Becker'); assert.ok(p11.spd < 6.5);
-  // Bewertungen 1–100 bleiben beim Tausch erhalten
-  assert.deepEqual(p1.rt, sq.players.find(p => p.name === 'Roth')!.rt);
+  // Fremde Position: Fertigkeiten mit Malus, Tempo und Kraft bleiben
+  const roth = sq.players.find(p => p.name === 'Roth')!;
+  assert.deepEqual(p1.rt, ratingsAt(roth.rt!, 'off'));
+  assert.equal(p1.rt!.spd, roth.rt!.spd);
+  assert.equal(p1.rt!.pas, Math.max(1, roth.rt!.pas - OFF_MALUS));
   assert.equal(p10.name, 'Weber');
   assert.ok(!team.players.some(p => p.name === 'Frank'));
   assert.ok(outOfPosition(sq.players[0], 10));

@@ -4,7 +4,7 @@
  *
  * JSON: { "format": "rugby-manager-kader", "vereine": [ { "verein": "RC Rheintal" | "rhe", "name": "Neuer Vereinsname", "kurz": "ABC",
  *         "stadion": "Stade …", "stadt": "…", "plaetze": 19500, "wettbewerb": "Super Rugby" (fester Vereinspokal, optional),
- *         "spieler": [ { "name": "…", "position": 9 | "Gedrängehalb", "alter": 27, "nation": "fr", "staerke": 85 } ] } ] }
+ *         "spieler": [ { "name": "…", "position": 9 | "Gedrängehalb", "alter": 27, "nation": "fr", "staerke": 85, "nebenposition": [10, 15], "marktwert": 450 } ] } ] }
  * CSV (Trennzeichen ; oder ,): verein;name;position;alter;nation;staerke (eine Zeile je Spieler, Kopfzeile optional)
  */
 import { COUNTRIES, type CountryId } from './world.ts';
@@ -104,6 +104,13 @@ export function parseRoster(text: string): RosterResult {
       if (Number.isFinite(age) && age >= 16 && age <= 45) p.age = Math.round(age);
       if (nat && isNat(nat)) p.nat = nat; else if (nat) warnings.push(`${name}: Nation „${nat}“ unbekannt, es gilt die des Vereins.`);
       if (Number.isFinite(rating) && rating >= 20 && rating <= 99) p.rating = Math.round(rating);
+      // Nebenpositionen: Zahl, Positionsname oder Liste davon (auch „6, 8“ als Text)
+      const altRaw = o.nebenposition ?? o.nebenpositionen ?? o.alt;
+      if (altRaw !== undefined && altRaw !== '' && altRaw !== null) {
+        const list = Array.isArray(altRaw) ? altRaw : typeof altRaw === 'string' ? altRaw.split(/[,;/]/) : [altRaw];
+        const alt = [...new Set(list.map(x => parsePos(typeof x === 'string' ? x.trim() : x)).filter((n): n is number => !!n && n !== pos))].slice(0, 3);
+        if (alt.length) p.alt = alt; else warnings.push(`${name}: Nebenposition „${String(altRaw)}“ unbekannt.`);
+      }
       const pot = Number(o.talent ?? o.potenzial ?? o.pot);
       if (o.talent !== undefined && o.talent !== '' && Number.isFinite(pot) && pot >= 20 && pot <= 100) p.pot = Math.round(pot); else if (o.talent !== undefined && o.talent !== '') warnings.push(`${name}: Talent „${String(o.talent)}“ ungültig (Maximalstärke 20 bis 100).`);
       ps.push(p);

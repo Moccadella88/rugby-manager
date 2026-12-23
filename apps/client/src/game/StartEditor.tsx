@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  KIT_COLORS, clubDraftOf, rosterSaveClub, type ClubDraft,
+  KIT_COLORS, altOf, POS_SHORT, clubDraftOf, rosterSaveClub, type ClubDraft,
   COUNTRIES, NATIONS, POSITIONS, RuleError, TRAIN_LABEL, baseSquad, countryById, draftOfPlayer, overall, talentLabel, talentTier, presetDraft, presetRatings, rosterRemovePlayer, rosterSavePlayer, teamById, tierTeamIds,
   EDIT_AGE, EDIT_HT, EDIT_WT, MAX_SQUAD, type CountryId, type NatId, type PlayerDraft, type RatingKey,
 } from '@rugby/shared';
@@ -167,6 +167,13 @@ export function PlayerEditor({ team, note }: { team: string; note?: string }) {
             <input type="number" min={40} max={100} placeholder="aus dem Alter" value={draft.pot ?? ''} onChange={e => set('pot', e.target.value ? Math.max(20, Math.min(100, Number(e.target.value))) : undefined)} />
             {draft.pot ? <small className={`tl t${talentTier(Math.max(ovr, draft.pot))}`}>{talentLabel(Math.max(ovr, draft.pot))}</small> : <small className="muted">leer: aus dem Alter geschätzt</small>}
           </label>
+          <div className="ed-num ed-alt"><span>Nebenpositionen <small className="muted">{draft.alt ? '(eigene Wahl)' : '(typisch für die Position)'}</small></span>
+            <span className="ed-alt-list">{POSITIONS.map((pn, i) => {
+              const n = i + 1, cur = draft.alt ?? altOf({ name: draft.name || 'neu', natural: draft.natural, ht: draft.ht, wt: draft.wt }), on = cur.includes(n);
+              if (n === draft.natural) return null;
+              return <button key={n} type="button" className={`ghost sm${on ? ' on' : ''}`} aria-pressed={on} title={pn} onClick={() => set('alt', on ? cur.filter(x => x !== n) : [...cur, n].slice(-3))}>{POS_SHORT[n]}</button>;
+            })}</span>
+          </div>
           {num('Größe', draft.ht, ...EDIT_HT, v => set('ht', v), 'cm')}
           {num('Gewicht', draft.wt, ...EDIT_WT, v => set('wt', v), 'kg')}
           <label className="ed-num"><span>Starke Hand</span><select value={draft.hand} onChange={e => set('hand', e.target.value as PlayerDraft['hand'])}>{SIDES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

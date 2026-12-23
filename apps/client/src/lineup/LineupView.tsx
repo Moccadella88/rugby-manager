@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react';
 import { ampelStyle } from '../ui/ampel';
 import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
+  altOf, FIT_LABEL, marketValue, overallAt, POS_SHORT, seasonEnd, slotFit, yearsLeft, type Season,
   BENCH, LEADER_CROWD, moraleLabel, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, handText, footText, handOf, footOf, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
@@ -13,13 +14,18 @@ const ratingBar = (p: PlayerStats, k: RatingKey, bar: (label: string, v: number,
   return bar(STAT_LABELS[k], r, 100, String(r));
 };
 
-type SectionId = 'start' | 'bench' | 'res';
+type SectionId = 'start' | 'bench' | 'res' | 'all';
 /** Einklappbare Bereiche: Startformation, Bank (Spieltagskader) und Tribüne (nicht im Kader) */
 const SECTIONS: { id: SectionId; title: string; from: number; to: number }[] = [
   { id: 'start', title: 'Aufstellung', from: 0, to: STARTERS },
   { id: 'bench', title: `Bank (${BENCH})`, from: STARTERS, to: STARTERS + BENCH },
   { id: 'res', title: 'Tribüne', from: 0, to: 0 },
+  { id: 'all', title: 'Ganzer Kader', from: 0, to: 0 },
 ];
+
+type SortBy = 'pos' | 'form' | 'contract' | 'strength';
+const SORTS: [SortBy, string][] = [['pos', 'Position'], ['form', 'Form'], ['contract', 'Vertragsdauer'], ['strength', 'Stärke']];
+const T = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. €` : `${v.toLocaleString('de-DE')} T€`);
 
 /** Gesamtspielstärke als Ampel (etwa 40 schwach bis 70 Spitze) */
 export function OvrChip({ v }: { v: number }) {
@@ -36,6 +42,8 @@ export function FormChip({ form }: { form: number }) {
 
 interface Props {
   squad: Squad;
+  /** Saison (für Vertragslaufzeit und Marktwert) */
+  season?: Season;
   /** Wirkung besonderer Ereignisse je Spieler (Moral, Konzentration) */
   mods?: Record<string, { morale: number; focus: number }>;
   lineup: Lineup;
@@ -85,9 +93,10 @@ function ModChip({ m }: { m?: { morale: number; focus: number } }) {
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, mods, lineup, onChange, onReset, club, error, onTraining, onPlayer, onFinance }: Props) {
+export function LineupView({ squad, season, mods, lineup, onChange, onReset, club, error, onTraining, onPlayer, onFinance }: Props) {
   const [sel, setSel] = useState<string[]>([]);
-  const [open, setOpen] = useState<Record<SectionId, boolean>>({ start: true, bench: true, res: false });
+  const [open, setOpen] = useState<Record<SectionId, boolean>>({ start: true, bench: true, res: false, all: false });
+  const [sortBy, setSortBy] = useState<SortBy>('pos');
   /** Tauschmodus: der nächste angeklickte Spieler wird sofort mit diesem getauscht */
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
   const byId = new Map(squad.players.map(p => [p.id, p]));
@@ -125,10 +134,21 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
     const r = club?.rt[p.id];
     return r ? overall({ ...p, rt: r }) : overall(p);
   };
+  /** Stärke auf dem Kaderplatz: Neben- und fremde Positionen mit Malus */
+  const strengthAt = (p: SquadPlayer, slot: number) => (slot < 0 || slot >= STARTERS ? strength(p) : overallAt(p, slot, club?.rt[p.id] ?? p.rt));
+  const end = season ? seasonEnd(season) : 0, fin = club?.fin;
+  const contractOf = (id: string) => fin?.contracts[id];
+  const valueOf = (p: SquadPlayer) => (season ? marketValue({ ...p, rt: club?.rt[p.id] ?? p.rt }, club?.dev[p.id]?.age ?? p.age ?? 26, contractOf(p.id), end) : null);
+  const yearsOf = (id: string) => { const c = contractOf(id); return c && season ? yearsLeft(c, end) : null; };
+  const sorted = (ps: SquadPlayer[]) => [...ps].sort((a, b) =>
+    sortBy === 'form' ? b.form - a.form || strength(b) - strength(a)
+    : sortBy === 'strength' ? strength(b) - strength(a) || a.natural - b.natural
+    : sortBy === 'contract' ? (contractOf(a.id)?.until ?? 0) - (contractOf(b.id)?.until ?? 0) || strength(b) - strength(a)
+    : a.natural - b.natural || strength(b) - strength(a));
 
   /** Eine Spielerzeile; i = Kaderplatz (−1: Tribüne) */
   const row = (id: string, i: number) => {
-    const p = byId.get(id)!, res = i < 0, off = !res && outOfPosition(p, i), on = sel.includes(id);
+    const p = byId.get(id)!, res = i < 0, off = !res && outOfPosition(p, i), on = sel.includes(id), fit = res ? 'natural' : slotFit(p, i);
     return (
       <li key={id} className="lu-li">
         <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
@@ -137,7 +157,7 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
             <strong>{p.name}</strong>
             <small>
               {res ? naturalPos(p) : slotLabel(i)}
-              {off && <em className="warn"> · Stammposition {naturalPos(p)}</em>}
+              {off && (fit === 'alt' ? <em className="muted"> · Nebenposition (Stamm {naturalPos(p)})</em> : <em className="warn"> · fremde Position (Stamm {naturalPos(p)})</em>)}
               {!res && i >= STARTERS && <> · {naturalPos(p)}</>}
               {p.age ? <> · {p.age} J.</> : null}
             </small>
@@ -148,13 +168,13 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
           <FitChip club={club} id={id} />
           <MoodChip club={club} id={id} />
           <span className="lu-rate">
-            <OvrChip v={strength(p)} />
+            <OvrChip v={strengthAt(p, i)} />
             <FormChip form={p.form} />
           </span>
         </button>
         {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>{res ? 'Einwechseln' : 'Tauschen'}</button>}
         {swapFrom === id && <button className="lu-swap ghost" onClick={() => { setSwapFrom(null); }}>Abbrechen</button>}
-        {on && sel.length === 1 && <PlayerDetails p={p} ovr={strength(p)} />}
+        {on && sel.length === 1 && <PlayerDetails p={p} ovr={strength(p)} value={valueOf(p)} until={contractOf(id)?.until} />}
         {on && sel.length === 1 && onPlayer && <div className="lu-links"><button className="ghost sm" onClick={() => onPlayer(id)}>Spielerdetails ▸</button><button className="ghost sm" onClick={() => onPlayer(id, 'contract')}>Vertrag ▸</button></div>}
       </li>
     );
@@ -163,7 +183,7 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>Aufstellung</h1><p>{squad.name} · Kader {squad.players.length} Spieler</p></div>
+        <div className="ttl"><h1>Kader und Aufstellung</h1><p>{squad.name} · {squad.players.length} Spieler</p></div>
         <div className="btns lu-top">
           {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
           <span className="lu-best" role="group" aria-label="Beste Aufstellung nach">
@@ -185,13 +205,50 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
             <span>Scrum-Packung: <b>{kg} kg</b></span>
             <span>Lineout-Springer: <b>{jumper.name} ({jumper.ht} cm)</b></span>
             <span title="Summe aller Jahresgehälter des Kaders">Gehälter: <b>{(payroll / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mio. € pro Jahr</b>{onFinance && <> · <button className="linkish" onClick={onFinance}>Finanzen ▸</button></>}</span>
-            <span>{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
+            <span title="Nebenposition: Fertigkeiten −4, fremde Position: −12 (Tempo und Kraft bleiben)">{offCount ? `${offCount} Spieler außerhalb der Stammposition` : 'Alle Starter auf ihrer Stammposition'}</span>
             <span className={leaders >= LEADER_CROWD ? 'warn' : ''} title="1 bis 2 Führungsspieler in der Startformation: +0,25 Moral. Ab 3 gibt es Reibereien: −0,25.">Führungsspieler: <b>{leaders}</b>{leaders === 0 ? ' (kein Bonus)' : leaders >= LEADER_CROWD ? ' · zu viele, Reibereien (−0,25 Moral)' : ' · +0,25 Moral'}</span>
           </div>
+          <div className="lu-sort" role="group" aria-label="Sortieren nach">
+            <small>Tribüne und ganzer Kader sortiert nach</small>
+            {SORTS.map(([k, l]) => <button key={k} className={`ghost sm${sortBy === k ? ' on' : ''}`} aria-pressed={sortBy === k} onClick={() => { setSortBy(k); setOpen(o => ({ ...o, all: true })); }}>{l}</button>)}
+          </div>
           {SECTIONS.map(sec => {
-            const ids = sec.id === 'res' ? reserves.map(p => p.id) : lineup.slice(sec.from, sec.to);
+            if (sec.id === 'all') {
+              const on = open.all, all = sorted(squad.players);
+              return (
+                <div className={`panel lu-group${on ? '' : ' shut'}`} key="all">
+                  <button className="lu-sec" aria-expanded={on} onClick={() => setOpen(o => ({ ...o, all: !o.all }))}>
+                    <span className="chev" aria-hidden="true">{on ? '▾' : '▸'}</span>
+                    <h2>Ganzer Kader</h2>
+                    <small>{all.length} Spieler · sortiert nach {SORTS.find(x => x[0] === sortBy)![1]}</small>
+                  </button>
+                  {on && (
+                    <div className="tbl-wrap"><table className="tbl lu-all">
+                      <thead><tr><th className="l">Spieler</th><th title="Stammposition">Pos.</th><th title="Nebenpositionen: kleiner Malus">Neben</th><th>Alter</th><th>Form</th><th>Stärke</th><th title="Vertrag bis 30. Juni">Vertrag</th><th>Marktwert</th><th>Platz</th></tr></thead>
+                      <tbody>{all.map(p => {
+                        const slot = lineup.indexOf(p.id), y = yearsOf(p.id), c = contractOf(p.id), v = valueOf(p);
+                        return (
+                          <tr key={p.id} className={slot >= 0 && slot < STARTERS ? 'me' : ''}>
+                            <td className="l">{onPlayer ? <button className="linkish" onClick={() => onPlayer(p.id)}>{p.name}</button> : p.name}</td>
+                            <td title={naturalPos(p)}>{POS_SHORT[p.natural]}</td>
+                            <td>{altOf(p).map(n => POS_SHORT[n]).join(', ') || '–'}</td>
+                            <td>{club?.dev[p.id]?.age ?? p.age ?? ''}</td>
+                            <td>{p.form}</td>
+                            <td><b>{strength(p)}</b></td>
+                            <td>{c ? <>{onPlayer ? <button className="linkish" onClick={() => onPlayer(p.id, 'contract')} title={`Vertrag bis 30.6.${c.until}`}>{c.until}</button> : c.until}{y === 0 ? <em className="warn" title="Vertrag läuft zum Saisonende aus"> !</em> : null}</> : '–'}</td>
+                            <td>{v !== null ? T(v) : '–'}</td>
+                            <td>{slot < 0 ? 'Tribüne' : slot < STARTERS ? `Nr. ${slot + 1}` : 'Bank'}</td>
+                          </tr>
+                        );
+                      })}</tbody>
+                    </table></div>
+                  )}
+                </div>
+              );
+            }
+            const ids = sec.id === 'res' ? sorted(reserves).map(p => p.id) : lineup.slice(sec.from, sec.to);
             if (!ids.length) return null;
-            const on = open[sec.id], avg = Math.round(ids.reduce((a, id) => a + strength(byId.get(id)!), 0) / ids.length);
+            const on = open[sec.id], avg = Math.round(ids.reduce((a, id, k) => a + strengthAt(byId.get(id)!, sec.id === 'res' ? -1 : sec.from + k), 0) / ids.length);
             return (
               <div className={`panel lu-group${on ? '' : ' shut'}`} key={sec.id}>
                 <button className="lu-sec" aria-expanded={on} onClick={() => setOpen(o => ({ ...o, [sec.id]: !o[sec.id] }))}>
@@ -222,13 +279,14 @@ export function LineupView({ squad, mods, lineup, onChange, onReset, club, error
 }
 
 /** Aufgeklappte Werte direkt unter dem angeklickten Spieler */
-function PlayerDetails({ p, ovr }: { p: SquadPlayer; ovr: number }) {
+function PlayerDetails({ p, ovr, value, until }: { p: SquadPlayer; ovr: number; value?: number | null; until?: number }) {
   const bar = (label: string, v: number, max: number, txt?: string) => (
     <div className="st" key={label}><span>{label}</span><i><em style={{ width: `${(v / max) * 100}%` }} /></i><b>{txt ?? v}</b></div>
   );
   return (
     <div className="lu-detail">
       <p className="lu-form">Stammposition {naturalPos(p)} · <OvrChip v={ovr} /> · Form <FormChip form={p.form} /> · {p.ht} cm · {p.wt} kg{p.salary ? ` · Gehalt ${p.salary.toLocaleString('de-DE')} T€ pro Jahr` : ''} · ✋ {handText(p)} · 🦶 {footText(p)}</p>
+      <p className="lu-form">Nebenposition: {altOf(p).map(n => POS_SHORT[n] + ' ' + slotLabel(n - 1)).join(', ') || 'keine'}{value != null ? ` · Marktwert ${T(value)}` : ''}{until ? ` · Vertrag bis 30.6.${until}` : ''}</p>
       <TraitList traits={p.traits} />
       {RATING_KEYS.map(k => ratingBar(p, k, bar))}
       {bar('Passweite', passRange(p), 40, `${passRange(p)} m`)}
@@ -257,7 +315,7 @@ function Compare({ a, b, slotA, slotB, onSwap, onClear }: { a: SquadPlayer; b: S
   );
   // Wie sähe es nach dem Tausch aus?
   const after = (p: SquadPlayer, slot: number) =>
-    slot < 0 ? `${p.name} → nicht im Spieltagskader` : `${p.name} → Nr. ${slot + 1} ${slotLabel(slot)}${outOfPosition(p, slot) ? ' (nicht Stammposition)' : ''}`;
+    slot < 0 ? `${p.name} → nicht im Spieltagskader` : `${p.name} → Nr. ${slot + 1} ${slotLabel(slot)}${outOfPosition(p, slot) ? ` (${FIT_LABEL[slotFit(p, slot)]})` : ''}`;
   return (
     <div className="panel">
       <h2>Vergleich</h2>

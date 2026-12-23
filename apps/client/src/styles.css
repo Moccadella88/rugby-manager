@@ -885,3 +885,14 @@ td.bad{color:#ff8a8a}
 .info-bar i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--acc)}
 .info-scout{display:inline-flex;flex-direction:column;gap:4px}
 .info-squad td,.info-squad th{white-space:nowrap}
+/* Kader sortieren, Nebenpositionen, Aktionen an Meldungen */
+.lu-sort{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.lu-sort small{color:var(--mu);margin-right:4px}
+.lu-sort .on,.ed-alt-list .on{border-color:var(--acc);color:var(--acc)}
+.lu-all td,.lu-all th{white-space:nowrap}
+.ev-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ev-acts span{display:inline-flex;gap:6px}
+.ed-alt{grid-column:1/-1}
+.ed-alt-list{display:flex;flex-wrap:wrap;gap:4px}
+.lu-all td.l,.lu-all th.l{text-align:left}
+.lu-all td,.lu-all th{padding:5px 6px}
