@@ -185,7 +185,6 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
       <header className="top">
         <div className="ttl"><h1>Kader und Aufstellung</h1><p>{squad.name} · {squad.players.length} Spieler</p></div>
         <div className="btns lu-top">
-          {onTraining && <button className="ghost" onClick={onTraining}>Training</button>}
           <span className="lu-best" role="group" aria-label="Beste Aufstellung nach">
             <small>Beste Aufstellung nach</small>
             {BEST.map(([k, l, t]) => <button key={k} className="ghost sm" title={t} onClick={() => { onReset(k); setSel([]); setSwapFrom(null); }}>{l}</button>)}

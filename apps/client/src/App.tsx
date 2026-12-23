@@ -159,6 +159,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   const openPlayer = (id: string, tab: PlayerTab = 'overview') => { setError(null); setPlayer({ id, tab, back: page === 'player' ? player.back : page }); setPage('player'); };
   const openFinance = (tab: FinanceTab = 'overview', focus: string | null = null) => { setError(null); setFinTab({ tab, focus }); setPage('finance'); };
 
+  // Seitenwechsel: wieder oben beginnen (sonst landet man mitten in der neuen Seite)
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [page, finTab.tab, player.id]);
   const due = dueFixture(season);
   const leagueOf = (): LeagueMatch | undefined => {
     if (!due) return undefined;
@@ -232,7 +234,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
 
   if (match) return <MatchView key={match.no} client={match.client} onExit={exit} ticker={match.ticker} watch={match.watch} />;
 
-  const nav = <ManagerNav page={page} onPage={p => { setError(null); setPage(p); }} season={season} onMenu={onMenu ? () => { setRunning(false); onMenu(); } : undefined} />;
+  const nav = <ManagerNav page={page} fin={finTab.tab} back={player.back} offers={fin.offers?.length ?? 0} onFinance={t => openFinance(t)} onPage={p => { setError(null); setPage(p); }} season={season} onMenu={onMenu ? () => { setRunning(false); onMenu(); } : undefined} />;
   const best = (by: BestBy = 'strength') => {
     const r = clubRating(club);
     const score = by === 'fresh' ? (p: SquadPlayer) => (club.dev[p.id]?.fresh ?? 100) + r(p) / 10
@@ -258,7 +260,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   else if (page === 'player' && club.squad.players.some(p => p.id === player.id)) {
     const BACK: Partial<Record<ManagerPage, string>> = { lineup: 'Kader', finance: 'Finanzen', training: 'Training', season: 'Kalender', preview: 'Spieltag', youth: 'Jugend' };
     body = <PlayerPage season={season} club={club} fin={fin} id={player.id} tab={player.tab} onTab={t => setPlayer(x => ({ ...x, tab: t }))} onPlayer={id => setPlayer(x => ({ ...x, id }))}
-      onFin={setFin} onClub={changeClub} onBack={() => setPage(player.back)} backLabel={BACK[player.back] ?? 'Zurück'} onFinance={(t, id) => openFinance(t, id ?? null)} onLineup={() => setPage('lineup')} />;
+      onFin={setFin} onClub={changeClub} onBack={() => setPage(player.back)} backLabel={player.back === 'finance' && !['overview', 'sponsors'].includes(finTab.tab) ? 'Transfers' : BACK[player.back] ?? 'Zurück'} onFinance={(t, id) => openFinance(t, id ?? null)} onLineup={() => setPage('lineup')} />;
   }
   else if (page === 'preview') {
     let issue: string | null = null;

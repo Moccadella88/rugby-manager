@@ -905,3 +905,41 @@ td.bad{color:#ff8a8a}
 .sp-n{align-items:center}
 .pd-links .on{border-color:var(--acc);color:var(--acc)}
 .sp-cur{border:1px solid var(--ln);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+
+/* ---------- Navigation: Bereiche und Unterpunkte (UX-Überarbeitung) ---------- */
+.mnav{flex-wrap:nowrap;align-items:center}
+.mnav-areas{display:flex;gap:6px;flex:1;min-width:0}
+.mnav-areas button{position:relative}
+.mnav .lbl-s{display:none}
+.mnav button.go{margin-left:auto}
+.mnav button.go + .nav-fs{margin-left:6px}
+.nav-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#1a1400;font-size:11px;font-weight:800;line-height:1;margin-left:2px}
+.msub{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 clamp(12px,3vw,28px);background:#0b110e;border-bottom:1px solid var(--ln);position:sticky;top:55px;z-index:19}
+.msub::-webkit-scrollbar{display:none}
+.msub button{flex:0 0 auto;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:40px;padding:0 14px;color:var(--mut,#9aa7a0);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.msub button:hover{color:var(--tx,#fff)}
+.msub button.on{color:var(--acc);border-bottom-color:var(--acc)}
+@media (max-width:700px){
+  /* Handy: Bereiche als feste Leiste unten (Daumenreichweite), oben nur Menü, Unterpunkte und Spieltag */
+  .mnav{padding:6px 10px;gap:6px}
+  .mnav-areas{position:fixed;left:0;right:0;bottom:0;z-index:30;gap:0;background:#070b09;border-top:1px solid var(--ln);padding:4px 4px calc(4px + env(safe-area-inset-bottom));justify-content:space-around}
+  .mnav-areas button{flex:1 1 0;flex-direction:column;gap:2px;min-height:52px;padding:4px 2px;font-size:11px;border:0;border-radius:10px}
+  .mnav-areas button.on{background:rgba(255,212,0,.1)}
+  .mnav-areas .nav-ic{width:22px;height:22px}
+  .mnav .lbl-l{display:none}
+  .mnav .lbl-s{display:inline}
+  .mnav-areas .nav-badge{position:absolute;top:3px;left:calc(50% + 6px);margin:0}
+  .mnav button.go{flex:1;justify-content:center;min-height:40px}
+  .msub{top:52px}
+  .msub button{padding:0 11px;font-size:14px}
+  body:has(.mnav-areas){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+}
+.mnav-title{display:none}
+@media (max-width:700px){.mnav-title{display:block;font-family:var(--disp,inherit);font-size:18px;letter-spacing:.02em;white-space:nowrap}.mnav button.go{flex:0 1 auto;margin-left:auto}}
+@media (max-width:700px){
+  /* Kader: Auswahlknöpfe als gleichmäßiges Raster statt umbrechender Reihe */
+  .lu-top{width:100%}
+  .lu-best,.lu-sort{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+  .lu-best small,.lu-sort small{grid-column:1/-1}
+  .lu-best button,.lu-sort button{padding:0 4px;min-height:38px}
+}

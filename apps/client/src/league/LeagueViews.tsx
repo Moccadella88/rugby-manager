@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PlayerLink, TeamLink, useInfo } from '../info/InfoPanels.tsx';
 import { NavIcon, type NavIconName } from './NavIcon.tsx';
 import { FullscreenButton } from '../game/Fullscreen.tsx';
@@ -10,18 +10,95 @@ import { teamsOf, tables, groupOf,
 
 export type ManagerPage = 'season' | 'year' | 'table' | 'fixtures' | 'lineup' | 'training' | 'preview' | 'finance' | 'player' | 'youth' | 'stadium' | 'staff' | 'stats' | 'career';
 
-const PAGES: [ManagerPage, string][] = [['season', 'Kalender'], ['year', 'Jahresplan'], ['table', 'Tabelle'], ['fixtures', 'Spielplan'], ['lineup', 'Kader'], ['training', 'Training'], ['youth', 'Jugend'], ['finance', 'Finanzen'], ['stadium', 'Stadion'], ['staff', 'Mitarbeiter'], ['stats', 'Statistik'], ['career', 'Karriere']];
+/** Unterpunkt der Navigation: eine Managerseite, bei Finanzen mit Reiter */
+export type NavItem = { page: ManagerPage; fin?: FinanceTabId; label: string; icon: NavIconName };
+export type FinanceTabId = 'overview' | 'sponsors' | 'contracts' | 'offers' | 'transfers' | 'market' | 'loans' | 'planning';
+export type AreaId = 'saison' | 'team' | 'transfer' | 'verein' | 'karriere';
 
-/** Navigation zwischen den Managerseiten */
-export function ManagerNav({ page, onPage, season, onMenu }: { page: ManagerPage; onPage: (p: ManagerPage) => void; season: Season; onMenu?: () => void }) {
+/**
+ * Fünf Bereiche statt zwölf gleichrangiger Knöpfe (UX: Gruppen nach Aufgabe, höchstens sechs Unterpunkte je Bereich).
+ * Transfers sind ein eigener Bereich, weil sie zum Kader gehören, nicht zur Buchhaltung.
+ */
+export const AREAS: { id: AreaId; label: string; short: string; icon: NavIconName; items: NavItem[] }[] = [
+  { id: 'saison', label: 'Saison', short: 'Saison', icon: 'season', items: [
+    { page: 'season', label: 'Kalender', icon: 'season' }, { page: 'year', label: 'Jahresplan', icon: 'year' },
+    { page: 'fixtures', label: 'Spielplan', icon: 'fixtures' }, { page: 'table', label: 'Tabelle', icon: 'table' }, { page: 'stats', label: 'Statistik', icon: 'stats' }] },
+  { id: 'team', label: 'Mannschaft', short: 'Team', icon: 'lineup', items: [
+    { page: 'lineup', label: 'Kader', icon: 'lineup' }, { page: 'training', label: 'Training', icon: 'training' }, { page: 'youth', label: 'Jugend', icon: 'youth' }] },
+  { id: 'transfer', label: 'Transfers', short: 'Transfers', icon: 'transfer', items: [
+    { page: 'finance', fin: 'offers', label: 'Angebote', icon: 'transfer' }, { page: 'finance', fin: 'transfers', label: 'Transfermarkt', icon: 'transfer' },
+    { page: 'finance', fin: 'market', label: 'Transferliste', icon: 'transfer' }, { page: 'finance', fin: 'loans', label: 'Leihen', icon: 'transfer' },
+    { page: 'finance', fin: 'contracts', label: 'Verträge', icon: 'transfer' }, { page: 'finance', fin: 'planning', label: 'Kaderplanung', icon: 'transfer' }] },
+  { id: 'verein', label: 'Verein', short: 'Verein', icon: 'stadium', items: [
+    { page: 'finance', fin: 'overview', label: 'Finanzen', icon: 'finance' }, { page: 'finance', fin: 'sponsors', label: 'Sponsoren', icon: 'finance' },
+    { page: 'stadium', label: 'Stadion', icon: 'stadium' }, { page: 'staff', label: 'Mitarbeiter', icon: 'staff' }] },
+  { id: 'karriere', label: 'Karriere', short: 'Karriere', icon: 'career', items: [{ page: 'career', label: 'Karriere', icon: 'career' }] },
+];
+
+/** Bereich einer Seite (Spielerseite: Bereich der Seite, von der man kam) */
+export function areaOf(page: ManagerPage, fin?: FinanceTabId, back?: ManagerPage): AreaId {
+  if (page === 'player') return back && back !== 'player' ? areaOf(back, fin) : 'team';
+  if (page === 'preview') return 'saison';
+  for (const a of AREAS) if (a.items.some(i => i.page === page && (!i.fin || !fin || i.fin === fin))) return a.id;
+  return 'saison';
+}
+
+const isOn = (i: NavItem, page: ManagerPage, fin?: FinanceTabId) => i.page === page && (!i.fin || i.fin === fin);
+
+/** Zuletzt besuchter Unterpunkt je Bereich: Ein Klick auf den Bereich führt dorthin zurück */
+const lastIn = new Map<AreaId, NavItem>();
+
+/**
+ * Navigation zwischen den Managerseiten: oben die Bereiche (am Handy unten als Leiste), darunter die Unterpunkte
+ * des aktiven Bereichs. Der Spieltag-Knopf bleibt immer sichtbar, Angebote zeigen eine Zahl.
+ */
+export function ManagerNav({ page, fin, back, onPage, onFinance, season, onMenu, offers = 0 }: { page: ManagerPage; fin?: FinanceTabId; back?: ManagerPage; onPage: (p: ManagerPage) => void; onFinance?: (t: FinanceTabId) => void; season: Season; onMenu?: () => void; offers?: number }) {
   const due = dueFixture(season);
+  const area = areaOf(page, fin, back), cur = AREAS.find(a => a.id === area)!;
+  const go = (i: NavItem) => { lastIn.set(AREAS.find(a => a.items.includes(i))!.id, i); if (i.fin && onFinance) onFinance(i.fin); else onPage(i.page); };
+  const curItem = cur.items.find(i => isOn(i, page, fin));
+  if (curItem) lastIn.set(area, curItem);
+  // Tastatur (Computer): 1 bis 5 wechseln den Bereich, S öffnet den Spieltag; nicht beim Tippen in Feldern
+  const goRef = useRef<(k: string) => void>(() => undefined);
+  goRef.current = k => {
+    const i = Number(k) - 1;
+    if (i >= 0 && i < AREAS.length) go(lastIn.get(AREAS[i].id) ?? AREAS[i].items[0]);
+    else if ((k === 's' || k === 'S') && due) onPage('preview');
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('[aria-modal="true"]')) return;
+      goRef.current(e.key);
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  const badge = (n: number) => n > 0 ? <span className="nav-badge" aria-label={`${n} neu`}>{n}</span> : null;
   return (
-    <nav className="mnav" aria-label="Managerseiten">
-      {onMenu && <button className="menu-btn" onClick={onMenu} title="Hauptmenü: Speichern, Laden, Einstellungen, neues Spiel" aria-label="Hauptmenü">☰</button>}
-      {PAGES.map(([id, label]) => <button key={id} className={page === id ? 'on' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => onPage(id)}><NavIcon name={id as NavIconName} />{label}</button>)}
-      {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')}><NavIcon name="whistle" />Spieltag ▸</button>}
-      <FullscreenButton className="nav-fs" />
-    </nav>
+    <>
+      <nav className="mnav" aria-label="Bereiche">
+        {onMenu && <button className="menu-btn" onClick={onMenu} title="Hauptmenü: Speichern, Laden, Einstellungen, neues Spiel" aria-label="Hauptmenü">☰</button>}
+        <b className="mnav-title" aria-hidden="true">{cur.label}</b>
+        <div className="mnav-areas">
+          {AREAS.map(a => (
+            <button key={a.id} className={area === a.id ? 'on' : ''} aria-current={area === a.id ? 'true' : undefined} title={`${a.label}: ${a.items.map(i => i.label).join(', ')} (Taste ${AREAS.indexOf(a) + 1})`} onClick={() => go(lastIn.get(a.id) ?? a.items[0])}>
+              <NavIcon name={a.icon} /><span className="lbl-l">{a.label}</span><span className="lbl-s">{a.short}</span>{a.id === 'transfer' && badge(offers)}
+            </button>
+          ))}
+        </div>
+        {due && <button className={`go${page === 'preview' ? ' on' : ''}`} onClick={() => onPage('preview')} title="Zur Spielvorschau: Aufstellung prüfen und anpfeifen (Taste S)"><NavIcon name="whistle" /><span>Spieltag ▸</span></button>}
+        <FullscreenButton className="nav-fs" />
+      </nav>
+      {cur.items.length > 1 && (
+        <nav className="msub" aria-label={cur.label} ref={el => { el?.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>
+          {cur.items.map(i => {
+            const on = isOn(i, page, fin) || (page === 'player' && i.page === back);
+            return <button key={i.label} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => go(i)}>{i.label}{i.fin === 'offers' && badge(offers)}</button>;
+          })}
+        </nav>
+      )}
+    </>
   );
 }
 

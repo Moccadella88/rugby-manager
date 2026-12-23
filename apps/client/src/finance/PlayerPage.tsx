@@ -126,7 +126,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
         {c && yearsLeft(c, end) === 0 && <p className="warn">Der Vertrag läuft am Saisonende aus. <button className="linkish" onClick={() => onTab('contract')}>Jetzt verlängern ▸</button></p>}
         <div className="pd-links">
           <button className="ghost" onClick={onLineup}>Zur Aufstellung</button>
-          <button className="ghost" onClick={() => onFinance('contracts', p.id)}>Verträge im Finanzbereich ▸</button>
+          <button className="ghost" onClick={() => onFinance('contracts', p.id)}>Alle Verträge (Transfers) ▸</button>
         </div>
       </div>
     );

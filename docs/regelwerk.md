@@ -1067,3 +1067,16 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Nach jedem Versuch startet die 3D-Wiederholung von selbst (im eigenen Spiel und im Grafik-Ticker; im reinen Textticker bleibt der Knopf). In der Wiederholung lässt sich „Automatisch“ abschalten, die Einstellung bleibt gespeichert.
 - Ablegen in 3D: Der Ballträger hechtet ins Malfeld, der Körper liegt waagerecht in der Luft, die Arme strecken den Ball voraus und drücken ihn auf den Boden (Law 21, Ablegen mit Druck nach unten). Der Sprung läuft in Zeitlupe.
 - Freier Lauf: Hat der Ballträger keinen Gegner mehr im Laufweg, der ihn angreifen kann, läuft er weiter, bis ein solcher Gegner neu auf 5 m herankommt (vorher 3 m), notfalls bis zum Try. Verfolger hinter ihm, die langsamer sind, zählen nicht.
+
+## Nachtrag: Menüführung (UX-Überarbeitung)
+
+- Statt zwölf gleichrangiger Knöpfe gibt es fünf Bereiche nach Aufgaben, darunter die Unterpunkte des aktiven Bereichs:
+  - **Saison:** Kalender, Jahresplan, Spielplan, Tabelle, Statistik
+  - **Mannschaft:** Kader, Training, Jugend
+  - **Transfers:** Angebote, Transfermarkt, Transferliste, Leihen, Verträge, Kaderplanung (bisher Reiter unter Finanzen)
+  - **Verein:** Finanzen, Sponsoren, Stadion, Mitarbeiter
+  - **Karriere**
+- Ein Bereich merkt sich den zuletzt besuchten Unterpunkt. Offene Angebote stehen als Zahl an Transfers und Angebote. Der Spieltag-Knopf bleibt immer sichtbar.
+- Am Handy liegen die Bereiche als feste Leiste unten (Daumenreichweite), oben stehen der Bereichsname, die Unterpunkte zum Wischen und der Spieltag. Das Menü braucht damit etwa 100 statt 165 Pixel Höhe.
+- Am Computer wechseln die Tasten 1 bis 5 den Bereich, S öffnet den Spieltag.
+- Jede neue Seite beginnt oben. Spielerseiten zeigen den Bereich, aus dem man kam.

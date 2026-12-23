@@ -128,8 +128,8 @@ export function marketDay(s: Season, club: Club, r: Rng): { club: Club; events: 
       f.offers!.push(o);
       ev.push({ date, kind: 'player', title: `Angebot für ${p.name}`, pause: true, players: [p.id],
         text: o.kind === 'loan'
-          ? `${o.clubName} möchte ${p.name} bis ${dmy(o.until)} ausleihen und ${pct(o.share)} seines Gehalts übernehmen. Das Angebot gilt bis ${dmy(o.expires)} (Finanzen, Angebote).`
-          : `${o.clubName} bietet ${fmtT(o.fee)} Ablöse für ${p.name}${st ? '' : ', obwohl er nicht auf der Transferliste steht'}. Das Angebot gilt bis ${dmy(o.expires)} (Finanzen, Angebote).` });
+          ? `${o.clubName} möchte ${p.name} bis ${dmy(o.until)} ausleihen und ${pct(o.share)} seines Gehalts übernehmen. Das Angebot gilt bis ${dmy(o.expires)} (Transfers, Angebote).`
+          : `${o.clubName} bietet ${fmtT(o.fee)} Ablöse für ${p.name}${st ? '' : ', obwohl er nicht auf der Transferliste steht'}. Das Angebot gilt bis ${dmy(o.expires)} (Transfers, Angebote).` });
     }
     // Ausstiegsklausel: Ein Verein zahlt die festgeschriebene Summe, dann darf der Spieler gehen
     for (const p of [...c.squad.players]) {

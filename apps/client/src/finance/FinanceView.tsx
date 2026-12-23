@@ -7,6 +7,8 @@ import {
 } from '@rugby/shared';
 
 export type FinanceTab = 'overview' | 'sponsors' | 'contracts' | 'offers' | 'transfers' | 'market' | 'loans' | 'planning';
+/** Reiter des Bereichs Transfers (die übrigen gehören zu Verein: Finanzen und Sponsoren) */
+const TRANSFER_TABS = new Set<FinanceTab>(['offers', 'transfers', 'market', 'loans', 'contracts', 'planning']);
 const TABS: [FinanceTab, string][] = [['overview', 'Übersicht'], ['sponsors', 'Sponsoren'], ['contracts', 'Verträge'], ['offers', 'Angebote'], ['transfers', 'Transfermarkt'], ['market', 'Transferliste'], ['loans', 'Leihen'], ['planning', 'Kaderplanung']];
 const T = (v: number) => `${Math.round(v).toLocaleString('de-DE')} T€`;
 const GROUPS: [string, number[]][] = [['Erste Reihe', [1, 2, 3]], ['Zweite Reihe', [4, 5]], ['Dritte Reihe', [6, 7, 8]], ['Halbspieler', [9, 10]], ['Center', [12, 13]], ['Back Three', [11, 14, 15]]];
@@ -160,13 +162,12 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>Finanzen</h1><p>Verträge, Budget, Transfers und Leihen · Saison {end - 1}/{String(end).slice(2)}</p></div>
+        <div className="ttl">{TRANSFER_TABS.has(tab)
+          ? <><h1>Transfers · {TABS.find(t => t[0] === tab)?.[1]}</h1><p>Angebote, Markt, Leihen und Verträge · Transferbudget {T(fin.transferBudget)} · Saison {end - 1}/{String(end).slice(2)}</p></>
+          : <><h1>{tab === 'sponsors' ? 'Sponsoren' : 'Finanzen'}</h1><p>Kontostand {T(fin.balance)} · Saison {end - 1}/{String(end).slice(2)}</p></>}</div>
       </header>
       <main className="game pd">
         <section>
-          <div className="tabs" role="tablist" aria-label="Finanzbereich">
-            {TABS.map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => onTab(t)}>{l}{t === 'offers' && fin.offers?.length ? ` (${fin.offers.length})` : ''}</button>)}
-          </div>
           {body}
         </section>
         <aside>
