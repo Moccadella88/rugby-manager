@@ -79,6 +79,8 @@ export function applyCommand(state: MatchState, cmd: Command, _dtMs = 0): Comman
 }
 
 
+/** Freier Lauf: Der Ballträger läuft weiter, bis ein Gegner, der ihn noch angreifen kann, neu so nah herankommt (m) */
+const FREE_NEAR = 5;
 /** Welche Plätze nach einem Ruck zuerst leer bleiben, wenn Spieler am Ruck gebunden sind */
 const SLOT_DROP = ['h7', 'h6', 'h11', 'h14', 'h13', 'h12', 'h5', 'h3', 'h8', 'h1', 'h4', 'h2', 'h15', 'h10'];
 
@@ -2394,15 +2396,18 @@ export class MatchEngine {
     return this.autoRun(c, { x: 1, y: 0 }, beaten, this.within3(c));
   }
 
-  /** Gast-Spieler im Umkreis von 3 m um den Ballträger. */
-  within3(c: Vec): Set<string> {
-    return new Set(this.team('g').filter(g => dist(g, c) <= 3).map(g => g.id));
+  /**
+   * Gast-Spieler, die den Ballträger noch angreifen können, im Umkreis von FREE_NEAR (5 m).
+   * Wer hinter ihm herläuft und langsamer ist, holt ihn nicht mehr ein und zählt nicht.
+   */
+  within3(c: Vec & { spd?: number }): Set<string> {
+    return new Set(this.team('g').filter(g => !g.off && !this.bound.has(g.id) && dist(g, c) <= FREE_NEAR && (g.x >= c.x - 1 || g.spd > (c.spd ?? 0))).map(g => g.id));
   }
 
   /**
-   * Weiterlaufen mit Ball: Solange kein Gegner neu in den Umkreis von 3 m kommt und niemand tackelt,
-   * läuft der Ballträger automatisch in Richtung seines Laufs weiter (nur bei Läufen nach vorn).
-   * Kommt ein Gegner neu auf 3 m heran, entscheidet der Manager wieder.
+   * Weiterlaufen mit Ball: Solange kein Gegner, der ihn noch angreifen kann, neu in den Umkreis von 5 m kommt
+   * und niemand tackelt, läuft der Ballträger automatisch in Richtung seines Laufs weiter (nur bei Läufen nach vorn),
+   * notfalls bis ins Malfeld. Kommt ein Gegner neu auf 5 m heran, entscheidet der Manager wieder.
    */
   autoRun(c: PlayerState, head: Vec, beaten: Set<string>, near: Set<string>): void {
     const n = Math.hypot(head.x, head.y) || 1;
@@ -2411,7 +2416,7 @@ export class MatchEngine {
     if (hx <= 0.2) { this.log(`Nr. ${c.n} hat seinen Laufweg beendet. Deine Entscheidung!`); return; }
     // Wer schon beim Losrennen nah dran war, löst keine neue Entscheidung aus
     let inside = new Set([...near, ...this.within3(c)]);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 40; i++) {
       if (c.x >= TRY) return this.tryScored(c);
       // An der Seitenlinie geradeaus weiter
       if ((c.y < 3 && hy < 0) || (c.y > H - 3 && hy > 0)) { hx = 1; hy = 0; }
@@ -2440,7 +2445,7 @@ export class MatchEngine {
       const now = this.within3(c), fresh = [...now].filter(id => !inside.has(id));
       if (fresh.length) {
         const g = this.P(fresh[0]);
-        this.log(`Gast Nr. ${g.n} ${g.name} kommt auf 3 m an Nr. ${c.n} heran. Deine Entscheidung!`);
+        this.log(`Gast Nr. ${g.n} ${g.name} kommt auf 5 m an Nr. ${c.n} heran. Deine Entscheidung!`);
         return;
       }
       if (dist(s, stop) < 1) return;

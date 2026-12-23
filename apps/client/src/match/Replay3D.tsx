@@ -4,12 +4,14 @@ import { clipMs, frameAt, type Clip } from './replay.ts';
 
 /** Zeitlupe für die letzten Sekunden vor dem Ablegen */
 const SLOWMO_MS = 2600, SLOWMO = 0.4;
+/** Dauer des Hechtsprungs beim Ablegen (Animationszeit) */
+const DIVE_MS = 900;
 
 /**
  * 3D-Wiederholung eines Versuchs: die letzten Sekunden davor mit Kamerafahrt, am Ende in Zeitlupe.
  * Wird erst geladen, wenn man sie öffnet (three.js ist ein eigenes Paket).
  */
-export default function Replay3D({ clips, start, onClose }: { clips: Clip[]; start: number; onClose: () => void }) {
+export default function Replay3D({ clips, start, onClose, auto, onAuto }: { clips: Clip[]; start: number; onClose: () => void; auto?: boolean; onAuto?: (v: boolean) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [ci, setCi] = useState(Math.min(Math.max(start, 0), clips.length - 1));
   const [cam, setCam] = useState<CamMode>('tv');
@@ -39,17 +41,21 @@ export default function Replay3D({ clips, start, onClose }: { clips: Clip[]; sta
     c.t = 0; c.restart = false;
     let last = performance.now(), raf = 0, first = true, shown = -1;
     const slowFrom = Math.max(0, total - clip.segs[clip.segs.length - 1].ms - SLOWMO_MS);
+    // Ablage: Hechtsprung am Anfang der Schlusspause (in Zeitlupe), Spieler-ID des Ablegenden
+    const tailFrom = total - clip.segs[clip.segs.length - 1].ms, scorerId = clip.scorerIdx >= 0 ? clip.players[clip.scorerIdx].id : null;
     const loop = () => {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
       let snap = first;
       if (c.seek >= 0) { c.t = c.seek; c.seek = -1; snap = true; }
       if (c.restart) { c.t = 0; c.restart = false; snap = true; }
       if (!c.paused) {
-        const slow = c.t >= slowFrom && c.t < total - clip.segs[clip.segs.length - 1].ms ? SLOWMO : 1;
+        const slow = c.t >= slowFrom && c.t < tailFrom + DIVE_MS ? SLOWMO : 1;
         c.t = Math.min(total, c.t + dt * 1000 * c.speed * slow);
       }
       const b = frameAt(clip, c.t, buf);
       for (let i = 0; i < ps.length; i++) { const x = buf[i * 2], y = buf[i * 2 + 1]; ps[i].on = !Number.isNaN(x); ps[i].x = x; ps[i].y = y; }
+      sc.dive = scorerId ? { id: scorerId, u: c.t >= tailFrom ? (c.t - tailFrom) / DIVE_MS : -1 } : null;
+      if (sc.dive && sc.dive.u < 0) sc.dive = null;
       sc.update(ps, b, c.paused ? 0 : dt * c.speed, snap);
       sc.render();
       first = false;
@@ -77,6 +83,7 @@ export default function Replay3D({ clips, start, onClose }: { clips: Clip[]; sta
         {clips.length > 1
           ? <select value={ci} onChange={e => setCi(Number(e.target.value))} aria-label="Versuch wählen">{clips.map((c, i) => <option key={c.id} value={i}>{c.title}</option>)}</select>
           : <span>{clip?.title}</span>}
+        {onAuto && <label className="r3d-auto" title="Nach jedem Versuch startet die Wiederholung von selbst"><input type="checkbox" checked={!!auto} onChange={e => onAuto(e.target.checked)} /> Automatisch</label>}
         <button className="ghost" onClick={onClose} aria-label="Schließen">✕</button>
       </div>
       <div className="r3d-stage" ref={host}>{err && <p className="r3d-err">{err}</p>}</div>

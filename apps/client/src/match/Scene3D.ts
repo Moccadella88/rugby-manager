@@ -343,7 +343,7 @@ export class Scene3D {
     b.last = { x, y };
     b.g.position.set(x, 0, y);
     // Blickrichtung: Engine-x → three X, Engine-y → three Z
-    b.g.rotation.y = -b.heading;
+    b.g.rotation.y = -b.heading; b.g.rotation.z = 0;
     // Laufzyklus: Oberschenkel schwingen, Knie beugen sich in der Rückholphase, Arme gegengleich angewinkelt
     const amp = Math.min(1, b.speed / 6), sw = amp * 0.85 * Math.sin(b.phase);
     b.legL.rotation.z = sw; b.legR.rotation.z = -sw;
@@ -379,7 +379,42 @@ export class Scene3D {
     [o.ref, o.ar[0], o.ar[1]].forEach((q, i) => this.animate(this.refBodies[i], q.x, q.y, dt, snap, ball));
     this.cheer(dt);
     this.placeBall(ball, dt);
+    this.diveStep();
     this.moveCamera(ball, dt, snap);
+  }
+
+  /**
+   * Hechtsprung ins Malfeld: Der Ballträger fliegt nach vorn, der Körper liegt waagerecht,
+   * die Arme strecken den Ball voraus und drücken ihn auf den Boden (Law 21: Ablegen mit Druck nach unten).
+   * u = Fortschritt 0 bis 1 (Absprung, Flug, Landung, Rutschen); null = keine Ablage.
+   */
+  dive: { id: string; u: number } | null = null;
+  private diveStep(): void {
+    const d = this.dive, b = d ? this.bodies.get(d.id) : undefined;
+    if (!d || !b || !b.g.visible) return;
+    const u = Math.min(1, Math.max(0, d.u));
+    const fly = Math.min(1, u / 0.42), land = Math.min(1, Math.max(0, (u - 0.42) / 0.58));
+    const lean = 1 - (1 - fly) ** 2;
+    // Nach vorn kippen (um die Füße) bis fast waagerecht, im Flug kurz angehoben, nach der Landung ein Stück rutschen
+    const ang = 1.47 * lean, fwd = 1.9 * fly + 0.7 * (1 - (1 - land) ** 2);
+    // Richtung: überwiegend aufs Malfeld zu (Angriffsrichtung), etwas in Laufrichtung
+    let hx = this.attackDir + Math.cos(b.heading) * 0.5, hy = Math.sin(b.heading) * 0.5;
+    const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
+    b.g.rotation.y = -Math.atan2(hy, hx);
+    const lift = Math.sin(Math.PI * fly) * 0.45 * (1 - land);
+    b.g.position.set(b.g.position.x + hx * fwd, 0.22 * lean + lift, b.g.position.z + hy * fwd);
+    b.g.rotation.z = -ang;
+    b.torso.rotation.z = 0;
+    b.armL.rotation.z = b.armR.rotation.z = 2.75 * lean; b.armL.rotation.x = 0.1; b.armR.rotation.x = -0.1;
+    b.legL.rotation.z = 0.15 * lean; b.legR.rotation.z = 0.05 * lean; b.shinL.rotation.z = -0.25 * lean; b.shinR.rotation.z = -0.1 * lean;
+    // Ball in beiden Händen vor dem Kopf; nach der Landung am Boden
+    b.g.updateMatrixWorld(true);
+    const hand = new THREE.Vector3(0, -0.62, 0.31);
+    b.armR.localToWorld(hand);
+    const hand2 = new THREE.Vector3(0, -0.62, -0.31); b.armL.localToWorld(hand2);
+    hand.add(hand2).multiplyScalar(0.5);
+    this.ball.position.set(hand.x, Math.max(0.15, hand.y), hand.z);
+    this.ballShadow.position.set(hand.x, 0.02, hand.z);
   }
 
   private placeBall(ball: { x: number; y: number; z: number }, dt: number): void {

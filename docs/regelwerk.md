@@ -242,7 +242,7 @@ Ein Versuch zählt, wenn ein Angreifer den Ball im gegnerischen Malfeld ablegt. 
 
 ## Weiterlaufen mit Ball
 
-Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er automatisch in derselben Richtung weiter (je Abschnitt eine Phase Tempo). Er stoppt erst, wenn ein Gegner neu in den Umkreis von 3 m kommt (der Manager entscheidet), ein Verteidiger ihn stellt (Kontakt) oder er ablegt. An der Seitenlinie läuft er geradeaus weiter. Läufe quer oder nach hinten werden nicht fortgesetzt.
+Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er automatisch in derselben Richtung weiter (je Abschnitt eine Phase Tempo). Er stoppt erst, wenn ein Gegner, der ihn noch angreifen kann, neu in den Umkreis von 5 m kommt (der Manager entscheidet; langsamere Verfolger von hinten zählen nicht), ein Verteidiger ihn stellt (Kontakt) oder er ablegt. An der Seitenlinie läuft er geradeaus weiter. Läufe quer oder nach hinten werden nicht fortgesetzt.
 
 ## Kicks: Flug, Aufsprung und Rollen
 
@@ -265,7 +265,7 @@ Kommt der Ballträger bei einem Lauf nach vorn ohne Kontakt durch, läuft er aut
 - **Vorteil-Hinweis:** Solange ein Vorteil läuft, steht über der Aktionsleiste deutlich, für wen, worauf es zurückgeht (Penalty oder Scrum) und warum.
 - **Passkette:** Ein Passempfänger kann mit „Im Stand fangen und passen“ den Ball sofort weiterspielen, etwa 9 → 10 → 12, statt selbst zu laufen. Das Gegenstück ist „Im Stand fangen und kicken“. Im Stand ist der Ball leichter zu kontrollieren, deshalb gibt es bei beiden Optionen +0,5 Genauigkeit auf den folgenden Pass oder Kick. Pro Zug sind höchstens drei Pässe hintereinander möglich. Jeder Pass prüft Vorpass (Law 11) und Reichweite vom jeweiligen Passgeber aus. Wer den Ball in der Kette schon hatte, kann ihn nicht wieder bekommen.
 - **Erklärungen („Warum?“):** Zu Lineouts, Scrums, Drop-outs, verlorenen Rucks und Straftritten steht im Spielbericht eine Zeile „Warum? …“ mit der Regel. Beim Lineout steht der Grund auch in der Leiste, zum Beispiel beim 50:22: Weiß kickt ins Aus, wirft aber selbst ein, weil Law 18 dem kickenden Team nach einem 50:22 ausnahmsweise den Einwurf gibt.
-- **Laufen mit Ball:** Beim Lauf nach vorn gibt der Klick nur die Richtung vor. Der Ballträger läuft so weit er kann und weiter, bis ein Gegner auf 3 m herankommt oder tackelt. Läufe quer oder zurück enden am angeklickten Punkt. Einen Reichweitenkreis gibt es nur beim Kick.
+- **Laufen mit Ball:** Beim Lauf nach vorn gibt der Klick nur die Richtung vor. Der Ballträger läuft so weit er kann und weiter, bis ein Gegner auf 5 m herankommt oder tackelt, notfalls bis ins Malfeld. Läufe quer oder zurück enden am angeklickten Punkt. Einen Reichweitenkreis gibt es nur beim Kick.
 - **Wer kickt:** Penalty (Tor, Touch, Antippen), Free Kick nach einem Foul, Kick-off, Drop-out und Erhöhung führt der Spieler mit den besten Kickwerten aus (Kicken, Kicktechnik, Kraft). Nur nach einem Mark führt der Fänger den Free Kick selbst aus (Law 20).
 - **Eigener Kick-off und 22-m-Drop-out:** Du wählst das Ziel selbst, der gelbe Kreis zeigt die Reichweite. Beides sind Drop-Kicks (Law 12): Der Ball springt vor dem Treffen auf. Deshalb gilt ein Malus gegenüber dem Kick aus der Hand: 10 % weniger Reichweite, −1 in der Kickprobe, und bei einer gewürfelten 1 verspringt der Ball beim Aufsetzen (8 m zusätzliche Streuung). Der Drop-out muss die 22-m-Linie überqueren, sonst Scrum für den Gegner. Auch das Drop-Goal ist ein Drop-Kick und um 1 schwerer.
 - **Laufwege im Flug:** Nicht alle laufen zum Ball. Beim fangenden Team gehen nur der Fänger und die drei nächsten Unterstützer hin, der Rest stellt sich breit und gestaffelt für die nächsten Spielzüge auf (Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten). Beim kickenden Team jagen die drei nächsten Spieler, die übrigen bilden eine Jagdlinie quer über das Feld, der Fullback bleibt tief.
@@ -1061,3 +1061,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Einladungsturnier (15er, sechs Teams): Preisgeld 10/5/2 T€ für die ersten drei.
 - Nur im Sommer (Juni bis August, außerhalb der normalen Saison): nationale 7er-Meisterschaft (in Deutschland „Deutsche 7er-Meisterschaft“, zwölf Vereine, zwei Tage, Preisgeld 12/6/3 T€, Tempo der zwölf Spieler zählt) und Spaß-7er-Turnier (Beach- oder Festivalturnier: Frische −18, aber Moral +7 für zwei Wochen und Mannschaftsgefühl +5).
 - Teilnehmer: die besten (bei 7ern die schnellsten) fitten Spieler oder die Ergänzungsspieler, um Stammkräfte zu schonen. Turniertage ersetzen das Vereinstraining. Platzierung aus der eigenen Stärke gegen die erste Liga des Landes, mit etwas Glück; Sieger bekommen Extra-Moral und Teamgeist. Beträge in tieferen Ligen kleiner (70 % bzw. 45 %).
+
+## Nachtrag: Versuche in 3D und freie Läufe
+
+- Nach jedem Versuch startet die 3D-Wiederholung von selbst (im eigenen Spiel und im Grafik-Ticker; im reinen Textticker bleibt der Knopf). In der Wiederholung lässt sich „Automatisch“ abschalten, die Einstellung bleibt gespeichert.
+- Ablegen in 3D: Der Ballträger hechtet ins Malfeld, der Körper liegt waagerecht in der Luft, die Arme strecken den Ball voraus und drücken ihn auf den Boden (Law 21, Ablegen mit Druck nach unten). Der Sprung läuft in Zeitlupe.
+- Freier Lauf: Hat der Ballträger keinen Gegner mehr im Laufweg, der ihn angreifen kann, läuft er weiter, bis ein solcher Gegner neu auf 5 m herankommt (vorher 3 m), notfalls bis zum Try. Verfolger hinter ihm, die langsamer sind, zählen nicht.

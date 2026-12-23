@@ -602,6 +602,7 @@ button.sm{padding:4px 10px;font-size:13px}
 .r3d{position:fixed;inset:0;z-index:80;background:#0b0f0d;display:flex;flex-direction:column}
 .r3d-top{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--ln)}
 .r3d-top b{color:var(--acc)}
+.r3d-auto{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;color:var(--mut,#aab)}
 .r3d-top select,.r3d-top span{flex:1;min-width:0;font-size:14px}
 .r3d-top button{margin-left:auto}
 .r3d-stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;touch-action:none}

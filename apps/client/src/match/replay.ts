@@ -29,6 +29,8 @@ export interface Clip {
   minute: number;
   team: TeamId;
   scorer: string;
+  /** Index des Ballträgers, der ablegt (in players), oder −1 */
+  scorerIdx: number;
   players: RPlayer[];
   segs: Segment[];
   kits: { h: Kit; g: Kit };
@@ -39,7 +41,7 @@ export interface Clip {
 /** So viele Sekunden Spielgeschehen vor dem Versuch zeigt die Wiederholung (Animationszeit der Engine) */
 export const REPLAY_BEFORE_MS = 14000;
 /** Pause nach dem Ablegen */
-const TAIL_MS = 1600;
+const TAIL_MS = 2200;
 /** Ganzes Spiel: so viele Sekunden Animationszeit bleiben höchstens gespeichert (für die 3D-Ansicht des Spiels) */
 const KEEP_MS = 40000;
 
@@ -143,7 +145,7 @@ export class Recorder {
     segs.push({ ms: TAIL_MS, ease: 'out', a: end, b: end, held: this.held, ball0: b, ball1: b, h: 0 });
     const minute = Math.max(1, Math.ceil((s.clock?.ms ?? 0) / 60000));
     const clip: Clip = {
-      id: this.nextId++, minute, team: scorer.team, scorer: scorer.name,
+      id: this.nextId++, minute, team: scorer.team, scorer: scorer.name, scorerIdx: this.idx.get(scorer.id) ?? -1,
       title: `${minute}'  Versuch: Nr. ${scorer.n} ${scorer.name}`,
       players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT, crowd: s.crowd, names: s.teamNames,
     };
@@ -158,7 +160,7 @@ export class Recorder {
     for (let i = this.segs.length - 1; i >= 0 && t < ms; i--) { const g = this.segs[i]; if (g.ms > 0) { segs.unshift(g); t += g.ms; } }
     if (!segs.length) return null;
     const minute = Math.max(1, Math.ceil((s.clock?.ms ?? 0) / 60000));
-    return { id: 0, minute, team: 'h', scorer: '', title: `${minute}'  Die letzten Sekunden`, players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT, crowd: s.crowd, names: s.teamNames };
+    return { id: 0, minute, team: 'h', scorer: '', scorerIdx: -1, title: `${minute}'  Die letzten Sekunden`, players: this.players.map(p => ({ ...p })), segs, kits: s.kits ?? DEFAULT, crowd: s.crowd, names: s.teamNames };
   }
 }
 

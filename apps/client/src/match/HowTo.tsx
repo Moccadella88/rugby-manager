@@ -3,7 +3,7 @@ const RULES = [
   'Laufen ohne Ball: Ein Mitspieler, der in den Raum läuft, zieht einen Verteidiger mit und öffnet so Lücken für den Ballträger.',
   'In der Aktionsleiste unter dem Feld eine Aktion wählen, dann das Ziel anklicken. Beim Kick zeigt der gelbe Kreis die Reichweite, beim Laufen gibst du nur die Richtung vor.',
   '„Zug ausführen“ (rechts in der Aktionsleiste) oder Enter: Der Server würfelt, der Gegner reagiert, Duelle entscheidet W6 + Spielerwert.',
-  'Laufen nach echter Geschwindigkeit: Ein Verteidiger stellt nur, wenn er einen Punkt des Laufwegs früher erreicht. Sonst läuft der Spieler durch und automatisch weiter, bis ein Gegner auf 3 m herankommt oder ihn stellt.',
+  'Laufen nach echter Geschwindigkeit: Ein Verteidiger stellt nur, wenn er einen Punkt des Laufwegs früher erreicht. Sonst läuft der Spieler durch und automatisch weiter, bis ein Gegner, der ihn noch angreifen kann, auf 5 m herankommt oder ihn stellt. Langsamere Verfolger von hinten halten ihn nicht auf.',
   'Kontakt (rot markierter Verteidiger): Durchbrechen, Side-Step, Offload bis 6 m, kontrolliert zu Boden (+1 im Ruck) oder Passen.',
   'Pässe nur seitlich oder nach hinten. Passweite = 12 m + 5 × Passen + 2 × Kraft. Pass in den Lauf: Empfänger einen Laufweg geben.',
   'Wind versetzt jeden Kick (bei 30 km/h auf 40 m etwa 10 m). Ziele entsprechend vor.',

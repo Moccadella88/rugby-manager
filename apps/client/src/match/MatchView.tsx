@@ -100,6 +100,10 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const [clips, setClips] = useState<Clip[]>([]);
   const [replay, setReplay] = useState<number | null>(null);
   const openReplay = useCallback((i: number) => { setTickPaused(true); setReplay(i); }, []);
+  // Jeder Versuch läuft automatisch als 3D-Wiederholung (abschaltbar in der Wiederholung, gilt für alle Spiele)
+  const [autoReplay, setAutoReplay] = useState(() => { try { return localStorage.getItem('rm.autoReplay') !== '0'; } catch { return true; } });
+  const autoRef = useRef(autoReplay); autoRef.current = autoReplay;
+  const toggleAuto = useCallback((v: boolean) => { setAutoReplay(v); try { localStorage.setItem('rm.autoReplay', v ? '1' : '0'); } catch { /* privat */ } }, []);
   const [tickView, setTickView] = useState<TickView>('text');
   const tickQuiet = useRef(0), tickPrev = useRef<MatchState | null>(null), tickRng = useRef<Rng | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -249,7 +253,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
           if (ev.type === 'log') setLog(l => [{ key: ++logKey.current, phase: ev.phase, text: ev.text, tone: ev.tone }, ...l].slice(0, 80));
           else if (ev.type === 'banner') setBanner({ text: ev.text, key: Math.random() });
         }
-        if (newClip) setClips(clipsNow);
+        if (newClip) { setClips(clipsNow); if (autoRef.current) openReplay(clipsNow.length - 1); }
         if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
         const late = lines.find(l => LATE.has(l.kind));
         if (late) setCallout({ line: late, key: Math.random() });
@@ -281,7 +285,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       }
     }
     // Neuer Versuch: erst nach der Szene anbieten (sonst verrät der Knopf den Versuch vorab)
-    if (newClip) setClips(rc.clips);
+    if (newClip) { setClips(rc.clips); if (autoRef.current && !fast) openReplay(rc.clips.length - 1); }
     if (watchNow) {
       if (lines.length) setTickLines(l => [...l, ...lines].slice(-400));
       const late = lines.find(l => LATE.has(l.kind));
@@ -986,7 +990,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
         onSpeed={setTickSpeed} onPause={() => setTickPaused(p => !p)} onTactics={() => setTacticsOpen(true)}
         onGraphic={watchGfx} onTakeOver={takeOver} onEnd={endTicker} replays={clips.length} onReplay={() => openReplay(clips.length - 1)} />}
       {replay !== null && clips.length > 0 && <Suspense fallback={<div className="r3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}>
-        <Replay3D clips={clips} start={replay} onClose={() => { setReplay(null); setTickPaused(false); }} />
+        <Replay3D clips={clips} start={replay} auto={autoReplay} onAuto={toggleAuto} onClose={() => { setReplay(null); setTickPaused(false); }} />
       </Suspense>}
       {tacticsOpen && state && <TacticsScreen s={state} send={send} onClose={() => setTacticsOpen(false)} />}
       {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onTicker={() => { setConfirmLeave(false); setTickPaused(false); setTicker(true); }} onYes={() => {

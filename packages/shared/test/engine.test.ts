@@ -616,7 +616,7 @@ test('Kick-off: aufgeteilt (Stürmer auf eine Seite) oder gleichmäßig; Fänger
   assert.ok(logs(e.finish()).some(x => x.includes('gleichmäßig verteilt')));
 });
 
-test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 3 m herankommt oder tackelt', () => {
+test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 5 m herankommt oder tackelt', () => {
   for (let seed = 1; seed <= 10; seed++) {
     const s = tenAt(seed, 40, 35);
     const g = findPlayer(s, 'g7');
@@ -625,12 +625,27 @@ test('Mit Ball laufen: läuft automatisch weiter, bis ein Gegner auf 3 m heranko
     const c = findPlayer(res.state, 'h10'), l = logs(res.events);
     assert.ok(c.x > 55, `weitergelaufen bis ${c.x.toFixed(1)}`);
     assert.ok(l.some(t => /läuft weiter/.test(t)));
-    assert.ok(res.state.flags.contact || l.some(t => /kommt auf 3 m|Try!/.test(t)), l.slice(-3).join(' / '));
+    assert.ok(res.state.flags.contact || l.some(t => /kommt auf 5 m|Try!/.test(t)), l.slice(-3).join(' / '));
   }
   // Lauf zurück wird nicht fortgesetzt
   const b = tenAt(1, 40, 35);
   const rb = applyCommand(b, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 33, y: 35 }] });
   assert.ok(Math.abs(findPlayer(rb.state, 'h10').x - 33) < 0.01);
+});
+
+test('Freier Lauf: Ein langsamer Verfolger hinten stoppt den Läufer nicht, er läuft durch bis zum Try', () => {
+  let tries = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const s = tenAt(seed, 60, 35);
+    const c0 = findPlayer(s, 'h10'); c0.spd = 9;
+    // Alle Gegner weit hinten und langsam: keiner kann ihn mehr angreifen
+    for (const p of s.players) if (p.team === 'g') { p.x = 52 - (p.n % 5); p.y = 10 + p.n * 3; p.spd = 6; }
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 70, y: 35 }] });
+    const l = logs(res.events);
+    assert.ok(!l.some(t => /kommt auf 5 m|frei durch/.test(t)), l.slice(-3).join(' / '));
+    if (l.some(t => /Try!/.test(t))) tries++;
+  }
+  assert.equal(tries, 6);
 });
 
 /* ---------- Lineout mit Gruppen, Maul, Scrum, Kick-off, Neuformierung, Laufen ohne Ball ---------- */
