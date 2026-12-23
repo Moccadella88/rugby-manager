@@ -796,3 +796,20 @@ td.bad{color:#ff8a8a}
 .mg-courses li{display:flex;flex-direction:column;gap:4px;margin:0}
 .mg-courses small{color:var(--mu);font-size:12px}
 .mg-courses button{align-self:flex-start;margin-top:4px}
+/* Arcade-Spiele im Stadion */
+.ar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:10px}
+.ar-card{background:#141a16;border:1px solid var(--ln);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.ar-card.lock{opacity:.75}
+.ar-card p{margin:0}
+.ar-menu{display:flex;flex-wrap:wrap;gap:6px}
+.ar-menu span{background:#26332c;border-radius:8px;padding:2px 8px;font-size:13px}
+.ar-ups{display:flex;flex-direction:column;gap:4px;margin:4px 0}
+.ar-up{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ar-up button{min-width:72px;white-space:nowrap;min-height:36px;font-size:13px}
+.ar-ov{position:fixed;inset:0;z-index:60;background:#0d1210;display:flex;flex-direction:column;align-items:center}
+.ar-top{display:flex;gap:8px;align-items:center;width:100%;max-width:520px;padding:6px 10px;box-sizing:border-box}
+.ar-top b{flex:1}
+.ar-stage{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:center;padding:0 6px 6px;box-sizing:border-box}
+.ar-cv{height:100%;max-height:100%;aspect-ratio:360/600;max-width:100%;touch-action:none;border-radius:10px;background:#222;display:block}
+.ar-end{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(15,22,18,.96);border:1px solid var(--acc,#3fbf6f);border-radius:14px;padding:16px 22px;text-align:center;min-width:240px}
+.ar-end h2{margin:0 0 6px}

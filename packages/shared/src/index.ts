@@ -46,3 +46,5 @@ export * from './league/intl.ts';
 export * from './league/manager.ts';
 export * from './league/career.ts';
 export * from './league/roster.ts';
+export * from './league/arcade.ts';
+export * from './league/parking.ts';

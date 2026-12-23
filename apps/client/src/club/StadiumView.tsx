@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ArcadeTab } from './Arcade.tsx';
 import {
   FACILITIES, FACILITY_DEF, MERCH_DEF, MERCH_ITEMS, ONLINE_FEE, ONLINE_SETUP, RuleError, SHIPPING, attendance, attraction, bulkDiscount, capacityOf, cateringSpend, costScale,
   fanDemand, gameIncome, merchOf, nextLevel, orderCost, orderMerch, popularityOf, refTicket, seatStep, setMerchItem, setOnline, setTicket, stadiumOf, stadiumUpkeep,
@@ -10,13 +11,13 @@ const E = (v: number) => `${v.toLocaleString('de-DE', { minimumFractionDigits: v
 const N = (v: number) => Math.round(v).toLocaleString('de-DE');
 const dmy = (iso: string) => iso.split('-').reverse().join('.');
 
-export type StadiumTab = 'build' | 'tickets' | 'merch';
-const TABS: [StadiumTab, string][] = [['build', 'Ausbau'], ['tickets', 'Eintritt'], ['merch', 'Fanartikel']];
+export type StadiumTab = 'build' | 'tickets' | 'merch' | 'arcade';
+const TABS: [StadiumTab, string][] = [['build', 'Ausbau'], ['tickets', 'Eintritt'], ['merch', 'Fanartikel'], ['arcade', 'Spiele']];
 
 type Msg = { ok: boolean; text: string } | null;
 
 /** Stadion: Ausbau, Eintrittspreise, Fanartikel */
-export function StadiumView({ season, club, fin, onFin }: { season: Season; club: Club; fin: Finances; onFin: (f: Finances) => void }) {
+export function StadiumView({ season, club, fin, onFin, onClub }: { season: Season; club: Club; fin: Finances; onFin: (f: Finances) => void; onClub: (c: Club) => void }) {
   const [tab, setTab] = useState<StadiumTab>('build');
   const [msg, setMsg] = useState<Msg>(null);
   const st = stadiumOf(fin, season), pop = popularityOf(club, season), cap = capacityOf(st), fans = attendance(st, season, pop);
@@ -24,7 +25,7 @@ export function StadiumView({ season, club, fin, onFin }: { season: Season; club
     try { const r = fn(); onFin(r.fin); setMsg(r.text ? { ok: true, text: r.text } : null); }
     catch (e) { if (e instanceof RuleError) setMsg({ ok: false, text: e.message }); else throw e; }
   };
-  const body = tab === 'build' ? <BuildTab season={season} fin={fin} run={run} /> : tab === 'tickets' ? <TicketTab season={season} fin={fin} pop={pop} onFin={onFin} /> : <MerchTab season={season} fin={fin} pop={pop} run={run} onFin={onFin} />;
+  const body = tab === 'build' ? <BuildTab season={season} fin={fin} run={run} /> : tab === 'arcade' ? <ArcadeTab season={season} club={club} onClub={onClub} onBuild={() => { setTab('build'); setMsg(null); }} /> : tab === 'tickets' ? <TicketTab season={season} fin={fin} pop={pop} onFin={onFin} /> : <MerchTab season={season} fin={fin} pop={pop} run={run} onFin={onFin} />;
   return (
     <>
       <header className="top"><div className="ttl"><h1>Stadion</h1><p>{N(cap)} Plätze · im Schnitt {N(fans)} Zuschauer ({Math.round((fans / cap) * 100)} %) · Kontostand {T(fin.balance)}</p></div></header>
@@ -146,6 +147,6 @@ function MerchTab({ season, fin, pop, run, onFin }: { season: Season; fin: Finan
 
 /** Kleine Symbole für die Einrichtungen */
 function FacIcon({ k }: { k: Facility }) {
-  const map: Record<Facility, string> = { seats: '🏟️', catering: '🍺', scoreboard: '📺', stewards: '🦺', parking: '🅿️', roof: '☂️', lights: '💡', shop: '🛍️' };
+  const map: Record<Facility, string> = { seats: '🏟️', catering: '🍺', scoreboard: '📺', stewards: '🦺', parking: '🅿️', roof: '☂️', lights: '💡', shop: '🛍️', fest: '🎪' };
   return <span className="sd-ic" aria-hidden="true">{map[k]}</span>;
 }

@@ -10,8 +10,8 @@ import type { Season } from './season.ts';
 import { teamById } from './teams.ts';
 import { countryById } from './world.ts';
 
-export type Facility = 'seats' | 'catering' | 'scoreboard' | 'stewards' | 'parking' | 'roof' | 'lights' | 'shop';
-export const FACILITIES: Facility[] = ['seats', 'catering', 'scoreboard', 'stewards', 'parking', 'roof', 'lights', 'shop'];
+export type Facility = 'seats' | 'catering' | 'scoreboard' | 'stewards' | 'parking' | 'roof' | 'lights' | 'shop' | 'fest';
+export const FACILITIES: Facility[] = ['seats', 'catering', 'scoreboard', 'stewards', 'parking', 'roof', 'lights', 'shop', 'fest'];
 
 export interface FacilityDef {
   label: string;
@@ -37,6 +37,7 @@ export const FACILITY_DEF: Record<Facility, FacilityDef> = {
   parking: { label: 'Parkplätze und Anreise', info: 'Leichtere Anreise bringt Zuschauer aus dem Umland.', levels: ['Parkplätze', 'Shuttlebusse', 'Parkhaus', 'Eigene Bahnhaltestelle'], cost: [70, 160, 700, 1500], weeks: [4, 3, 16, 24], cap: [1, 2, 3, 4], upkeep: 6, attract: 0.03 },
   roof: { label: 'Tribünendach', info: 'Bei Regen bleiben die Leute nicht zu Hause.', levels: ['Dach Haupttribüne', 'Dach rundum', 'Schließbares Dach'], cost: [250, 600, 3000], weeks: [8, 14, 30], cap: [1, 2, 2, 3], upkeep: 4, attract: 0.04 },
   lights: { label: 'Flutlicht', info: 'Abendspiele und bessere Fernsehbilder (mehr TV-Geld).', levels: ['Flutlicht', 'TV-Flutlicht', 'LED-Lichtshow'], cost: [150, 350, 600], weeks: [4, 6, 6], cap: [1, 2, 2, 3], upkeep: 10, attract: 0.02 },
+  fest: { label: 'Festplatz (Vereinsgelände)', info: 'Festwiese neben dem Stadion für Vereinsfeste und Spieltage. Mit dem Festzelt kannst du im Stadion als Kellnerin aushelfen.', levels: ['Festwiese mit kleinem Zelt', 'Festzelt', 'Großes Festzelt mit Blaskapelle'], cost: [90, 300, 800], weeks: [3, 6, 10], cap: [3, 3, 3, 3], upkeep: 5, attract: 0.015 },
   shop: { label: 'Fanshop', info: 'Verkauf von Fanartikeln im Stadion (siehe Fanartikel).', levels: ['Fanshop-Kiosk', 'Großer Fanshop', 'Megastore mit Museum'], cost: [40, 180, 600], weeks: [2, 5, 10], cap: [1, 2, 3, 3], upkeep: 6, attract: 0.01 },
 };
 
@@ -84,11 +85,16 @@ export const seatCost = (st: Stadium, s: Pick<Season, 'league'>): number => r5(s
 
 export function initialStadium(s: Pick<Season, 'user' | 'league'>): Stadium {
   const base = baseCapacity(s.user);
-  const level: Record<Facility, number> = { seats: 0, catering: 1, scoreboard: base >= 5000 ? 1 : 0, stewards: 1, parking: base >= 3000 ? 1 : 0, roof: base >= 8000 ? 1 : 0, lights: base >= 3000 ? 1 : 0, shop: 1 };
+  const level: Record<Facility, number> = { seats: 0, catering: 1, scoreboard: base >= 5000 ? 1 : 0, stewards: 1, parking: base >= 3000 ? 1 : 0, roof: base >= 8000 ? 1 : 0, lights: base >= 3000 ? 1 : 0, shop: 1, fest: 0 };
   return { base, level, ticket: refTicket(s) };
 }
 
-export const stadiumOf = (f: Finances | undefined, s: Pick<Season, 'user' | 'league'>): Stadium => f?.stadium ?? initialStadium(s);
+/** Stadion des Vereins; alte Stände ohne neue Einrichtungen (Festplatz) bekommen Stufe 0 */
+export const stadiumOf = (f: Finances | undefined, s: Pick<Season, 'user' | 'league'>): Stadium => {
+  const st = f?.stadium;
+  if (!st) return initialStadium(s);
+  return FACILITIES.every(k => st.level[k] !== undefined) ? st : { ...st, level: Object.fromEntries(FACILITIES.map(k => [k, st.level[k] ?? 0])) as Record<Facility, number> };
+};
 
 export const capacityOf = (st: Stadium): number => st.base + st.level.seats * seatStep(st);
 
@@ -156,9 +162,9 @@ export function setTicket(f: Finances, s: Season, price: number): Finances {
 
 /** Tag: Baustelle fertig? */
 export function stadiumDay(f: Finances, s: Season): { fin: Finances; text?: string } {
-  const st = f.stadium;
-  if (!st?.build || st.build.done > s.date) return { fin: f };
-  const b = st.build;
+  if (!f.stadium?.build || f.stadium.build.done > s.date) return { fin: f };
+  const st = stadiumOf(f, s);
+  const b = st.build!;
   let nst: Stadium, text: string;
   if (b.what === 'new') {
     // Neubau: neue Grundkapazität, Tribünenausbau beginnt von vorn, Grundausstattung des Fundaments

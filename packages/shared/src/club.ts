@@ -182,6 +182,8 @@ export interface Club {
   spirit?: number;
   /** Popularität des Vereins 1–100: Fans, Medien, Sponsoren (fehlt: aus Stadion und Liga) */
   popularity?: number;
+  /** Arcade-Spiele im Stadion (Imbiss, Festzelt): Taler, Verbesserungen, Wochenbonus */
+  arcade?: import('./league/arcade.ts').ArcadeState;
 }
 
 /** Besonderer Trainingstag (Jahresplan): Reisetag ohne Training, Trainingslager mit höherem Faktor */

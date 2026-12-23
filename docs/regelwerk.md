@@ -956,3 +956,11 @@ Umgesetzt in `packages/shared/src/league/planner.ts` und `sponsors.ts`, Oberflä
 - Alle Spieler und Vereine im Spiel sind erfunden. Unter „Eigene Kader importieren“ im Hauptmenü lässt sich eine eigene Datei laden (JSON oder CSV); sie bleibt im Browser und wird nicht mit dem Spiel verteilt.
 - Die Vorlage einer Liga enthält alle Vereine mit Kader. Je Spieler: Name, Position (1–15 oder Positionsname), Alter, Nation, Stärke (20–99, Durchschnitt der Bewertungen). Je Verein optional ein neuer Name und ein Kürzel.
 - Der Import gilt für Gegner, Transfermarkt und neue Spiele. Der Kader des laufenden eigenen Vereins bleibt unverändert. Vereine mit weniger als 30 Spielern werden mit erfundenen Spielern aufgefüllt, höchstens 45 werden übernommen.
+
+## Spiele auf dem Vereinsgelände (Stadion → Spiele)
+
+Drei kleine Arcade-Spiele, deren Umfang sich nach dem Ausbau im Hauptspiel richtet. Eine Schicht dauert 90 Sekunden (Parkplatz: mehr mit Verbesserungen). Taler gibt es nur im jeweiligen Spiel, für Verbesserungen wie schnellere Schuhe, größere Tabletts oder Aushilfen. Der Verein bekommt Popularität: je Spiel höchstens +1 pro Woche, volle Punkte bei guter Leistung.
+
+- **Stadion-Imbiss** (Gastronomie): Essen an den Stationen holen und an der Theke ausgeben. Stufe 1 Pommes und Bratwurst, 2 Burger, 3 Pizza, 4 Getränke, 5 Steak; mehr Ausgabefenster mit jeder Stufe.
+- **Festzelt** (neue Einrichtung „Festplatz“ auf dem Vereinsgelände, 3 Stufen): Als Kellnerin Maßkrüge an der Schänke holen und an die Tische bringen. 4, 8 bzw. 12 Tische, ab Stufe 2 Brezn, ab Stufe 3 Hendl.
+- **Parkplatz-Chaos** (Parkplätze und Anreise): Autos antippen, die in Pfeilrichtung frei herausfahren können. Blockierte Autos stoßen an und kosten 2 Sekunden. Jeder Platz ist lösbar. Größere Plätze und Shuttlebusse mit höheren Stufen.

@@ -245,7 +245,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   else if (page === 'fixtures') body = <FixturesView season={season} />;
   else if (page === 'year') body = <YearView season={season} club={club} onChange={(s2, c2) => { setSeason(s2); if (c2 !== club) setClub(c2); }} />;
   else if (page === 'finance') body = <FinanceView season={season} club={{ ...club, fin }} fin={fin} tab={finTab.tab} focus={finTab.focus} onTab={t => setFinTab({ tab: t, focus: null })} onFin={setFin} onClub={changeClub} onPlayer={openPlayer} onLineup={() => setPage('lineup')} onYouth={() => setPage('youth')} />;
-  else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} />;
+  else if (page === 'stadium') body = <StadiumView season={season} club={{ ...club, fin }} fin={fin} onFin={setFin} onClub={changeClub} />;
   else if (page === 'staff') body = <StaffView season={season} fin={fin} onFin={setFin} />;
   else if (page === 'stats') body = <StatsView season={season} club={club} />;
   else if (page === 'career') body = <CareerView season={season} club={club} onClub={changeClub} onSwitch={o => {
