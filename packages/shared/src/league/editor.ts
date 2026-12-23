@@ -8,7 +8,7 @@ import { MAX_SQUAD, salaryOf, type SquadPlayer } from '../squad.ts';
 import { COND_BASE, addPlayer, newDev, syncSquad, type Club, type TrainKey } from '../club.ts';
 import { payroll, seasonEnd } from './finance.ts';
 import type { Season } from './season.ts';
-import { baseSquad, importedClub, type ImportedClub, type ImportedPlayer } from './teams.ts';
+import { KIT_COLORS, baseSquad, importedClub, teamById, type ImportedClub, type ImportedPlayer } from './teams.ts';
 
 /** Bearbeitbare Angaben eines Spielers (Bewertungen 1–100) */
 export interface PlayerDraft {
@@ -165,4 +165,34 @@ export function rosterRemovePlayer(clubs: Record<string, ImportedClub>, id: stri
   const e = fullEntry(clubs, id);
   if (e.players.length <= 30) throw new RuleError('Ein Verein braucht mindestens 30 Spieler.');
   return { ...clubs, [id]: { ...e, players: e.players.filter((_, i) => i !== index) } };
+}
+
+/** Bearbeitbare Vereinsdaten */
+export interface ClubDraft { name: string; short: string; city: string; stadium: string; capacity: number; color: number; cup: '' | 'euro' | 'challenge' | 'pacific' }
+
+/** Vereinsdaten, wie sie im Spiel gelten (mit eigenen Kaderdaten) */
+export function clubDraftOf(id: string): ClubDraft {
+  const t = teamById(id), im = importedClub(id);
+  const color = Math.max(0, KIT_COLORS.findIndex(([, c]) => c.toLowerCase() === t.color.toLowerCase()));
+  return { name: t.name, short: t.short, city: t.city, stadium: t.stadium, capacity: t.capacity, color, cup: im?.cup ?? '' };
+}
+
+/** Vereinsdaten prüfen. Wirft RuleError. */
+export function cleanClubDraft(d: ClubDraft): ClubDraft {
+  const name = d.name.trim().slice(0, 32), city = d.city.trim().slice(0, 28), stadium = d.stadium.trim().slice(0, 40);
+  if (name.length < 3) throw new RuleError('Der Vereinsname braucht mindestens 3 Zeichen.');
+  if (city.length < 2) throw new RuleError('Bitte eine Stadt angeben.');
+  if (stadium.length < 3) throw new RuleError('Bitte einen Stadionnamen angeben (mindestens 3 Zeichen).');
+  const cap = Number(d.capacity);
+  if (!(cap >= 100 && cap <= 90000)) throw new RuleError('Plätze: 100 bis 90.000.');
+  const short = (d.short.trim() || name).replace(/[^A-Za-zÄÖÜäöü]/g, '').slice(0, 3).toUpperCase() || 'NEU';
+  return { name, short, city, stadium, capacity: Math.round(cap / 50) * 50, color: Math.abs(Math.round(d.color)) % KIT_COLORS.length, cup: d.cup };
+}
+
+/** Vereinsdaten in den eigenen Kaderdaten speichern (Spieler bleiben, wie sie sind) */
+export function rosterSaveClub(clubs: Record<string, ImportedClub>, id: string, draft: ClubDraft): Record<string, ImportedClub> {
+  const d = cleanClubDraft(draft), cur = clubs[id] ?? importedClub(id);
+  const e: ImportedClub = { ...(cur ?? {}), players: cur?.players ?? [], name: d.name, short: d.short, city: d.city, stadium: d.stadium, capacity: d.capacity, color: d.color };
+  if (d.cup) e.cup = d.cup; else delete e.cup;
+  return { ...clubs, [id]: e };
 }

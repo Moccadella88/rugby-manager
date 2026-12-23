@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  KIT_COLORS, clubDraftOf, rosterSaveClub, type ClubDraft,
   COUNTRIES, NATIONS, POSITIONS, RuleError, TRAIN_LABEL, baseSquad, countryById, draftOfPlayer, overall, talentLabel, talentTier, presetDraft, presetRatings, rosterRemovePlayer, rosterSavePlayer, teamById, tierTeamIds,
   EDIT_AGE, EDIT_HT, EDIT_WT, MAX_SQUAD, type CountryId, type NatId, type PlayerDraft, type RatingKey,
 } from '@rugby/shared';
@@ -13,8 +14,30 @@ const GROUPS: [string, RatingKey[]][] = [
 const SIDES: ['L' | 'R' | 'B', string][] = [['R', 'rechts'], ['L', 'links'], ['B', 'beidseitig']];
 const clampR = (v: number) => Math.max(1, Math.min(100, Math.round(v) || 1));
 
+/** Vereinsdaten: Name, Kürzel, Stadt, Stadion, Plätze, Farbe und (optional) fester Wettbewerb */
+export function ClubForm({ value, onChange, cup = true }: { value: ClubDraft; onChange: (d: ClubDraft) => void; cup?: boolean }) {
+  const set = <K extends keyof ClubDraft>(k: K, v: ClubDraft[K]) => onChange({ ...value, [k]: v });
+  return (
+    <div className="ed-grid ed-club">
+      <label className="ed-num ed-name"><span>Vereinsname</span><input value={value.name} maxLength={32} placeholder="z. B. RC Lindenau" onChange={e => set('name', e.target.value)} /></label>
+      <label className="ed-num"><span>Kürzel</span><input value={value.short} maxLength={3} placeholder="ABC" onChange={e => set('short', e.target.value.toUpperCase())} /></label>
+      <label className="ed-num"><span>Stadt</span><input value={value.city} maxLength={28} placeholder="z. B. Lindenau" onChange={e => set('city', e.target.value)} /></label>
+      <label className="ed-num ed-name"><span>Stadion</span><input value={value.stadium} maxLength={40} placeholder="z. B. Sportpark Lindenau" onChange={e => set('stadium', e.target.value)} /></label>
+      <label className="ed-num"><span>Plätze</span><input type="number" min={100} max={90000} step={50} value={value.capacity} onChange={e => set('capacity', Number(e.target.value))} /></label>
+      {cup && <label className="ed-num"><span>Fester Wettbewerb</span>
+        <select value={value.cup} onChange={e => set('cup', e.target.value as ClubDraft['cup'])}><option value="">keiner (nach Tabelle)</option><option value="euro">Europapokal</option><option value="challenge">Euro-Challenge</option><option value="pacific">Super Rugby</option></select>
+      </label>}
+      <div className="ed-num ed-name"><span>Vereinsfarbe</span>
+        <div className="swatches" role="group" aria-label="Vereinsfarbe">
+          {KIT_COLORS.map(([kn, col], i) => <button key={kn} type="button" className={value.color === i ? 'on' : ''} aria-pressed={value.color === i} title={kn} aria-label={kn} style={{ background: col }} onClick={() => set('color', i)} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
- * Editor im Startmenü: Spieler eines beliebigen Vereins bearbeiten oder neu anlegen. Gespeichert wird in den eigenen
+ * Editor im Startmenü: Vereinsdaten und Spieler eines beliebigen Vereins bearbeiten. Gespeichert wird in den eigenen
  * Kaderdaten (wie ein Import): Das gilt für Gegner, Transfermarkt und neue Spiele, nicht für einen laufenden Verein.
  */
 export function StartEditor() {
@@ -22,16 +45,55 @@ export function StartEditor() {
   const [tier, setTier] = useState(1);
   const ids = useMemo(() => tierTeamIds(country, tier), [country, tier]);
   const [team, setTeam] = useState(() => tierTeamIds('fr', 1)[0]);
+  const [tab, setTab] = useState<'club' | 'players'>('club');
+  const [club, setClub] = useState<ClubDraft>(() => clubDraftOf(tierTeamIds('fr', 1)[0]));
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ver, setVer] = useState(0);
+  const pickTeam = (id: string) => { setTeam(id); setClub(clubDraftOf(id)); setMsg(null); };
+  const c = countryById(country);
+  const saveClub = () => {
+    try {
+      const all = rosterSaveClub(loadRoster() ?? {}, team, club);
+      if (!saveRoster(all)) { setMsg({ ok: false, text: 'Der Speicher des Browsers ist voll.' }); return; }
+      setClub(clubDraftOf(team)); setVer(v => v + 1);
+      setMsg({ ok: true, text: `Vereinsdaten von ${club.name.trim()} gespeichert. Gilt für neue Spiele.` });
+    } catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Speichern hat nicht geklappt.' }); }
+  };
+  return (
+    <div className="panel slots ed-start">
+      <h2>Editor: Vereine und Spieler</h2>
+      <p className="muted">Wähle einen Verein. Unter „Verein“ änderst du Name, Kürzel, Stadt, Stadion, Plätze, Farbe und den festen Wettbewerb, unter „Spieler“ den Kader. Gespeichert wird in deinen eigenen Kaderdaten in diesem Browser; das gilt für neue Spiele, Gegner und Transfermarkt.</p>
+      <div className="pd-links">
+        <select value={country} aria-label="Land" onChange={e => { const k = e.target.value as CountryId; setCountry(k); setTier(1); pickTeam(tierTeamIds(k, 1)[0]); }}>{COUNTRIES.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        <select value={tier} aria-label="Liga" onChange={e => { const t = Number(e.target.value); setTier(t); pickTeam(tierTeamIds(country, t)[0]); }}>{c.tiers.map((t, i) => <option key={t.name} value={i + 1}>{t.name}</option>)}</select>
+        <select value={team} aria-label="Verein" onChange={e => pickTeam(e.target.value)}>{ids.map(id => <option key={`${id}-${ver}`} value={id}>{teamById(id).name}</option>)}</select>
+      </div>
+      <div className="tabs" role="tablist" aria-label="Editorbereich">
+        <button role="tab" aria-selected={tab === 'club'} className={tab === 'club' ? 'on' : ''} onClick={() => { setTab('club'); setMsg(null); }}>Verein</button>
+        <button role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'on' : ''} onClick={() => { setTab('players'); setMsg(null); }}>Spieler</button>
+      </div>
+      {tab === 'club' ? (
+        <>
+          {msg && <p className={msg.ok ? 'ed-ok' : 'tr-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
+          <ClubForm value={club} onChange={setClub} />
+          <div className="btns ed-btns"><button className="go" onClick={saveClub}>Vereinsdaten speichern</button><button className="ghost" onClick={() => pickTeam(team)}>Verwerfen</button></div>
+        </>
+      ) : <PlayerEditor key={team} team={team} />}
+    </div>
+  );
+}
+
+/** Kader eines Vereins bearbeiten: Spieler wählen, Werte ändern, anlegen, entfernen */
+export function PlayerEditor({ team, note }: { team: string; note?: string }) {
   const [ver, setVer] = useState(0);
   const players = useMemo(() => baseSquad(team, 'g').players, [team, ver]);
   const [sel, setSel] = useState<number | null>(0);
-  const [draft, setDraft] = useState<PlayerDraft>(() => draftOfPlayer(baseSquad(tierTeamIds('fr', 1)[0], 'g').players[0]));
+  const [draft, setDraft] = useState<PlayerDraft>(() => draftOfPlayer(baseSquad(team, 'g').players[0]));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const isNew = sel === null;
   const preset = presetRatings(draft.natural);
   const order = players.map((p, i) => ({ p, i })).sort((a, b) => a.p.natural - b.p.natural || a.p.name.localeCompare(b.p.name));
 
-  const pickTeam = (id: string) => { setTeam(id); setSel(0); setDraft(draftOfPlayer(baseSquad(id, 'g').players[0])); setMsg(null); };
   const choose = (i: number | null) => { setMsg(null); setSel(i); setDraft(i === null ? presetDraft(draft.natural, { nat: draft.nat }) : draftOfPlayer(players[i])); };
   const set = <K extends keyof PlayerDraft>(k: K, v: PlayerDraft[K]) => setDraft(d => ({ ...d, [k]: v }));
   const setRt = (k: RatingKey, v: number) => setDraft(d => ({ ...d, rt: { ...d.rt, [k]: clampR(v) } }));
@@ -73,17 +135,9 @@ export function StartEditor() {
       </div>
     );
   };
-  const c = countryById(country);
-
   return (
-    <div className="panel slots ed-start">
-      <h2>Editor: Spieler bearbeiten und anlegen</h2>
-      <p className="muted">Wähle einen Verein, dann einen Spieler oder „+ Neuer Spieler“. Jede Position hat eine Voreinstellung der Werte (typischer Profi dieser Rückennummer), die du frei ändern kannst. Gespeichert wird in deinen eigenen Kaderdaten in diesem Browser; das gilt für neue Spiele, Gegner und Transfermarkt.</p>
-      <div className="pd-links">
-        <select value={country} aria-label="Land" onChange={e => { const k = e.target.value as CountryId; setCountry(k); setTier(1); pickTeam(tierTeamIds(k, 1)[0]); }}>{COUNTRIES.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-        <select value={tier} aria-label="Liga" onChange={e => { const t = Number(e.target.value); setTier(t); pickTeam(tierTeamIds(country, t)[0]); }}>{c.tiers.map((t, i) => <option key={t.name} value={i + 1}>{t.name}</option>)}</select>
-        <select value={team} aria-label="Verein" onChange={e => pickTeam(e.target.value)}>{ids.map(id => <option key={id} value={id}>{teamById(id).name}</option>)}</select>
-      </div>
+    <div className="ed-players">
+      {note && <p className="muted">{note}</p>}
       <div className="ed-list">
         <button className={`ed-new${isNew ? ' on' : ''}`} disabled={players.length >= MAX_SQUAD} onClick={() => choose(null)}>+ Neuer Spieler</button>
         <ul aria-label="Kader">
@@ -111,7 +165,7 @@ export function StartEditor() {
           {num('Alter', draft.age, ...EDIT_AGE, v => set('age', v), 'Jahre')}
           <label className="ed-num"><span>Talent (Maximalstärke)</span>
             <input type="number" min={40} max={100} placeholder="aus dem Alter" value={draft.pot ?? ''} onChange={e => set('pot', e.target.value ? Math.max(20, Math.min(100, Number(e.target.value))) : undefined)} />
-            <small className={`tl t${talentTier(Math.max(ovr, draft.pot ?? ovr))}`}>{draft.pot ? talentLabel(Math.max(ovr, draft.pot)) : 'leer: aus dem Alter geschätzt'}</small>
+            {draft.pot ? <small className={`tl t${talentTier(Math.max(ovr, draft.pot))}`}>{talentLabel(Math.max(ovr, draft.pot))}</small> : <small className="muted">leer: aus dem Alter geschätzt</small>}
           </label>
           {num('Größe', draft.ht, ...EDIT_HT, v => set('ht', v), 'cm')}
           {num('Gewicht', draft.wt, ...EDIT_WT, v => set('wt', v), 'kg')}

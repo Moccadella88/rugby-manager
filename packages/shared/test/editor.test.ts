@@ -63,3 +63,19 @@ test('Editor im Startmenü: Kaderdaten bearbeiten, anlegen, entfernen', async ()
   assert.equal(baseSquad(id, 'g').players.length, sq.players.length);
   setImported(null);
 });
+
+test('Editor: Vereinsdaten bearbeiten; eigener Verein ersetzt die gewählte Mannschaft', async () => {
+  const { setImported, teamById, rosterSaveClub, clubDraftOf, startGame, tierTeamIds, bottomTier, countryById, KIT_COLORS } = await import('../src/index.ts');
+  setImported(null);
+  const d = clubDraftOf('rhe');
+  const clubs = rosterSaveClub({}, 'rhe', { ...d, name: 'Rheintal Rhinos', short: 'rr', capacity: 23456, color: 1, cup: 'euro' });
+  setImported(clubs);
+  const t = teamById('rhe');
+  assert.equal(t.name, 'Rheintal Rhinos'); assert.equal(t.short, 'RR'); assert.equal(t.capacity, 23450); assert.equal(t.color, KIT_COLORS[1][1]);
+  assert.throws(() => rosterSaveClub({}, 'rhe', { ...d, name: 'X' }));
+  setImported(null);
+  const tier = bottomTier(countryById('de')), ids = tierTeamIds('de', tier);
+  const g = startGame({ mode: 'found', club: { name: 'RC Neu', city: 'Neustadt', color: 2, country: 'de', replace: ids[0], stadium: 'Neuer Platz', capacity: 1800 } }, 5);
+  assert.ok(!g.season.teams.includes(ids[0])); assert.ok(g.season.teams.includes(ids.at(-1)!)); assert.ok(g.season.teams.includes('usr'));
+  assert.equal(teamById('usr').stadium, 'Neuer Platz'); assert.equal(teamById('usr').capacity, 1800);
+});

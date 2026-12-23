@@ -62,7 +62,7 @@ export interface ImportedPlayer {
   /** Genaue Werte aus dem Editor (statt der Stärke): Bewertungen 1–100, Größe, Gewicht, starke Hand und Fuß */
   rt?: Ratings; ht?: number; wt?: number; hand?: 'L' | 'R' | 'B'; foot?: 'L' | 'R' | 'B';
 }
-export interface ImportedClub { name?: string; short?: string; stadium?: string; city?: string; capacity?: number; /** Fester Vereinspokal (euro, challenge, pacific) */ cup?: 'euro' | 'challenge' | 'pacific'; players: ImportedPlayer[] }
+export interface ImportedClub { name?: string; short?: string; stadium?: string; city?: string; capacity?: number; /** Vereinsfarbe (Index in KIT_COLORS) */ color?: number; /** Fester Vereinspokal (euro, challenge, pacific) */ cup?: 'euro' | 'challenge' | 'pacific'; players: ImportedPlayer[] }
 const IMPORTED = new Map<string, ImportedClub>();
 /** Importierte Kader und Vereinsnamen setzen (ersetzt den bisherigen Import) */
 export function setImported(clubs: Record<string, ImportedClub> | null | undefined): void {
@@ -97,7 +97,8 @@ export const teamById = (id: string): LeagueTeam => {
   const im = IMPORTED.get(id);
   if (!im) return t;
   return {
-    ...t, ...(im.name ? { name: im.name, short: im.short ?? t.short } : {}),
+    ...t, ...(im.name ? { name: im.name } : {}), ...(im.short ? { short: im.short } : {}),
+    ...(im.color !== undefined && KIT_COLORS[im.color] ? { kit: KIT_COLORS[im.color][0], color: KIT_COLORS[im.color][1] } : {}),
     ...(im.stadium ? { stadium: im.stadium } : {}), ...(im.city ? { city: im.city } : {}), ...(im.capacity ? { capacity: im.capacity } : {}),
   };
 };

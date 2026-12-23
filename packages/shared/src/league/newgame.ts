@@ -1,6 +1,6 @@
 /**
  * Neues Spiel: einen bestehenden Verein übernehmen oder einen eigenen gründen.
- * Ein neuer Verein beginnt in der untersten Spielklasse des gewählten Landes und ersetzt dort den letzten Verein.
+ * Ein neuer Verein beginnt in der untersten Spielklasse des gewählten Landes und ersetzt dort einen Verein (gewählt, sonst den letzten).
  */
 import { RuleError } from '../match/rules.ts';
 import type { Squad } from '../squad.ts';
@@ -20,6 +20,10 @@ export interface FoundInput {
   /** Index in KIT_COLORS */
   color: number;
   country: CountryId;
+  /** Verein der untersten Liga, den der neue Verein ersetzt (fehlt: der letzte) */
+  replace?: string;
+  stadium?: string;
+  capacity?: number;
 }
 
 export type NewGame =
@@ -34,10 +38,10 @@ export function foundClub(inp: FoundInput): LeagueTeam {
   if (city.length < 2) throw new RuleError('Bitte eine Stadt angeben.');
   const [kit, color] = KIT_COLORS[Math.abs(Math.floor(inp.color)) % KIT_COLORS.length];
   const short = (inp.short?.trim() || name.replace(/^(RC|SC|TSV|RG|US|AS|FC)\s+/i, '')).replace(/[^A-Za-zÄÖÜäöü]/g, '').slice(0, 3).toUpperCase() || 'NEU';
-  return {
-    id: CUSTOM_TEAM, name, short, city, stadium: c.id === 'fr' ? `Stade de ${city}` : c.id === 'en' ? `${city} Park` : `Sportplatz ${city}`,
-    capacity: Math.round(t.capacity * 0.5 / 100) * 100, level: t.base - 2, color, kit, names: c.id,
-  };
+  const stadium = String(inp.stadium ?? '').trim().slice(0, 40) || (c.id === 'fr' ? `Stade de ${city}` : c.id === 'en' ? `${city} Park` : `Sportplatz ${city}`);
+  const cap = Number(inp.capacity);
+  const capacity = Number.isFinite(cap) && cap >= 100 ? Math.min(90000, Math.round(cap / 50) * 50) : Math.round(t.capacity * 0.5 / 100) * 100;
+  return { id: CUSTOM_TEAM, name, short, city, stadium, capacity, level: t.base - 2, color, kit, names: c.id };
 }
 
 /** Kader des eigenen Vereins (der Demo-Verein hat den bekannten Beispielkader) */
@@ -55,8 +59,9 @@ export function startGame(ng: NewGame, seed: number): { season: Season; squad: S
   }
   const club = foundClub(ng.club), c = countryById(ng.club.country), tier = bottomTier(c);
   registerTeam(club);
-  // Der neue Verein ersetzt den letzten Verein der untersten Liga
-  const ids = [...tierTeamIds(c.id, tier).slice(0, -1), club.id];
+  // Der neue Verein ersetzt den gewählten (sonst den letzten) Verein der untersten Liga
+  const all = tierTeamIds(c.id, tier), gone = ng.club.replace && all.includes(ng.club.replace) ? ng.club.replace : all[all.length - 1];
+  const ids = [...all.filter(id => id !== gone), club.id];
   const season = createSeason(seed, club.id, { teams: ids, league: { country: c.id, tier, name: c.tiers[tier - 1].name }, custom: club });
   return { season, squad: userSquad(club.id) };
 }

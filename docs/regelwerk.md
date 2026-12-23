@@ -1017,3 +1017,8 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - „Luft“ erscheint nur noch, wenn Potenzial offen ist: wenig (ab +2), etwas (ab +5), viel (ab +10).
 - Kaderdatei und Editor: Feld „talent“ (40–100). Fehlt es, schätzt das Spiel das Talent aus Alter und Namen.
 - Der eigene Verein übernimmt jetzt auch das Alter aus der Kaderdatei.
+
+### Nachtrag: Editor für Vereine, eigener Verein
+
+- Der Editor im Startmenü hat zwei Bereiche: „Verein“ (Name, Kürzel, Stadt, Stadion, Plätze, Vereinsfarbe, fester Wettbewerb) und „Spieler“.
+- „Eigenen Verein gründen“: Erst wählst du die Mannschaft der untersten Liga, die dein Verein ersetzt. Danach geht es direkt in den Editor für Verein und Kader, dann weiter zum Managerprofil.

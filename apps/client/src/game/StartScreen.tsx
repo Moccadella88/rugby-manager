@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import { ManagerForm } from './ManagerForm.tsx';
 import { OfferCard } from './OfferCard.tsx';
 import {
-  parseRoster, rosterTemplate, teamById, type RosterResult,
+  parseRoster, rosterTemplate, teamById, type RosterResult, CUSTOM_TEAM, RuleError, cleanClubDraft, foundClub, registerTeam, type ClubDraft,
   COUNTRIES, KIT_COLORS, natFlag, bottomTier, countryById, leagueSquad, squadStrength, tierChoices, careerOffers, createManager, type CountryId, type NewGame, type MgrInput, type MgrOffer,
 } from '@rugby/shared';
 import { loadRoster, saveRoster } from './storage.ts';
-import { StartEditor } from './StartEditor.tsx';
+import { ClubForm, PlayerEditor, StartEditor } from './StartEditor.tsx';
 import { CYCLE_LABEL, IS_TEST, SLOTS, deleteSave, exportCurrent, exportName, listSaves, type AutoCycle, type Settings, type SlotId } from './storage.ts';
 
 type View = 'main' | 'new' | 'load' | 'save' | 'settings' | 'file' | 'roster' | 'editor';
@@ -120,9 +120,18 @@ function NewGameView({ hasCurrent, onStart, onCareer }: { hasCurrent: boolean; o
   const [country, setCountry] = useState<CountryId>('fr');
   const [tier, setTier] = useState(1);
   const [team, setTeam] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [city, setCity] = useState('');
-  const [color, setColor] = useState(0);
+  const [replace, setReplace] = useState<string | null>(null);
+  const [club, setClubDraft] = useState<ClubDraft>({ name: '', short: '', city: '', stadium: '', capacity: 1000, color: 0, cup: '' });
+  const [foundErr, setFoundErr] = useState<string | null>(null);
+  /** Mannschaft gewählt: neuen Verein vorläufig anlegen (für den Kader im Editor), alte Editor-Änderungen am eigenen Verein verwerfen */
+  const startFound = (id: string) => {
+    const base = foundClub({ name: 'Neuer Verein', city: 'Neustadt', color: 0, country });
+    registerTeam(base);
+    const all = { ...(loadRoster() ?? {}) };
+    if (all[CUSTOM_TEAM]) { delete all[CUSTOM_TEAM]; saveRoster(Object.keys(all).length ? all : null); }
+    setClubDraft({ name: '', short: '', city: '', stadium: '', capacity: base.capacity, color: 0, cup: '' });
+    setFoundErr(null); setReplace(id);
+  };
   const c = countryById(country);
   const choices = useMemo(() => tierChoices(country, tier).map(t => ({ t, str: Math.round(squadStrength(leagueSquad(t.id)).overall) })).sort((a, b) => b.str - a.str), [country, tier]);
   const warn = hasCurrent ? <p className="muted">Das laufende Spiel wird ersetzt. Speichere es vorher, wenn du es behalten willst.</p> : null;
@@ -130,7 +139,7 @@ function NewGameView({ hasCurrent, onStart, onCareer }: { hasCurrent: boolean; o
     <div className="ng-countries" role="group" aria-label="Land">
       {COUNTRIES.map(x => (
         <button key={x.id} className={country === x.id ? 'on' : ''} aria-pressed={country === x.id} aria-label={x.name} title={`${x.name}: ${x.tiers.length} Liga${x.tiers.length === 1 ? '' : 's'}, Weltranglistenplatz ${x.rank}`}
-          onClick={() => { setCountry(x.id); setTier(mode === 'found' ? bottomTier(x) : 1); setTeam(null); }}>
+          onClick={() => { setCountry(x.id); setTier(mode === 'found' ? bottomTier(x) : 1); setTeam(null); setReplace(null); }}>
           <span className="flag" aria-hidden="true">{natFlag(x.id)}</span>
           <span className="cn">{x.name}</span>
           <small>{x.tiers.length} Liga{x.tiers.length === 1 ? '' : 's'} · WR {x.rank}</small>
@@ -157,7 +166,7 @@ function NewGameView({ hasCurrent, onStart, onCareer }: { hasCurrent: boolean; o
   if (!mode) return (
     <div className="ng-modes">
       <button className="panel ng-mode" onClick={() => setMode('takeover')}><b>Verein übernehmen</b><span>Übernimm einen bestehenden Verein in einer von 31 Ligen in 16 Ländern: die Top 15 der Weltrangliste und Deutschland.</span></button>
-      <button className="panel ng-mode" onClick={() => { setMode('found'); setTier(bottomTier(c)); }}><b>Eigenen Verein gründen</b><span>Name, Stadt und Vereinsfarbe wählst du selbst. Der Verein beginnt in der untersten Liga des gewählten Landes.</span></button>
+      <button className="panel ng-mode" onClick={() => { setMode('found'); setTier(bottomTier(c)); }}><b>Eigenen Verein gründen</b><span>Du wählst die Mannschaft der untersten Liga, die dein Verein ersetzt, und passt Verein und Spieler im Editor an.</span></button>
       <button className="panel ng-mode" onClick={() => setMode('career')}><b>Echte Karriere</b><span>Du legst dein Profil an und bekommst Angebote passend zu deinen Fähigkeiten. Das Präsidium hat Erwartungen: Wer sie verfehlt, fliegt. Gute Arbeit bringt Angebote größerer Vereine.</span></button>
     </div>
   );
@@ -183,20 +192,49 @@ function NewGameView({ hasCurrent, onStart, onCareer }: { hasCurrent: boolean; o
       <div className="btns"><button className="go" disabled={!team} onClick={() => team && setPending({ mode: 'takeover', country, tier, team })}>Weiter: Managerprofil ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
     </div>
   );
-  return (
+  // Eigenen Verein gründen: erst die Mannschaft wählen, die ersetzt wird, dann Verein und Spieler im Editor anpassen
+  const bt = bottomTier(c);
+  const replaceChoices = tierChoices(country, bt);
+  if (!replace) return (
     <div className="panel ng">
       <h2>Eigenen Verein gründen</h2>
-      <label className="set-row">Vereinsname <input value={name} maxLength={32} placeholder="z. B. RC Lindenau" onChange={e => setName(e.target.value)} /></label>
-      <label className="set-row">Stadt <input value={city} maxLength={28} placeholder="z. B. Lindenau" onChange={e => setCity(e.target.value)} /></label>
-      <div className="set-row">Vereinsfarbe
-        <div className="swatches" role="group" aria-label="Vereinsfarbe">
-          {KIT_COLORS.map(([kn, col], i) => <button key={kn} className={color === i ? 'on' : ''} aria-pressed={color === i} title={kn} aria-label={kn} style={{ background: col }} onClick={() => setColor(i)} />)}
-        </div>
-      </div>
       {countryPick}
-      <p className="muted">Start in der {c.tiers[bottomTier(c) - 1].name} ({c.name}), der untersten Spielklasse. Dein Verein ersetzt dort einen bestehenden Verein und ist zu Beginn eher schwach.</p>
+      <p className="muted">Dein Verein startet in der {c.tiers[bt - 1].name} ({c.name}), der untersten Spielklasse, und ersetzt dort eine Mannschaft. Wähle sie aus; danach passt du im Editor deinen Verein und seine Spieler an.</p>
+      <ul className="ng-teams" aria-label="Zu ersetzende Mannschaft">
+        {replaceChoices.map(t => (
+          <li key={t.id}>
+            <button onClick={() => startFound(t.id)}>
+              <span className="crest" style={{ background: t.color }} aria-hidden="true">{t.short}</span>
+              <span className="ng-name"><b>{t.name}</b><small>{t.city} · {t.stadium}, {t.capacity.toLocaleString('de-DE')} Plätze</small></span>
+              <span className="ovr">ersetzen ▸</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="btns"><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
+    </div>
+  );
+  return (
+    <div className="panel ng ed-start">
+      <h2>Eigenen Verein gründen: Editor</h2>
+      <p className="muted">Dein Verein ersetzt {teamById(replace).name} in der {c.tiers[bt - 1].name}. Passe Verein und Spieler an und gehe dann weiter zum Managerprofil.</p>
+      <h3>Verein</h3>
+      <ClubForm value={club} onChange={setClubDraft} cup={false} />
+      <h3>Spieler</h3>
+      <PlayerEditor key={`usr-${country}-${replace}`} team={CUSTOM_TEAM} note="Der Kader deines neuen Vereins. Änderungen gelten für dieses neue Spiel." />
+      {foundErr && <p className="tr-err" role="alert">{foundErr}</p>}
       {warn}
-      <div className="btns"><button className="go" disabled={name.trim().length < 3 || city.trim().length < 2} onClick={() => setPending({ mode: 'found', club: { name, city, color, country } })}>Weiter: Managerprofil ▸</button><button className="ghost" onClick={() => setMode(null)}>Anderer Spielmodus</button></div>
+      <div className="btns">
+        <button className="go" onClick={() => {
+          try {
+            const d = cleanClubDraft(club);
+            setFoundErr(null);
+            setPending({ mode: 'found', club: { name: d.name, short: d.short, city: d.city, color: d.color, country, replace, stadium: d.stadium, capacity: d.capacity } });
+          } catch (e) { setFoundErr(e instanceof RuleError ? e.message : 'Bitte die Vereinsdaten prüfen.'); }
+        }}>Weiter: Managerprofil ▸</button>
+        <button className="ghost" onClick={() => setReplace(null)}>Andere Mannschaft ersetzen</button>
+        <button className="ghost" onClick={() => { setReplace(null); setMode(null); }}>Anderer Spielmodus</button>
+      </div>
     </div>
   );
 }
@@ -296,7 +334,7 @@ function RosterView() {
       {cur && Object.keys(cur).length > 0 && (
         <>
           <h3>Aktiver Import</h3>
-          <p className="muted">{Object.entries(cur).map(([id, x]) => x.name ?? teamById(id).name).join(', ')}</p>
+          <p className="muted">{Object.entries(cur).filter(([id]) => id !== CUSTOM_TEAM).map(([id, x]) => { try { return x.name ?? teamById(id).name; } catch { return id; } }).join(', ')}</p>
           <div className="pd-links"><button className="ghost" onClick={() => { saveRoster(null); setCur(null); setMsg('Import entfernt. Die Seite lädt neu.'); setTimeout(() => location.reload(), 1200); }}>Import entfernen</button></div>
         </>
       )}
