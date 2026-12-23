@@ -240,7 +240,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   };
   let body: JSX.Element;
   if (page === 'training') {
-    body = <TrainingView club={club} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(base, Math.floor(Math.random() * 2 ** 31)))} />;
+    body = <TrainingView club={club} matchDays={matchDaysOf(season)} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(base, Math.floor(Math.random() * 2 ** 31)))} />;
   } else if (page === 'table') body = <TableView season={season} />;
   else if (page === 'fixtures') body = <FixturesView season={season} />;
   else if (page === 'year') body = <YearView season={season} club={club} onChange={(s2, c2) => { setSeason(s2); if (c2 !== club) setClub(c2); }} />;
@@ -299,4 +299,12 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
     </Suspense>
   );
   return <>{nav}{body}{drillView}</>;
+}
+
+/** Wochentage (0 = Montag) mit eigenem Spiel in der laufenden Woche */
+function matchDaysOf(season: Season): number[] {
+  const d = new Date(`${season.date}T12:00:00Z`), mon = new Date(d); mon.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  const iso = (x: Date) => x.toISOString().slice(0, 10), end = new Date(mon); end.setUTCDate(mon.getUTCDate() + 6);
+  return [...new Set(season.fixtures.filter(f => (f.home === season.user || f.away === season.user) && f.date >= iso(mon) && f.date <= iso(end))
+    .map(f => (new Date(`${f.date}T12:00:00Z`).getUTCDay() + 6) % 7))];
 }

@@ -89,8 +89,9 @@ test('Verletzung: Risiko steigt mit Müdigkeit, Verletzte dürfen nicht starten 
   checkFit(next, lu);
 });
 
-test('Eigene Verteilung braucht genau 5 Einheiten', () => {
-  assert.throws(() => validateCustom({ cond: 1, str: 1, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0, regen: 0 }), RuleError);
+test('Eigene Verteilung: 1 bis 21 Einheiten', () => {
+  assert.throws(() => validateCustom({ cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0, regen: 0 }), RuleError);
+  assert.throws(() => validateCustom({ cond: 12, str: 10, speed: 0, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0, regen: 0 }), RuleError);
   assert.doesNotThrow(() => trainWeek({ ...club(), plan: 'custom', custom: { cond: 0, str: 0, speed: 0, contact: 0, ball: 0, kick: 0, set: 1, setplay: 2, pod: 2, regen: 0 } }));
 });
 
@@ -164,4 +165,18 @@ test('Trainingstag: verschiedene Einheiten am selben Tag, Inhalt je Tageszeit w�
   const c2 = setSlotUnit(c, 0, 2, 'kick');
   assert.equal(sessionLabel(c2, daySessions(c2, 0)[1].index), 'Kicken');
   assert.equal(sessionLabel(setSlotUnit(c2, 0, 2, null), daySessions(c2, 0)[1].index), mon[1]);
+});
+
+test('Trainingsplan aus Vorgabe: Tage, Einheiten, Spieltag frei; eigene Verteilung bis 21', async () => {
+  const { presetSchedule, sessionsPerWeek, sessionContent, createClub, SAMPLE_SQUADS } = await import('../src/index.ts');
+  const c0 = createClub(SAMPLE_SQUADS.h, 1);
+  assert.equal(sessionsPerWeek({ ...c0, schedule: presetSchedule(7, 3) }), 21);
+  const sch = presetSchedule(7, 2, [5]);
+  assert.equal(sch[5].some(Boolean), false, 'kein Training am Spieltag');
+  assert.equal(sessionsPerWeek({ ...c0, schedule: sch }), 12);
+  assert.deepEqual(presetSchedule(5, 1).map(r => r[0]), [true, true, true, true, true, false, false]);
+  const c = { ...c0, plan: 'custom' as const, schedule: presetSchedule(7, 3), custom: { cond: 7, str: 7, speed: 7, contact: 0, ball: 0, kick: 0, set: 0, setplay: 0, pod: 0, regen: 0 } };
+  const kinds = Array.from({ length: 21 }, (_, i) => sessionContent(c, i));
+  assert.ok(kinds.every(k => k.kind === 'team'));
+  assert.equal(kinds.filter(k => k.kind === 'team' && k.unit === 'str').length, 7);
 });

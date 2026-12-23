@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, UNITS_PER_WEEK, INDIVIDUAL_UNITS, WEEKDAYS,
+  AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, INDIVIDUAL_UNITS, WEEKDAYS, MAX_SESSIONS, presetSchedule,
   naturalPos, scheduleOf, sessionLabel, setSlotUnit, sessionsPerWeek, talentHint, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
@@ -10,6 +10,8 @@ interface Props {
   onChange: (c: Club) => void;
   onLineup: () => void;
   onReset: () => void;
+  /** Wochentage mit Spiel in der laufenden Woche (0 = Montag) */
+  matchDays?: number[];
 }
 
 const TRAIN_KEYS = Object.keys(TRAIN_LABEL) as TrainKey[];
@@ -25,23 +27,33 @@ const indFrom = (v: string): Individual | null =>
  * Trainingsseite: Teamplan oder eigene Verteilung, Einzeltraining je Spieler,
  * Kader mit Alter, Kondition, Frische, Konstitution, Talent-Hinweis und Verletzungen, Wochenbericht.
  */
-export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
+export function TrainingView({ club, onChange, onLineup, onReset, matchDays = [] }: Props) {
   const [err] = useState<string | null>(null);
   const customSum = AREAS.reduce((a, k) => a + (club.custom[k] ?? 0), 0);
   const indCount = Object.keys(club.individual).length;
 
   const setPlan = (plan: PlanId) => onChange({ ...club, plan });
-  const setCustom = (a: Area, n: number) => onChange({ ...club, custom: { ...club.custom, [a]: Math.max(0, Math.min(UNITS_PER_WEEK, n)) } });
+  const S = sessionsPerWeek(club);
+  const setCustom = (a: Area, n: number) => onChange({ ...club, custom: { ...club.custom, [a]: Math.max(0, n) } });
+  const [pick, setPick] = useState<{ d: number; t: number } | null>(null);
+  const sch0 = scheduleOf(club);
+  const curDays = sch0.filter(r => r.some(Boolean)).length;
+  const curPer = Math.max(1, ...sch0.map(r => r.filter(Boolean).length));
+  const maxDays = 7 - matchDays.length;
+  const applyPreset = (days: number, per: number) => { setPick(null); onChange({ ...club, schedule: presetSchedule(days, per, matchDays) }); };
+  /** Einheit an einer Tageszeit setzen: Inhalt (null: nach Plan) oder entfernen */
+  const setSlot = (d: number, t: number, on: boolean, unit?: Area | 'light' | null) => {
+    const sch = scheduleOf(club).map(r => [...r]);
+    sch[d][t] = on;
+    let c2: Club = { ...club, schedule: sch };
+    c2 = setSlotUnit(c2, d, t, on ? unit ?? null : null);
+    onChange(c2);
+    setPick(null);
+  };
   const setInd = (id: string, v: string) => {
     const ind = indFrom(v), individual = { ...club.individual };
     if (ind) individual[id] = ind; else delete individual[id];
     onChange({ ...club, individual });
-  };
-  /** Einheit an einem Wochentag und zu einer Tageszeit an- oder abwählen */
-  const toggleSlot = (d: number, t: number) => {
-    const sch = scheduleOf(club).map(r => [...r]);
-    sch[d][t] = !sch[d][t];
-    onChange({ ...club, schedule: sch });
   };
   const unitsText = club.plan === 'custom'
     ? AREAS.filter(a => club.custom[a]).map(a => `${club.custom[a]}× ${AREA_LABEL[a]}`).join(', ')
@@ -65,7 +77,7 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
               {(Object.keys(PLAN_LABEL) as PlanId[]).map(p => (
                 <button key={p} role="radio" aria-checked={club.plan === p} className={`tr-plan${club.plan === p ? ' on' : ''}`} onClick={() => setPlan(p)}>
                   <strong>{PLAN_LABEL[p]}</strong>
-                  <small>{p === 'custom' ? `Selbst ${UNITS_PER_WEEK} Einheiten verteilen` : PLANS[p].info}</small>
+                  <small>{p === 'custom' ? `Selbst bis zu ${S} Einheiten verteilen (so viele, wie die Trainingszeiten vorsehen)` : PLANS[p].info}</small>
                 </button>
               ))}
             </div>
@@ -77,11 +89,11 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                     <span className="tr-step">
                       <button aria-label={`${AREA_LABEL[a]} weniger`} onClick={() => setCustom(a, (club.custom[a] ?? 0) - 1)} disabled={!club.custom[a]}>−</button>
                       <b>{club.custom[a] ?? 0}</b>
-                      <button aria-label={`${AREA_LABEL[a]} mehr`} onClick={() => setCustom(a, (club.custom[a] ?? 0) + 1)} disabled={customSum >= UNITS_PER_WEEK}>+</button>
+                      <button aria-label={`${AREA_LABEL[a]} mehr`} onClick={() => setCustom(a, (club.custom[a] ?? 0) + 1)} disabled={customSum >= Math.min(S, MAX_SESSIONS)}>+</button>
                     </span>
                   </label>
                 ))}
-                <p className={customSum === UNITS_PER_WEEK ? 'muted' : 'tr-err'}>{customSum} von {UNITS_PER_WEEK} Einheiten verteilt.</p>
+                <p className={customSum === S ? 'muted' : 'tr-err'}>{customSum} von {S} Einheiten verteilt.{customSum && customSum < S ? ' Die übrigen Einheiten wiederholen die verteilten reihum.' : customSum > S ? ' Mehr als Einheiten im Trainingsplan: die letzten fallen weg.' : ''}</p>
               </div>
             )}
             <p className="muted tr-units">Inhalt der Woche: {unitsText || 'keine Einheit'}. Die Blöcke verteilen sich reihum auf die Einheiten im Trainingsplan unten; einzelne Tageszeiten kannst du dort selbst belegen.</p>
@@ -89,7 +101,18 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
 
           <div className="panel">
             <h2>Trainingszeiten</h2>
-            <p className="muted">Bis zu drei Einheiten pro Tag. Standard: Montag bis Freitag morgens und abends. Die Blöcke des Plans wechseln sich ab, so dass morgens und abends verschiedene Inhalte trainiert werden. Mit der Auswahl unter jeder Einheit legst du den Inhalt einer Tageszeit selbst fest (gelb umrandet). Jede Einheit bringt halb so viel wie ein Wochenblock und kostet halb so viel Frische. Tage ohne Einheit sind Ruhetage und bringen die volle Erholung, Trainingstage nur 30 %.</p>
+            <p className="muted">Bis zu drei Einheiten pro Tag, also bis zu 21 pro Woche. Wähle unten Trainingstage und Einheiten pro Tag oder belege die Felder selbst: Ein Klick auf ein Feld öffnet die Auswahl (Inhalt nach Plan, ein Bereich fest oder keine Einheit). Die Blöcke des Plans wechseln sich ab, selbst gewählte Inhalte sind gelb umrandet. Jede Einheit bringt halb so viel wie ein Wochenblock und kostet halb so viel Frische. Tage ohne Einheit sind Ruhetage und bringen die volle Erholung, Trainingstage nur 30 %.</p>
+            <div className="tr-preset">
+              <span>Trainingstage</span>
+              <div className="tr-seg" role="radiogroup" aria-label="Trainingstage">
+                {[1, 2, 3, 4, 5, 6, 7].map(n => <button key={n} role="radio" aria-checked={curDays === n} className={curDays === n ? 'on' : ''} disabled={n > maxDays} title={n > maxDays ? 'In einer Woche mit Spiel wird am Spieltag nicht trainiert' : undefined} onClick={() => applyPreset(n, curPer)}>{n}</button>)}
+              </div>
+              <span>Einheiten pro Tag</span>
+              <div className="tr-seg" role="radiogroup" aria-label="Einheiten pro Tag">
+                {[1, 2, 3].map(n => <button key={n} role="radio" aria-checked={curPer === n} className={curPer === n ? 'on' : ''} onClick={() => applyPreset(Math.min(curDays || 5, maxDays), n)}>{n}</button>)}
+              </div>
+              <small className="muted">{S} Einheiten pro Woche{matchDays.length ? ` · Spieltag: ${matchDays.map(d => WEEKDAYS[d]).join(', ')} (kein Training)` : ''}</small>
+            </div>
             <div className="tr-sched-wrap">
               <table className="tr-sched">
                 <thead><tr><th />{WEEKDAYS.map(d => <th key={d}>{d.slice(0, 2)}</th>)}</tr></thead>
@@ -101,17 +124,10 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                         const on = scheduleOf(club)[di][t];
                         const idx = on ? scheduleOf(club).slice(0, di).reduce((a, r) => a + r.filter(Boolean).length, 0) + scheduleOf(club)[di].slice(0, t).filter(Boolean).length : -1;
                         return (
-                          <td key={d}>
-                            <button className={`tr-slot${on ? ' on' : ''}${club.slotUnits?.[`${di}-${t}`] ? ' own' : ''}`} aria-pressed={on} aria-label={`${d} ${slot}`} onClick={() => toggleSlot(di, t)}>
-                              {on ? sessionLabel(club, idx) : '–'}
+                          <td key={d} className="tr-cell">
+                            <button className={`tr-slot${on ? ' on' : ''}${club.slotUnits?.[`${di}-${t}`] ? ' own' : ''}${matchDays.includes(di) ? ' match' : ''}`} aria-pressed={on} aria-expanded={pick?.d === di && pick.t === t} aria-label={`${d} ${slot}`} disabled={matchDays.includes(di) && !on} onClick={() => setPick(pick?.d === di && pick.t === t ? null : { d: di, t })}>
+                              {on ? sessionLabel(club, idx) : matchDays.includes(di) && t === 2 ? 'Spiel' : '–'}
                             </button>
-                            {on && (
-                              <select className="tr-unit" aria-label={`Inhalt ${d} ${slot}`} value={club.slotUnits?.[`${di}-${t}`] ?? ''} onChange={e => onChange(setSlotUnit(club, di, t, (e.target.value || null) as Area | 'light' | null))}>
-                                <option value="">nach Plan</option>
-                                {AREAS.map(a => <option key={a} value={a}>{AREA_LABEL[a]}</option>)}
-                                <option value="light">leichte Einheit</option>
-                              </select>
-                            )}
                           </td>
                         );
                       })}
@@ -120,6 +136,19 @@ export function TrainingView({ club, onChange, onLineup, onReset }: Props) {
                 </tbody>
               </table>
             </div>
+            {pick && (() => {
+              const { d: di, t } = pick, on = scheduleOf(club)[di][t], own = club.slotUnits?.[`${di}-${t}`];
+              return (
+                <div className="tr-pick" role="menu" aria-label={`Einheit ${WEEKDAYS[di]} ${SLOTS[t]}`}>
+                  <b>{WEEKDAYS[di]} {SLOTS[t]}:</b>
+                  <button role="menuitem" className={on && !own ? 'on' : ''} onClick={() => setSlot(di, t, true, null)}>nach Plan</button>
+                  {AREAS.map(a => <button key={a} role="menuitem" className={own === a ? 'on' : ''} onClick={() => setSlot(di, t, true, a)}>{AREA_LABEL[a]}</button>)}
+                  <button role="menuitem" className={own === 'light' ? 'on' : ''} onClick={() => setSlot(di, t, true, 'light')}>leichte Einheit</button>
+                  {on && <button role="menuitem" className="off" onClick={() => setSlot(di, t, false)}>keine Einheit</button>}
+                  <button className="ghost" onClick={() => setPick(null)}>Schließen</button>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="panel">

@@ -341,13 +341,30 @@ export function weekUnits(c: Club, id: string): { team: (Area | 'light')[]; ind:
   return { team: ind ? team.slice(0, Math.max(0, team.length - INDIVIDUAL_UNITS)) : team, ind };
 }
 
-/** Prüft eine eigene Verteilung: genau UNITS_PER_WEEK Einheiten */
+/** Höchstens drei Einheiten an sieben Tagen */
+export const MAX_SESSIONS = 21;
+
+/** Prüft eine eigene Verteilung: 1 bis MAX_SESSIONS Einheiten (je Einheit im Trainingsplan eine; weniger werden reihum wiederholt) */
 export function validateCustom(custom: Record<Area, number>): Record<Area, number> {
   const out = {} as Record<Area, number>;
   let sum = 0;
   for (const a of AREAS) { const n = Math.max(0, Math.floor(custom[a] ?? 0)); out[a] = n; sum += n; }
-  if (sum !== UNITS_PER_WEEK) throw new RuleError(`Eigene Verteilung: genau ${UNITS_PER_WEEK} Einheiten pro Woche (gerade ${sum}).`);
+  if (sum < 1 || sum > MAX_SESSIONS) throw new RuleError(`Eigene Verteilung: 1 bis ${MAX_SESSIONS} Einheiten pro Woche (gerade ${sum}).`);
   return out;
+}
+
+/**
+ * Trainingsplan aus Vorgabe: Anzahl Trainingstage (ab Montag, Spieltage ausgenommen) und Einheiten pro Tag
+ * (1: morgens, 2: morgens und abends, 3: morgens, mittags und abends).
+ */
+export function presetSchedule(days: number, perDay: number, matchDays: number[] = []): Schedule {
+  const free = [0, 1, 2, 3, 4, 5, 6].filter(d => !matchDays.includes(d));
+  const n = Math.max(0, Math.min(free.length, Math.round(days)));
+  // Ruhetage zuerst am Wochenende: Montag bis Freitag, dann Samstag, dann Sonntag
+  const picked = new Set(free.slice(0, n));
+  const k = Math.max(1, Math.min(3, Math.round(perDay)));
+  const slots = k === 1 ? [true, false, false] : k === 2 ? [true, false, true] : [true, true, true];
+  return Array.from({ length: 7 }, (_, d) => (picked.has(d) ? [...slots] : [false, false, false]));
 }
 
 /**
@@ -384,7 +401,9 @@ export interface WeekProgress {
 /** Inhalt der i-ten Einheit der Woche (von S): Block des Plans, Einzeltraining oder frei */
 export function sessionContent(c: Club, i: number, id?: string): { kind: 'team'; unit: Area | 'light' } | { kind: 'ind'; ind: Individual } | { kind: 'free' } {
   const S = Math.max(1, sessionsPerWeek(c));
-  const units: (Area | 'light')[] = c.plan === 'custom' ? AREAS.flatMap(a => Array.from({ length: c.custom[a] ?? 0 }, () => a)) : [...PLANS[c.plan].units];
+  // Eigene Verteilung: je Einheit im Trainingsplan ein Inhalt (weniger verteilte werden reihum wiederholt)
+  const own0 = c.plan === 'custom' ? AREAS.flatMap(a => Array.from({ length: Math.max(0, c.custom[a] ?? 0) }, () => a)) : null;
+  const units: (Area | 'light')[] = own0 ?? [...PLANS[c.plan as Exclude<PlanId, 'custom'>].units];
   // Blöcke reihum verteilen: Einheiten am selben Tag haben verschiedene Inhalte (mehr Abwechslung)
   const u = S >= UNITS_PER_WEEK ? i % UNITS_PER_WEEK : Math.floor((i * UNITS_PER_WEEK) / S);
   const ind = id ? c.individual[id] : undefined;
@@ -392,6 +411,7 @@ export function sessionContent(c: Club, i: number, id?: string): { kind: 'team';
   // Selbst gewählter Inhalt für diese Tageszeit
   const own = c.slotUnits?.[slotKeyOf(c, i)];
   if (own && (own === 'light' || AREAS.includes(own))) return { kind: 'team', unit: own };
+  if (own0) return own0.length ? { kind: 'team', unit: own0[i % own0.length] } : { kind: 'free' };
   if (u >= units.length) return { kind: 'free' };
   return { kind: 'team', unit: units[u] };
 }
@@ -432,7 +452,7 @@ export function daySessions(c: Club, dow: number): { slot: Slot; index: number }
  */
 export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
   const c: Club = structuredClone(club);
-  if (c.plan === 'custom') c.custom = validateCustom(c.custom);
+  if (c.plan === 'custom') { try { c.custom = validateCustom(c.custom); } catch { /* leere Verteilung: Einheiten bleiben frei */ } }
   if (dow === 0 || !c.wk) c.wk = { session: 0, teamUnits: {}, trained: {}, lines: {} };
   const wk = c.wk;
   const rng = new Rng(c.rng);

@@ -974,3 +974,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Die Gesamtstärke eines Spielers gewichtet die Werte nach seiner Position (beim Prop zählen Kraft, Tackle und Ballsicherheit viel, Kicken kaum). Stärke wächst vor allem in diesen Werten; Tempo steigt höchstens um 8 Punkte über den Positionswert.
 - Kader-Import: optional `stadion`, `stadt` und `plaetze` (500 bis 100.000) je Verein, gilt für neue Spielstände. `wettbewerb` („Europapokal“, „Euro-Challenge“ oder „Super Rugby“) setzt einen Verein fest in diesen Pokal.
 - Der Pazifik-Pokal heißt jetzt Super Rugby. Die Statistik öffnet mit dem Pokal, in dem der eigene Verein spielt.
+
+### Nachtrag: Trainingszeiten
+
+- Über „Trainingstage“ (1 bis 7) und „Einheiten pro Tag“ (1 bis 3) entsteht der Wochenplan, also bis zu 21 Einheiten. In einer Woche mit Spiel wird am Spieltag nicht trainiert (höchstens 6 Tage).
+- Ein Klick auf ein Feld öffnet die Auswahl: nach Plan, ein Bereich fest, leichte Einheit oder keine Einheit.
+- Eigene Verteilung: so viele Einheiten wie im Wochenplan (bis 21). Weniger verteilte wiederholen sich reihum.
