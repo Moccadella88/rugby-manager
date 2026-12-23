@@ -168,7 +168,7 @@ export function ParkGame({ cfg, onEnd, onQuit }: { cfg: ArcadeConfig; onEnd: (r:
     };
     c.addEventListener('pointerdown', pd); window.addEventListener('resize', fit);
     const loop = (t: number) => {
-      const w = world.current, dt = Math.min(0.05, (t - last) / 1000); last = t;
+      const w = world.current, dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = Math.max(last, t);
       if (!pausedRef.current) stepPark(w, dt);
       g.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
       drawPark(w, g);

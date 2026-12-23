@@ -61,6 +61,8 @@ export function createWorld(cfg: ArcadeConfig, seed = Date.now()): ArcadeWorld {
 
 /** Ziel der Spielfigur (Fingertipp, Maus oder Pfeiltasten) */
 export function setTarget(w: ArcadeWorld, x: number, y: number): void {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (!Number.isFinite(w.player.x) || !Number.isFinite(w.player.y)) { w.player.x = W / 2; w.player.y = (w.area.y0 + w.area.y1) / 2; }
   w.player.tx = Math.max(w.area.x0, Math.min(w.area.x1, x));
   w.player.ty = Math.max(w.area.y0, Math.min(w.area.y1, y));
 }
@@ -86,9 +88,9 @@ function newOrder(w: ArcadeWorld, s: Spot): void {
 function moveWalker(w: ArcadeWorld, m: Walker, dt: number): void {
   const dx = m.tx - m.x, dy = m.ty - m.y, d = Math.hypot(dx, dy);
   // Mit voller Ladung etwas langsamer
-  const v = m.speed * (1 - 0.04 * Math.min(m.carry.length, 8)) * dt;
+  const v = Math.max(0, m.speed * (1 - 0.04 * Math.min(m.carry.length, 8)) * dt);
   m.moving = d > 1;
-  if (d <= v) { m.x = m.tx; m.y = m.ty; } else { m.x += (dx / d) * v; m.y += (dy / d) * v; if (Math.abs(dx) > 2) m.dir = dx > 0 ? 1 : -1; }
+  if (d <= v || d < 1e-6) { m.x = m.tx; m.y = m.ty; } else { m.x += (dx / d) * v; m.y += (dy / d) * v; if (Math.abs(dx) > 2) m.dir = dx > 0 ? 1 : -1; }
 }
 
 /** Holen an Stationen in Reichweite; only: nur diese Waren */
@@ -168,7 +170,7 @@ function helperStep(w: ArcadeWorld, h: Helper, dt: number): void {
 
 /** Einen Zeitschritt weiterrechnen (Sekunden) */
 export function step(w: ArcadeWorld, dt: number): void {
-  if (w.over) return;
+  if (w.over || !(dt > 0)) return;
   w.time += dt;
   if (w.time >= w.cfg.seconds) { w.over = true; return; }
   for (const s of w.stations) {

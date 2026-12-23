@@ -90,7 +90,7 @@ export function ArcadeGame({ cfg, onEnd, onQuit }: { cfg: ArcadeConfig; onEnd: (
     c.addEventListener('pointerdown', pd); c.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu);
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('resize', fit);
     const loop = (t: number) => {
-      const w = world.current, dt = Math.min(0.05, (t - last) / 1000); last = t;
+      const w = world.current, dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = Math.max(last, t);
       if (!pausedRef.current) {
         if (keys.size) {
           const k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0);
