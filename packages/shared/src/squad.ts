@@ -32,6 +32,8 @@ export interface SquadPlayer extends PlayerStats {
   pot?: number;
   /** Nebenpositionen (Rückennummern) aus Kaderdatei oder Editor; fehlt: typische Wechsel je Position */
   alt?: number[];
+  /** Spielertrainer: der Manager selbst (kein Gehalt als Spieler, nicht verkäuflich, kein Wechselwunsch) */
+  pc?: boolean;
 }
 
 export interface Squad {

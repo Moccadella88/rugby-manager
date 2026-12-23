@@ -151,6 +151,8 @@ export const yearsLeft = (c: Contract, end: number): number => Math.max(0, c.unt
 
 /** Vertrag bei Spielbeginn: Laufzeit 1 bis 4 Jahre, junge Talente und Stars länger gebunden */
 export function initialContract(p: SquadPlayer, age: number, end: number): Contract {
+  // Spielertrainer: spielt ohne eigenes Spielergehalt, solange er Manager ist
+  if (p.pc) return { salary: 0, until: 2099, since: end - 1 };
   const h = hash(p.name + '#contract');
   const ovr = overall(p);
   const len = clamp(1 + (h % 3) + (age <= 23 || ovr >= 70 ? 1 : 0) - (age >= 32 ? 1 : 0), 1, 4);
@@ -303,6 +305,7 @@ export function extendContract(f: Finances, p: SquadPlayer, age: number, years: 
 
 /** Spieler auf die Transfer- oder Leihliste setzen bzw. herunternehmen (null) */
 export function setMarket(f: Finances, p: SquadPlayer, status: MarketStatus | null, season: Season): Finances {
+  if (p.pc && status) throw new RuleError('Den Spielertrainer kannst du nicht anbieten: Das bist du selbst.');
   const market = { ...f.market };
   const was = market[p.id];
   if (status) market[p.id] = status; else delete market[p.id];

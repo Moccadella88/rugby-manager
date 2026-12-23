@@ -136,7 +136,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
   return (
     <>
       <header className="top">
-        <div className="ttl"><h1>{natFlag(p.nat)} {p.name}</h1><p>{naturalPos(p)} · {age} Jahre · {natName(p.nat)} · {club$(season)}{c?.loan ? ' (Leihe)' : ''}</p></div>
+        <div className="ttl"><h1>{natFlag(p.nat)} {p.name}{p.pc && <span className="pc-tag" title="Spielertrainer: du selbst">Spielertrainer</span>}</h1><p>{naturalPos(p)} · {age} Jahre · {natName(p.nat)} · {club$(season)}{c?.loan ? ' (Leihe)' : ''}</p></div>
         <div className="btns">
           <button className="ghost" onClick={onBack}>← {backLabel}</button>
           <button className="ghost" onClick={() => onPlayer(prev.id)} aria-label={`Vorheriger Spieler: ${prev.name}`}>‹ {prev.name}</button>
@@ -185,6 +185,12 @@ function ContractTab({ season, fin, p, age, morale, onFin, onFinance }: { season
     catch (e) { setMsg({ ok: false, text: e instanceof RuleError ? e.message : 'Verhandlung fehlgeschlagen.' }); }
   };
   const list = (s: MarketStatus | null) => { onFin(setMarket(fin, p, s, season)); setMsg(null); };
+  if (p.pc) return (
+    <div className="panel">
+      <h2>Vertrag</h2>
+      <p>Du bist Spielertrainer: Du spielst ohne eigenes Spielergehalt, solange du Manager dieses Vereins bist. Dein Managergehalt steht in der Karriere. Verkaufen, verleihen oder verlängern lässt sich der Spielertrainer nicht.</p>
+    </div>
+  );
   return (
     <div className="panel">
       <h2>Vertrag</h2>

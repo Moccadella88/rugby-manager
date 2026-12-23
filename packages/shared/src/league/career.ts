@@ -3,6 +3,7 @@
  * Laufzeit und Erfolgsprämien, Erwartungen des Präsidiums (sportlich, wirtschaftlich oder Nachwuchs),
  * Vertrauen und Entlassung, Wechsel zu einem anderen Verein.
  */
+import { addPlayerCoach } from './playercoach.ts';
 import { RuleError } from '../match/rules.ts';
 import { Rng } from '../rng.ts';
 import { createClub, type Club } from '../club.ts';
@@ -184,9 +185,10 @@ export function takeJob(m0: Manager, o: MgrOffer, now: Season | null, seed: numb
   let m: Manager = { ...m0, career, salary: o.salary, seen: [] };
   m = startStation(m, season);
   m.job = { club: o.club, salary: o.salary, until: end + o.years - 1, bonus: o.bonus, focus: o.focus, goalPos: o.goalPos, trust: 60, offers: [] };
-  club = { ...club, mgr: m };
+  club = addPlayerCoach({ ...club, mgr: m });
+  m = club.mgr!;
   season.events.push({ id: season.nextId++, date: season.date, kind: 'info', title: `Willkommen bei ${teamById(o.club).name}`, pause: true,
-    text: `Du bist neuer Manager in der ${c.tiers[lg.tier - 1].name}. Vertrag bis 30.6.${m.job.until}, ${o.salary} T€ Grundgehalt pro Jahr. Das Präsidium erwartet: ${goalText(o.goalPos, (tierGroups(lg.country, lg.tier).find(g => g.teams.includes(o.club))?.teams ?? ids).length)}; ${FOCUS_LABEL[o.focus].toLowerCase()}.` });
+    text: `Du bist neuer Manager in der ${c.tiers[lg.tier - 1].name}. Vertrag bis 30.6.${m.job!.until}, ${o.salary} T€ Grundgehalt pro Jahr. Das Präsidium erwartet: ${goalText(o.goalPos, (tierGroups(lg.country, lg.tier).find(g => g.teams.includes(o.club))?.teams ?? ids).length)}; ${FOCUS_LABEL[o.focus].toLowerCase()}.` });
   return { season, club };
 }
 

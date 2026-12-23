@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RuleError, autoLineup, createClub, createManager, defaultSalary, startGame, startStation, takeJob, type Club, type MgrInput, type MgrOffer, type NewGame, type Season } from '@rugby/shared';
+import { RuleError, autoLineup, createClub, createManager, addPlayerCoach, defaultSalary, startGame, startStation, takeJob, type Club, type MgrInput, type MgrOffer, type NewGame, type Season } from '@rugby/shared';
 import { App } from '../App.tsx';
 import { StartScreen } from './StartScreen.tsx';
 import { applySnapshot, hasCurrent, importText, loadFrom, loadSettings, saveSettings, saveTo, type Settings, type SlotId } from './storage.ts';
@@ -23,8 +23,9 @@ export function Root() {
     try {
       const seed = Math.floor(Math.random() * 2 ** 31);
       const { season, squad } = startGame(ng, seed);
-      const club: Club = { ...createClub(squad, seed), mgr: startStation({ ...createManager(mi, season.date), salary: defaultSalary(season) }, season) };
-      if (!applySnapshot({ season, club, lineup: autoLineup(squad), minutes: 20 })) return 'Der Speicher des Browsers ist voll. Lösche alte Spielstände.';
+      // Spielertrainer: ersetzt den schwächsten Spieler (ohne Auswahl bleibt der Kader unverändert)
+      const club: Club = addPlayerCoach({ ...createClub(squad, seed), mgr: startStation({ ...createManager(mi, season.date), salary: defaultSalary(season) }, season) });
+      if (!applySnapshot({ season, club, lineup: autoLineup(club.squad), minutes: 20 })) return 'Der Speicher des Browsers ist voll. Lösche alte Spielstände.';
       enter();
       return null;
     } catch (e) { return e instanceof RuleError ? e.message : 'Das Spiel konnte nicht angelegt werden.'; }

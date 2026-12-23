@@ -1083,3 +1083,12 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - **Spielvorschau:** Eine klare Hauptaktion „Selbst spielen ▸“, darunter „oder zuschauen“ mit Grafik-Ticker, Liveticker und Simulieren. Die Unterzeile der Saison zeigt „Spielvorschau“ als aktiven Punkt.
 - **Spielansicht:** Am Handy ohne Seitentitel, Spielstand oben und vier Knöpfe in einer Reihe (Taktik, Ticker, Zuschauen, Verlassen). Das Spielfeld beginnt dadurch etwa 150 Pixel weiter oben.
 - **Liveticker:** Pause, Tempo und „Selbst spielen“ stehen immer sichtbar unter dem Spielstand. Unter „Spielsteuerung“ bleiben Ansicht, Grafik, 3D-Wiederholung, Taktik und Simulieren bis zum Abpfiff.
+
+## Nachtrag: Spielertrainer
+
+- Im Managerprofil gibt es die Rolle „Spielertrainer“ (neben „Manager an der Seitenlinie“). Man wählt eine Position und eine Nebenposition.
+- Der Spielertrainer kommt mit Namen und Herkunft des Managers in den Kader und ersetzt den schwächsten Spieler (Kader, Trainingsstand, Vertrag).
+- Alter: so alt wie der älteste Spieler des Kaders, mindestens 30 und höchstens 38 Jahre. Das Managerprofil übernimmt dieses Alter.
+- Stärke: in den besten 10 % der Mannschaft und auf seiner Position mindestens so gut wie der dortige Stammspieler, aber immer mindestens einen Punkt schwächer als der beste Spieler des Kaders.
+- Werte: zu etwa 78 % nach den besten Spielern seiner Position, zu 22 % nach der Nebenposition, dazu etwas mehr Spielverständnis und Disziplin und etwas weniger Tempo (Erfahrung). Eigenschaften: Führungsstärke und Musterprofi.
+- Die Managerkompetenzen bleiben unverändert. Er bekommt kein Spielergehalt, kann nicht verkauft, verliehen oder verlängert werden, bekommt keine Angebote und äußert keinen Wechselwunsch. In der Karriere kommt er beim neuen Verein wieder in den Kader (Werte neu nach dem dortigen Kader).

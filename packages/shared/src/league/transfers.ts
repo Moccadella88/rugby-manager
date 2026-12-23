@@ -109,7 +109,7 @@ export function marketDay(s: Season, club: Club, r: Rng): { club: Club; events: 
   if (win.open) {
     for (const p of c.squad.players) {
       const ct = f.contracts[p.id];
-      if (!ct || ct.loan || f.offers!.some(o => o.player === p.id) || f.leaving![p.id]) continue;
+      if (p.pc || !ct || ct.loan || f.offers!.some(o => o.player === p.id) || f.leaving![p.id]) continue;
       const st = f.market[p.id], age = c.dev[p.id]?.age ?? 26, value = marketValue(p, age, ct, end);
       const wants = c.dev[p.id]?.wants;
       const chance = st ? 0.02 + interestOf(p, value) * 0.008 : wants ? 0.03 : value >= 450 ? 0.003 : 0;

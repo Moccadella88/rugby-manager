@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MGR_BACKGROUNDS, MGR_FREE_POINTS, MGR_SKILLS, MGR_SKILL_DEF, NATIONS, type MgrBackground, type MgrInput, type MgrSkill, type NatId } from '@rugby/shared';
+import { POSITIONS, MGR_BACKGROUNDS, MGR_FREE_POINTS, MGR_SKILLS, MGR_SKILL_DEF, NATIONS, type MgrBackground, type MgrInput, type MgrSkill, type NatId } from '@rugby/shared';
 
 /** Kompetenz als Balken mit Zahl */
 export function SkillBar({ v, plus }: { v: number; plus?: number }) {
@@ -18,6 +18,10 @@ export function ManagerForm({ onDone, onBack, cta }: { onDone: (m: MgrInput) => 
   const [age, setAge] = useState(38);
   const [nat, setNat] = useState<NatId>('de');
   const [bg, setBg] = useState<MgrBackground>('teacher');
+  // Spielertrainer: spielt selbst mit; Position und Nebenposition prägen seine Werte
+  const [pc, setPc] = useState(false);
+  const [pos, setPos] = useState(10);
+  const [alt, setAlt] = useState(12);
   const [extra, setExtra] = useState<Partial<Record<MgrSkill, number>>>({});
   const used = Object.values(extra).reduce((a, x) => a + (x ?? 0), 0), left = MGR_FREE_POINTS - used;
   const add = (k: MgrSkill, d: number) => setExtra(e => ({ ...e, [k]: Math.max(0, Math.min(10, (e[k] ?? 0) + d)) }));
@@ -26,7 +30,25 @@ export function ManagerForm({ onDone, onBack, cta }: { onDone: (m: MgrInput) => 
     <div className="panel ng">
       <h2>Dein Managerprofil</h2>
       <label className="set-row">Name <input value={name} maxLength={32} placeholder="z. B. Alex Berger" onChange={e => setName(e.target.value)} /></label>
-      <label className="set-row">Alter <input type="number" min={28} max={65} value={age} onChange={e => setAge(Number(e.target.value) || 38)} /></label>
+      <fieldset className="mg-pc">
+        <legend>Rolle</legend>
+        <div className="seg" role="group" aria-label="Rolle">
+          <button className={!pc ? 'on' : ''} aria-pressed={!pc} onClick={() => setPc(false)}>Manager an der Seitenlinie</button>
+          <button className={pc ? 'on' : ''} aria-pressed={pc} onClick={() => setPc(true)}>Spielertrainer</button>
+        </div>
+        {pc && <>
+          <p className="muted">Du spielst selbst mit: als einer der ältesten Spieler, mit Werten in den besten 10 % der Mannschaft, aber nie besser als ihr bester Spieler. Deine Managerkompetenzen bleiben gleich. Du ersetzt den schwächsten Spieler im Kader und bekommst kein Spielergehalt.</p>
+          <label className="set-row">Position
+            <select value={pos} onChange={e => { const v = Number(e.target.value); setPos(v); if (v === alt) setAlt(v === 15 ? 14 : v + 1); }}>{POSITIONS.map((n, i) => <option key={i} value={i + 1}>{i + 1} · {n}</option>)}</select>
+          </label>
+          <label className="set-row">Nebenposition
+            <select value={alt} onChange={e => setAlt(Number(e.target.value))}>{POSITIONS.map((n, i) => i + 1 === pos ? null : <option key={i} value={i + 1}>{i + 1} · {n}</option>)}</select>
+          </label>
+        </>}
+      </fieldset>
+      {pc
+        ? <p className="muted">Alter: so alt wie der älteste Spieler deines Kaders (30 bis 38 Jahre).</p>
+        : <label className="set-row">Alter <input type="number" min={28} max={65} value={age} onChange={e => setAge(Number(e.target.value) || 38)} /></label>}
       <label className="set-row">Herkunft
         <select value={nat} onChange={e => setNat(e.target.value as NatId)}>{(Object.keys(NATIONS) as NatId[]).map(k => <option key={k} value={k}>{NATIONS[k].flag} {NATIONS[k].name}</option>)}</select>
       </label>
@@ -49,7 +71,7 @@ export function ManagerForm({ onDone, onBack, cta }: { onDone: (m: MgrInput) => 
         ))}
       </ul>
       <p className="muted">Startvermögen {def.money} T€ für Lehrgänge, Bekanntheit {def.rep} von 100. Kompetenzen wachsen mit Erfahrung und Lehrgängen und lassen ohne Praxis langsam nach.</p>
-      <div className="btns"><button className="go" disabled={name.trim().length < 3} onClick={() => onDone({ name, age, nat, bg, extra })}>{cta}</button><button className="ghost" onClick={onBack}>Zurück</button></div>
+      <div className="btns"><button className="go" disabled={name.trim().length < 3} onClick={() => onDone({ name, age: pc ? Math.min(age, 38) : age, nat, bg, extra, ...(pc ? { pc: { pos, alt } } : {}) })}>{cta}</button><button className="ghost" onClick={onBack}>Zurück</button></div>
     </div>
   );
 }

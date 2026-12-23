@@ -102,7 +102,7 @@ export function FinanceView({ season, club, fin, tab, focus, onTab, onFin, onClu
         <div className="pd-links">
           <select value={pick} onChange={e => setPick(e.target.value)} aria-label="Spieler wählen">
             <option value="">Spieler hinzufügen …</option>
-            {free.map(p => <option key={p.id} value={p.id}>{p.name} ({naturalPos(p)}, {age(p.id)} J.)</option>)}
+            {free.filter(p => !p.pc).map(p => <option key={p.id} value={p.id}>{p.name} ({naturalPos(p)}, {age(p.id)} J.)</option>)}
           </select>
           <button className="ghost" disabled={!pick} onClick={() => { const p = players.find(x => x.id === pick); if (p) onFin(setMarket(fin, p, status, season)); setPick(''); }}>{tab === 'market' ? 'Auf die Transferliste' : 'Zur Leihe anbieten'}</button>
         </div>

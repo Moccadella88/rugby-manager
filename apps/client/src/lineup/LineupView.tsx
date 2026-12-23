@@ -154,7 +154,7 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
         <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
           <span className={`num h${res || i >= STARTERS ? ' bench' : ''}${res ? ' res' : ''}`}>{res ? '–' : i + 1}</span>
           <span className="lu-name">
-            <strong>{p.name}</strong>
+            <strong>{p.name}{p.pc && <span className="pc-tag" title="Spielertrainer: du selbst">ST</span>}</strong>
             <small>
               {res ? naturalPos(p) : slotLabel(i)}
               {off && (fit === 'alt' ? <em className="muted"> · Nebenposition (Stamm {naturalPos(p)})</em> : <em className="warn"> · fremde Position (Stamm {naturalPos(p)})</em>)}

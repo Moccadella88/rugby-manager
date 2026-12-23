@@ -56,6 +56,8 @@ export interface Manager {
   seen: string[];
   /** Echte Karriere: Vertrag, Erwartungen, Vertrauen des Präsidiums (siehe career.ts) */
   job?: import('./career.ts').MgrJob;
+  /** Spielertrainer: spielt selbst mit (Position, Nebenposition, Kader-ID im aktuellen Verein) */
+  pc?: { pos: number; alt: number; id?: string };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -64,7 +66,7 @@ export const mgrSkillOf = (m: Manager | undefined, k: MgrSkill): number => m?.sk
 /** Wirkung einer Kompetenz: 0 bei 50, +1 bei 100, −1 bei 0 */
 const kf = (m: Manager | undefined, k: MgrSkill) => (mgrSkillOf(m, k) - 50) / 50;
 
-export interface MgrInput { name: string; nat: NatId; age: number; bg: MgrBackground; extra: Partial<Record<MgrSkill, number>> }
+export interface MgrInput { name: string; nat: NatId; age: number; bg: MgrBackground; extra: Partial<Record<MgrSkill, number>>; /** Spielertrainer: Position und Nebenposition (Rückennummern) */ pc?: { pos: number; alt: number } }
 
 /** Profil anlegen: Werdegang gibt die Grundwerte, dazu bis zu 20 freie Punkte (je Kompetenz höchstens 10) */
 export function createManager(inp: MgrInput, date: string): Manager {
@@ -82,7 +84,15 @@ export function createManager(inp: MgrInput, date: string): Manager {
     sum += x; skills[k] += x;
   }
   if (sum > MGR_FREE_POINTS) throw new RuleError(`Du hast nur ${MGR_FREE_POINTS} freie Punkte.`);
+  let pc: Manager['pc'];
+  if (inp.pc) {
+    const pos = Math.round(Number(inp.pc.pos)), alt = Math.round(Number(inp.pc.alt));
+    if (!(pos >= 1 && pos <= 15) || !(alt >= 1 && alt <= 15)) throw new RuleError('Bitte Position und Nebenposition wählen.');
+    if (pos === alt) throw new RuleError('Die Nebenposition muss eine andere sein als die Position.');
+    pc = { pos, alt };
+  }
   return {
+    ...(pc ? { pc } : {}),
     name, nat: inp.nat, age, bg: inp.bg, skills, used: Object.fromEntries(MGR_SKILLS.map(k => [k, date])) as Record<MgrSkill, string>,
     money: bg.money, rep: bg.rep + Math.max(0, age - 40) / 2, salary: 0, done: [], career: [], seen: [],
   };

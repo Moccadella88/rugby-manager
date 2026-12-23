@@ -127,7 +127,7 @@ export function moraleWeek(c0: Club, s: Season): { club: Club; events: Ev[] } {
     const m = clamp(Math.round(m0 + (target - m0) * rate), 0, 100);
     const d: PlayerDev = { ...d0, morale: m };
     if (d.talk && d.talk.until < s.date) delete d.talk;
-    if (m < WANTS_OUT && !d.wants) {
+    if (m < WANTS_OUT && !d.wants && !p.pc) {
       d.wants = true;
       const worst = moraleFactors(c0, s, p.id).sort((a, b) => a.value - b.value)[0];
       ev.push({ date: s.date, kind: 'player', title: `Wechselwunsch: ${p.name}`, pause: true, players: [p.id],
