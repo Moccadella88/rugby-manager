@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PlayerLink, TeamLink, useInfo } from '../info/InfoPanels.tsx';
 import { NavIcon, type NavIconName } from './NavIcon.tsx';
 import { FullscreenButton } from '../game/Fullscreen.tsx';
-import { teamsOf,
+import { teamsOf, tables, groupOf,
   SLOTS, STAGE_LABEL, fixtureLabel, WEEKDAYS, addDays, daySessions, AREA_LABEL, plannedOn, planLabel, ROLE_TEXT, sessionLabel, sessionContent, drillKey, type Area, dueFixture, formOf, isUserFixture, longDate, matchPreview, nextUserFixture, shortDate, table, teamById, weekStart, weekday, zone,
   type Club, type Fixture, type MatchPreview, type Season, type SeasonEvent, type TeamPreview,
   MATCH_MINUTES,
@@ -226,7 +226,7 @@ function MiniTable({ season }: { season: Season }) {
     <table className="tbl mini">
       <tbody>
         {show.map(({ r, i }, k) => (
-          <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length)?.cls ?? ''}${k > 0 && show[k - 1].i !== i - 1 ? ' gap' : ''}`}>
+          <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length, season.format)?.cls ?? ''}${k > 0 && show[k - 1].i !== i - 1 ? ' gap' : ''}`}>
             <td>{i + 1}</td><td><Crest id={r.team} /> <TeamLink id={r.team} short /></td><td>{r.played}</td><td><b>{r.points}</b></td>
           </tr>
         ))}
@@ -243,25 +243,31 @@ export function FormChips({ form }: { form: ('S' | 'U' | 'N')[] }) {
 
 /** Komplette Tabelle mit Bonuspunkten und Zonen (Halbfinale, Barrage, Relegation, Abstieg) */
 export function TableView({ season }: { season: Season }) {
-  const tbl = table(season);
+  const all = tables(season), fmt = season.format;
+  const legend = fmt === 'final' ? <><i className="lg semi" /> Finale <i className="lg releg" /> Relegation <i className="lg down" /> Abstieg</>
+    : fmt === 'groups' ? <><i className="lg semi" /> Aufstiegs-Halbfinale <i className="lg down" /> Abstieg</>
+    : <><i className="lg semi" /> Halbfinale <i className="lg barrage" /> Barrage <i className="lg releg" /> Relegation <i className="lg down" /> Abstieg</>;
   return (
     <>
       <header className="top"><div className="ttl"><h1>Tabelle</h1><p>{season.league?.name ?? 'Élite 1'} · Saison {season.label} · Sieg 4 Punkte, Remis 2, Bonuspunkt für 3 Versuche mehr als der Gegner oder eine Niederlage mit höchstens 5 Punkten</p></div></header>
       <main className="game single">
-        <div className="panel tbl-wrap">
+        {all.map(({ name, rows: tbl }) => (
+        <div className="panel tbl-wrap" key={name || 'liga'}>
+          {name && <h2>Staffel {name}</h2>}
           <table className="tbl">
             <thead><tr><th>#</th><th>Verein</th><th title="Spiele">Sp</th><th title="Siege">S</th><th title="Unentschieden">U</th><th title="Niederlagen">N</th><th title="Punkte erzielt">+</th><th title="Punkte kassiert">−</th><th title="Differenz">Diff</th><th title="Versuche">V</th><th title="Bonuspunkte">BP</th><th>Pkt</th><th>Form</th></tr></thead>
             <tbody>
               {tbl.map((r, i) => (
-                <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length)?.cls ?? ''}`} title={zone(i + 1, tbl.length)?.label}>
+                <tr key={r.team} className={`${r.team === season.user ? 'me ' : ''}${zone(i + 1, tbl.length, fmt)?.cls ?? ''}`} title={zone(i + 1, tbl.length, fmt)?.label}>
                   <td>{i + 1}</td><td className="tn"><Crest id={r.team} /> <TeamLink id={r.team} /></td><td>{r.played}</td><td>{r.won}</td><td>{r.drawn}</td><td>{r.lost}</td>
                   <td>{r.pf}</td><td>{r.pa}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td><td>{r.tf}</td><td>{r.bonus}</td><td><b>{r.points}</b></td><td><FormChips form={formOf(season, r.team).map(x => x.r)} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="legend"><i className="lg semi" /> Halbfinale <i className="lg barrage" /> Barrage <i className="lg releg" /> Relegation <i className="lg down" /> Abstieg</p>
+          <p className="legend">{legend}</p>
         </div>
+        ))}
       </main>
     </>
   );
@@ -277,7 +283,7 @@ export function FixturesView({ season: s0 }: { season: Season }) {
   const st = fs[0]?.stage ?? 'league';
   return (
     <>
-      <header className="top"><div className="ttl"><h1>Spielplan</h1><p>{STAGE_LABEL[st]}{st === 'league' ? ` ${round} von ${(teamsOf(season).length - 1) * 2}` : ''} · {fs[0] ? longDate(fs[0].date) : ''}</p></div>
+      <header className="top"><div className="ttl"><h1>Spielplan</h1><p>{STAGE_LABEL[st]}{st === 'league' ? ` ${round} von ${(groupOf(season).length - 1) * 2}` : ''} · {fs[0] ? longDate(fs[0].date) : ''}</p></div>
         <div className="btns lu-top">
           <button className="ghost" onClick={() => setRound(r => Math.max(rounds[0], r - 1))} disabled={round <= rounds[0]}>◂ Zurück</button>
           <select value={round} onChange={e => setRound(Number(e.target.value))} aria-label="Spieltag">

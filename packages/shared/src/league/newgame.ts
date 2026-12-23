@@ -61,7 +61,7 @@ export function startGame(ng: NewGame, seed: number): { season: Season; squad: S
   registerTeam(club);
   // Der neue Verein ersetzt den gewählten (sonst den letzten) Verein der untersten Liga
   const all = tierTeamIds(c.id, tier), gone = ng.club.replace && all.includes(ng.club.replace) ? ng.club.replace : all[all.length - 1];
-  const ids = [...all.filter(id => id !== gone), club.id];
+  const ids = all.map(id => (id === gone ? club.id : id));
   const season = createSeason(seed, club.id, { teams: ids, league: { country: c.id, tier, name: c.tiers[tier - 1].name }, custom: club });
   return { season, squad: userSquad(club.id) };
 }

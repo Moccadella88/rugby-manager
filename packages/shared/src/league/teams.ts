@@ -5,7 +5,7 @@
 import { POSITIONS, POSITION_BASE, fromRatings, shiftShare, jitter, physique, mentalBase, ratingsFrom, type Ratings, type TeamId, type TeamInfo } from '../players.ts';
 import { BASE_SQUAD, SAMPLE_SQUADS, STARTERS, SQUAD_SIZE, lineupToTeam, overall, salaryOf, type Lineup, type Squad, type SquadPlayer } from '../squad.ts';
 import { TRAITS, cleanTraits, fitTraits, traitFits, type TraitId } from '../traits.ts';
-import { COUNTRIES, countryById, type Country, type CountryId } from './world.ts';
+import { COUNTRIES, countryById, type Country, type CountryId, type Tier } from './world.ts';
 import { CITIES, CLUBS, FOREIGN, NAMES, type NatId } from './nations.ts';
 
 export interface LeagueTeam {
@@ -84,7 +84,7 @@ function tryGen(id: string): LeagueTeam | null {
   const m = GEN_ID.exec(id);
   if (!m) return null;
   const c = COUNTRIES.find(x => x.id === m[1]), tier = Number(m[2]), i = Number(m[3]);
-  if (!c || tier < 1 || tier > c.tiers.length || i < 1 || i > c.tiers[tier - 1].size) return null;
+  if (!c || tier < 1 || tier > c.tiers.length || i < 1 || i > Math.max(c.tiers[tier - 1].size, c.tiers[tier - 1].legacy ?? 0)) return null;
   if (c.id === 'fr' && tier === 1) return null;
   let t = genCache.get(id);
   if (!t) { t = generateTeam(c, tier, i); genCache.set(id, t); }
@@ -108,6 +108,14 @@ export function tierTeamIds(country: CountryId, tier: number): string[] {
   if (country === 'fr' && tier === 1) return LEAGUE_TEAMS.map(t => t.id);
   const c = countryById(country);
   return Array.from({ length: c.tiers[tier - 1].size }, (_, i) => `${country}${tier}-${String(i + 1).padStart(2, '0')}`);
+}
+
+/** Staffeln einer Spielklasse (eine Staffel ohne Namen, wenn die Liga nicht geteilt ist) */
+export function tierGroups(country: CountryId, tier: number): { name: string; teams: string[] }[] {
+  const ids = tierTeamIds(country, tier), g = countryById(country).tiers[tier - 1]?.groups;
+  if (!g?.length) return [{ name: '', teams: ids }];
+  const n = Math.ceil(ids.length / g.length);
+  return g.map((name, i) => ({ name, teams: ids.slice(i * n, (i + 1) * n) }));
 }
 
 /* ---------- Erzeugte Vereine ---------- */
@@ -134,7 +142,10 @@ export const KIT_COLORS: [string, string][] = [
 function generateTeam(c: Country, tier: number, i: number): LeagueTeam {
   const t = c.tiers[tier - 1], seed = `${c.id}${tier}-${i}`;
   // Städtenamen innerhalb eines Landes eindeutig: Index fortlaufend über alle Ligen des Landes
-  const offset = c.tiers.slice(0, tier - 1).reduce((a, x) => a + x.size, 0) + i - 1;
+  // Plätze, die es früher schon gab, behalten ihren Index; neue Plätze kommen hinter alle alten
+  const old = (x: Tier) => x.legacy ?? x.size, extra = (x: Tier) => Math.max(0, x.size - old(x));
+  const offset = i <= old(t) ? c.tiers.slice(0, tier - 1).reduce((a, x) => a + old(x), 0) + i - 1
+    : c.tiers.reduce((a, x) => a + old(x), 0) + c.tiers.slice(0, tier - 1).reduce((a, x) => a + extra(x), 0) + i - old(t) - 1;
   const cs = CITY[c.id] ?? CITIES[c.id];
   const city = cs.a[(offset * 7) % cs.a.length] + cs.b[(offset * 5 + Math.floor(offset / cs.a.length)) % cs.b.length];
   const h = hashOf(seed);
@@ -142,7 +153,7 @@ function generateTeam(c: Country, tier: number, i: number): LeagueTeam {
   const name = clubs[h % clubs.length](city);
   const [kit, color] = KIT_COLORS[(offset * 4 + tier) % KIT_COLORS.length];
   // Stärke um die Spielklasse verteilt: −5 bis +5 um den Mittelwert, der Erste stärker als der Letzte
-  const spread = Math.round(5 - (10 * (i - 1)) / Math.max(1, t.size - 1)) + ((h >>> 3) % 3) - 1;
+  const spread = Math.round(5 - (10 * (Math.min(i, t.size) - 1)) / Math.max(1, t.size - 1)) + ((h >>> 3) % 3) - 1;
   const capacity = Math.max(300, Math.round((t.capacity * (0.6 + ((h >>> 6) % 9) / 10)) / 100) * 100);
   const short = city.replace(/[^A-Za-zÄÖÜäöüÉéÈèÂâÎîÔôÛû]/g, '').slice(0, 3).toUpperCase();
   return {

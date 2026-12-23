@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   COUNTRIES, CUSTOM_TEAM, advanceDay, createClub, dueFixture, foundClub, isTeam, leagueCrowd, leagueKits, opponentTeam, recordUserResult, startGame,
-  table, teamById, teamsOf, tierTeamIds, zone, matchPreview,
+  table, tables, teamById, teamsOf, tierTeamIds, zone, matchPreview,
 } from '../src/index.ts';
 
 const playSeason = (s0: ReturnType<typeof startGame>) => {
@@ -38,11 +38,22 @@ test('Neues Spiel: bestehenden Verein übernehmen, ganze Saison mit Play-offs', 
   assert.equal(g.squad.players.length, 40);
   const s = playSeason(g);
   assert.ok(s.champion);
+  // 2. Bundesliga: zwei Staffeln zu acht, danach Aufstiegs-Halbfinale über Kreuz und Aufstiegsfinale
+  assert.equal(s.format, 'groups');
+  assert.deepEqual(s.groups?.map(g => [g.name, g.teams.length]), [['Nord/Ost', 8], ['Süd/West', 8]]);
   const t = table(s);
-  assert.equal(t.length, 10);
-  assert.ok(t.every(r => r.played === 18));
+  assert.equal(t.length, 8);
+  assert.ok(t.every(r => r.played === 14));
   assert.equal(t[0].team, 'de2-03');
-  assert.equal(zone(10, 10)?.cls, 'down');
+  assert.equal(tables(s)[1].rows.length, 8);
+  assert.ok(tables(s)[1].rows.every(r => !s.groups![0].teams.includes(r.team)));
+  const semis = s.fixtures.filter(f => f.stage === 'semi');
+  const other = tables(s)[1].rows.map(r => r.team);
+  assert.deepEqual(semis.map(f => [f.home, f.away]), [['de2-03', other[1]], [other[0], t[1].team]]);
+  assert.ok(!s.fixtures.some(f => f.stage === 'barrage'));
+  assert.equal(s.champion, 'de2-03');
+  assert.equal(zone(8, 8, 'groups')?.cls, 'down');
+  assert.equal(zone(3, 8, 'groups'), null);
   // Ligaspiel in der Engine: Gegner, Zuschauer und Trikots mit dem eigenen Verein
   const opp = teamsOf(s).find(id => id !== s.user)!;
   assert.equal(opponentTeam(opp, s.user).name, teamById(opp).name);
@@ -68,3 +79,17 @@ test('Neues Spiel: eigener Verein beginnt in der untersten Liga des Landes', () 
 function dueFixtureOrNext(s: ReturnType<typeof startGame>['season']): string {
   return s.fixtures.find(f => f.home === s.user || f.away === s.user)!.id;
 }
+
+test('1. Rugby-Bundesliga: zehn Vereine, Platz 1 und 2 im Finale', () => {
+  const g = startGame({ mode: 'takeover', country: 'de', tier: 1, team: 'de1-05' }, 11);
+  assert.equal(teamsOf(g.season).length, 10);
+  const s = playSeason(g);
+  const t = table(s);
+  assert.ok(t.every(r => r.played === 18));
+  const fin = s.fixtures.filter(f => f.stage !== 'league' && f.stage !== 'cup');
+  assert.equal(fin.length, 1);
+  assert.deepEqual([fin[0].home, fin[0].away], [t[0].team, t[1].team]);
+  assert.equal(s.champion, 'de1-05');
+  assert.equal(zone(9, 10, 'final')?.cls, 'releg');
+  assert.equal(zone(2, 10, 'final')?.label, 'Finale');
+});

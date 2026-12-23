@@ -17,7 +17,18 @@ export interface Tier {
   capacity: number;
   /** TV-Gelder und Verband je Verein und Saison in T€ */
   tv: number;
+  /**
+   * Spielmodus nach der Hauptrunde (fehlt: wie die Top 14 mit Barrage, Halbfinale und Finale).
+   * final: Platz 1 und 2 spielen das Finale. groups: Staffeln (groups), danach Aufstiegs-Halbfinale über Kreuz und Aufstiegsfinale.
+   */
+  format?: LeagueFormat;
+  /** Staffelnamen bei format groups; die Plätze werden der Reihe nach gleich groß aufgeteilt */
+  groups?: string[];
+  /** Frühere Anzahl der Plätze (alte Spielstände und gleiche Namen der erfundenen Vereine) */
+  legacy?: number;
 }
+
+export type LeagueFormat = 'final' | 'groups';
 
 export interface Country {
   id: CountryId;
@@ -37,8 +48,8 @@ export const COUNTRIES: Country[] = [
     { name: 'Nationale 3', size: 12, base: -18, capacity: 2500, tv: 400 },
   ] },
   { id: 'de', name: 'Deutschland', rank: 25, ticket: 12, tiers: [
-    { name: 'Rugby-Bundesliga', size: 12, base: -8, capacity: 4000, tv: 250 },
-    { name: '2. Rugby-Bundesliga', size: 10, base: -16, capacity: 1500, tv: 80 },
+    { name: 'Rugby-Bundesliga', size: 10, base: -8, capacity: 4000, tv: 250, format: 'final', legacy: 12 },
+    { name: '2. Rugby-Bundesliga', size: 16, base: -16, capacity: 1500, tv: 80, format: 'groups', groups: ['Nord/Ost', 'Süd/West'], legacy: 10 },
     { name: 'Regionalliga', size: 10, base: -22, capacity: 600, tv: 20 },
   ] },
   { id: 'en', name: 'England', rank: 6, ticket: 26, tiers: [

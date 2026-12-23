@@ -10,7 +10,7 @@ import { MGR_SKILLS, defaultSalary, startStation, type Manager } from './manager
 import { clubStrength } from './transfers.ts';
 import { seasonEnd } from './finance.ts';
 import { addDays, createSeason, dueFixture, quickResult, recordUserResult, advanceDay, table, teamStrength, weekday, type Season } from './season.ts';
-import { teamById, tierTeamIds } from './teams.ts';
+import { teamById, tierGroups, tierTeamIds } from './teams.ts';
 import { COUNTRIES, countryById, type CountryId } from './world.ts';
 import { userSquad } from './newgame.ts';
 
@@ -83,7 +83,7 @@ export const offerLeague = (o: Pick<MgrOffer, 'country' | 'tier'>): string => `$
 
 /** Erwartung des Präsidiums: Platz nach Stärke in der Liga, etwas Luft */
 export function boardGoal(id: string, country: CountryId, tier: number): number {
-  const ids = tierTeamIds(country, tier);
+  const ids = tierGroups(country, tier).find(g => g.teams.includes(id))?.teams ?? tierTeamIds(country, tier);
   const rank = [...ids].sort((a, b) => clubStrength(b) - clubStrength(a)).indexOf(id) + 1;
   return clamp(rank + 1, 1, ids.length - 2);
 }
@@ -186,7 +186,7 @@ export function takeJob(m0: Manager, o: MgrOffer, now: Season | null, seed: numb
   m.job = { club: o.club, salary: o.salary, until: end + o.years - 1, bonus: o.bonus, focus: o.focus, goalPos: o.goalPos, trust: 60, offers: [] };
   club = { ...club, mgr: m };
   season.events.push({ id: season.nextId++, date: season.date, kind: 'info', title: `Willkommen bei ${teamById(o.club).name}`, pause: true,
-    text: `Du bist neuer Manager in der ${c.tiers[lg.tier - 1].name}. Vertrag bis 30.6.${m.job.until}, ${o.salary} T€ Grundgehalt pro Jahr. Das Präsidium erwartet: ${goalText(o.goalPos, ids.length)}; ${FOCUS_LABEL[o.focus].toLowerCase()}.` });
+    text: `Du bist neuer Manager in der ${c.tiers[lg.tier - 1].name}. Vertrag bis 30.6.${m.job.until}, ${o.salary} T€ Grundgehalt pro Jahr. Das Präsidium erwartet: ${goalText(o.goalPos, (tierGroups(lg.country, lg.tier).find(g => g.teams.includes(o.club))?.teams ?? ids).length)}; ${FOCUS_LABEL[o.focus].toLowerCase()}.` });
   return { season, club };
 }
 

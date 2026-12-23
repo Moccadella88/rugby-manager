@@ -1029,3 +1029,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Ein Klick auf einen Spieler öffnet die Spielerübersicht mit Werten, Besonderheiten, Saisonstatistik und Aktionen (Scout ansetzen, Transfermarkt). Eigene Spieler öffnen die Spielerseite mit Gespräch, Vertrag und Verlängerung.
 - Werte fremder Spieler und Vereine sind geschätzt: Ohne Kenntnis ist die Spanne 15 Punkte breit, der echte Wert liegt sicher darin. Mit wachsender Kenntnis schrumpft die Spanne bis auf den exakten Wert.
 - Scout (Mitarbeiter, Gehalt 0,8): Spielbeobachtung eines Vereins steigert die Vereinskenntnis pro Woche um 25 % plus bis 30 % je nach Können, Spielerfokus steigert die Spielerkenntnis um 35 % plus bis 40 %, der Verein selbst wird dabei nur um 5 bis 10 % genauer. Der Spielstil wird ab 25 %, Besonderheiten eines Spielers ab 50 % Kenntnis sichtbar. Spielerkenntnis ist mindestens 60 % der Vereinskenntnis.
+
+## Nachtrag: Deutsche Ligen nach Rugby Deutschland
+
+- 1. Rugby-Bundesliga: 10 Vereine, Hin- und Rückrunde (18 Spieltage). Platz 1 und 2 spielen das Finale um die Deutsche Meisterschaft (Heimrecht der Erste). Platz 9 muss in die Relegation, Platz 10 steigt ab.
+- 2. Rugby-Bundesliga: 16 Plätze in den Staffeln Nord/Ost und Süd/West zu je 8 Vereinen, Hin- und Rückrunde in der Staffel (14 Spieltage). Danach Aufstiegs-Halbfinale über Kreuz (Erster gegen Zweiten der anderen Staffel, Heimrecht der Staffelsieger) und Aufstiegsfinale. Der Sieger darf in die Relegation um die 1. Liga, die Letzten jeder Staffel steigen ab.
+- Die Regionalliga bleibt eine Staffel mit 10 Vereinen und dem gewohnten Modus.
+- Gilt für neue Spielstände und ab der nächsten Saison. Alte Spielstände behalten ihre Vereine; die früheren Plätze 11 und 12 der 1. Liga gibt es für sie weiter.

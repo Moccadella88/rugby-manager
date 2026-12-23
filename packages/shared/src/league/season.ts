@@ -17,7 +17,7 @@ import { kitFor, matchKits, type Kit } from '../colors.ts';
 import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLineup, leagueSquad, moveVersion, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
 import { effectText, rollPlayerEvent } from './events.ts';
 import { watchText, type WatchInfo } from './watch.ts';
-import type { CountryId } from './world.ts';
+import { countryById, type CountryId, type LeagueFormat } from './world.ts';
 import { clubStrength, marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
 import { scoutWeek, playerEstimate, estText } from './scout.ts';
@@ -110,6 +110,23 @@ export interface Season {
   sponsorBoost?: { until: string; bonus: number };
   /** Internationale Wettbewerbe dieser Saison (Vereinspokale, Länderturniere) */
   intl?: CompRun[];
+  /** Spielmodus der Liga (fehlt: Top-14-Modus mit Barrage) */
+  format?: LeagueFormat;
+  /** Staffeln (nur format groups) */
+  groups?: { name: string; teams: string[] }[];
+}
+
+/** Modus einer Liga aus Land und Spielklasse */
+export function leagueFormat(league?: Season['league']): { format?: LeagueFormat; groups?: string[] } {
+  if (!league) return {};
+  const t = countryById(league.country).tiers[league.tier - 1];
+  return t ? { format: t.format, groups: t.groups } : {};
+}
+/** Kurzbeschreibung des Modus */
+export function formatText(s: Pick<Season, 'format' | 'groups'>, n: number, rounds: number): string {
+  if (s.format === 'final') return `${n} Vereine, ${rounds} Spieltage mit Hin- und Rückrunde. Platz 1 und 2 spielen das Finale um die Meisterschaft, der Neunte muss in die Relegation, der Letzte steigt ab.`;
+  if (s.format === 'groups' && s.groups) return `Zwei Staffeln (${s.groups.map(g => `${g.name} mit ${g.teams.length}`).join(', ')} Vereinen), ${rounds} Spieltage mit Hin- und Rückrunde. Danach Aufstiegs-Halbfinale über Kreuz (Erster gegen Zweiten der anderen Staffel) und Aufstiegsfinale; der Sieger spielt die Relegation um die 1. Liga.`;
+  return `${n} Vereine, ${rounds} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale.`;
 }
 
 /** Vereine der Saison */
@@ -181,12 +198,17 @@ export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: str
   if (opts.custom) registerTeam(opts.custom);
   const ids = opts.teams ?? LEAGUE_TEAMS.map(t => t.id);
   if (!ids.includes(user)) throw new RuleError('Der eigene Verein spielt nicht in dieser Liga.');
-  const rounds = roundRobin(ids, seed);
+  const fmt = leagueFormat(opts.league);
+  // Staffeln: Plätze der Reihe nach gleich groß aufteilen, jede Staffel spielt für sich
+  const groups = fmt.format === 'groups' && fmt.groups?.length ? fmt.groups.map((name, i) => { const n = Math.ceil(ids.length / fmt.groups!.length); return { name, teams: ids.slice(i * n, (i + 1) * n) }; }) : undefined;
+  const parts = groups ? groups.map((g, i) => roundRobin(g.teams, seed + i * 7919)) : [roundRobin(ids, seed)];
+  const rounds = parts[0].map((_, i) => parts.flatMap(p => p[i] ?? []));
   const dates = matchDates(rounds.length, start);
   const fixtures: Fixture[] = rounds.flatMap((rd, i) => rd.map(([home, away], k) => ({ id: `r${i + 1}-${k + 1}`, round: i + 1, date: dates[i], home, away, stage: 'league' as Stage })));
   // Die Saison beginnt mitten in der Sommerpause am 1. August: rund vier Wochen Vorbereitung bis zum ersten Spieltag
   const s: Season = { v: 1, seed, rng: seed ^ 0x51ed, user, label, date: `${year}-08-01`, fixtures, events: [], mods: [], scorers: {}, nextId: 1,
-    ...(opts.teams ? { teams: ids } : {}), ...(opts.league ? { league: opts.league } : {}), ...(opts.custom ? { custom: opts.custom } : {}) };
+    ...(opts.teams ? { teams: ids } : {}), ...(opts.league ? { league: opts.league } : {}), ...(opts.custom ? { custom: opts.custom } : {}),
+    ...(fmt.format ? { format: fmt.format } : {}), ...(groups ? { groups } : {}) };
   // Internationale Wettbewerbe: Startplätze nach Vorsaison bzw. Stärke; eigene Pokalspiele in den Spielplan
   const shift = Math.round((toDate(start).getTime() - toDate(SEASON_START).getTime()) / 864e5);
   s.intl = createIntl(year, BREAKS.map(b => addDays(b, shift)), opts.league && opts.league.tier === 1 && opts.order?.length ? { country: opts.league.country, order: opts.order } : undefined);
@@ -194,7 +216,7 @@ export function createSeason(seed: number, user = USER_TEAM, opts: { teams?: str
   fixtures.sort((a, b) => a.date.localeCompare(b.date));
   const first = fixtures.find(f => f.home === user || f.away === user)!;
   push(s, { date: s.date, kind: 'info', title: `Willkommen zur Saison ${label}`, pause: false,
-    text: `${opts.league ? `${opts.league.name}: ` : ''}${ids.length} Vereine, ${rounds.length} Spieltage mit Hin- und Rückrunde, danach Play-offs: Barrage (3. gegen 6., 4. gegen 5.), Halbfinale und Finale. Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}. Bis dahin ist Saisonvorbereitung: Zeit für Trainingslager, Kondition (Plan „Saisonvorbereitung“), Transfers und Verträge.${userCups(s.intl, user).map(r => ` Dazu spielst du ${r.id === 'challenge' ? 'in der' : 'im'} ${r.name} (Gruppe ${r.groups.findIndex(g => g.includes(user)) + 1}).`).join('')}` });
+    text: `${opts.league ? `${opts.league.name}: ` : ''}${formatText(s, ids.length, rounds.length)}${groups ? ` Du spielst in der Staffel ${groups.find(g => g.teams.includes(user))?.name}.` : ''} Erstes Spiel: ${longDate(first.date)} gegen ${teamById(first.home === user ? first.away : first.home).name}. Bis dahin ist Saisonvorbereitung: Zeit für Trainingslager, Kondition (Plan „Saisonvorbereitung“), Transfers und Verträge.${userCups(s.intl, user).map(r => ` Dazu spielst du ${r.id === 'challenge' ? 'in der' : 'im'} ${r.name} (Gruppe ${r.groups.findIndex(g => g.includes(user)) + 1}).`).join('')}` });
   return s;
 }
 
@@ -345,10 +367,21 @@ export function matchPoints(own: number, opp: number, ownTries: number, oppTries
   return { points: b, bonus: b };
 }
 
-export function table(s: Season): TableRow[] {
-  const rows = new Map<string, TableRow>(teamsOf(s).map(id => [id, { team: id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 }]));
+/** Staffel eines Vereins (ohne Staffeln: alle Vereine der Liga) */
+export function groupOf(s: Pick<Season, 'teams' | 'groups' | 'user'>, team = s.user): string[] {
+  return s.groups?.find(g => g.teams.includes(team))?.teams ?? teamsOf(s);
+}
+/** Alle Tabellen der Liga (eine je Staffel) */
+export function tables(s: Season): { name: string; rows: TableRow[] }[] {
+  return s.groups ? s.groups.map(g => ({ name: g.name, rows: table(s, g.teams) })) : [{ name: '', rows: table(s) }];
+}
+
+/** Tabelle; bei Staffeln die Staffel des eigenen Vereins (oder die übergebenen Vereine) */
+export function table(s: Season, only?: string[]): TableRow[] {
+  const ids = only ?? groupOf(s);
+  const rows = new Map<string, TableRow>(ids.map(id => [id, { team: id, played: 0, won: 0, drawn: 0, lost: 0, pf: 0, pa: 0, diff: 0, tf: 0, ta: 0, bonus: 0, points: 0 }]));
   for (const f of s.fixtures) {
-    if (f.stage !== 'league' || !f.result) continue;
+    if (f.stage !== 'league' || !f.result || !rows.has(f.home)) continue;
     const r = f.result;
     for (const [id, own, opp, ot, pt] of [[f.home, r.h, r.a, r.th, r.ta], [f.away, r.a, r.h, r.ta, r.th]] as const) {
       const row = rows.get(id)!, mp = matchPoints(own, opp, ot, pt);
@@ -362,7 +395,18 @@ export function table(s: Season): TableRow[] {
 }
 
 /** Tabellenzonen wie in der Top 14: die beiden letzten Plätze Relegation und Abstieg */
-export function zone(pos: number, size = 14): { label: string; cls: string } | null {
+export function zone(pos: number, size = 14, format?: LeagueFormat): { label: string; cls: string } | null {
+  if (format === 'final') {
+    if (pos <= 2) return { label: 'Finale', cls: 'semi' };
+    if (pos === size - 1) return { label: 'Relegation', cls: 'releg' };
+    if (pos === size) return { label: 'Abstieg', cls: 'down' };
+    return null;
+  }
+  if (format === 'groups') {
+    if (pos <= 2) return { label: 'Aufstiegs-Halbfinale', cls: 'semi' };
+    if (pos === size) return { label: 'Abstieg', cls: 'down' };
+    return null;
+  }
   if (pos <= 2) return { label: 'Halbfinale', cls: 'semi' };
   if (pos <= 6) return { label: 'Barrage', cls: 'barrage' };
   if (pos === size - 1) return { label: 'Relegation', cls: 'releg' };
@@ -549,6 +593,39 @@ function progress(s: Season, club: Club, r: Rng): void {
   const has = (st: Stage) => s.fixtures.some(f => f.stage === st);
   const lastDate = () => s.fixtures.reduce((a, f) => (f.date > a ? f.date : a), s.date);
   const next = (weeks = 1) => { let d = addDays(lastDate(), 7 * weeks); while (weekday(d) !== 5) d = addDays(d, 1); return d; };
+  const lr = s.fixtures.reduce((a, f) => (f.stage === 'league' && f.round > a ? f.round : a), 0);
+  if (s.format === 'final') {
+    if (stageDone('league') && !has('final')) {
+      const t = table(s).map(x => x.team), d = next(2);
+      s.fixtures.push({ id: 'f1', round: lr + 1, date: d, home: t[0], away: t[1], stage: 'final' });
+      push(s, { date: s.date, kind: 'stage', title: 'Hauptrunde beendet', pause: true,
+        text: `Finale um die Meisterschaft: ${teamById(t[0]).name} gegen ${teamById(t[1]).name}. ${teamById(t[t.length - 1]).name} steigt ab, ${teamById(t[t.length - 2]).name} muss in die Relegation gegen den Sieger des Aufstiegsfinales der 2. Liga.` });
+    } else if (stageDone('final') && !s.champion) {
+      s.champion = winner(s.fixtures.find(f => f.id === 'f1')!)!;
+      push(s, { date: s.date, kind: 'stage', title: 'Meister!', pause: true, text: `${teamById(s.champion).name} ist Deutscher Meister der Saison ${s.label}.${s.champion === s.user ? ' Glückwunsch, das ist dein Titel!' : ''}` });
+    }
+    return;
+  }
+  if (s.format === 'groups' && s.groups && s.groups.length >= 2) {
+    if (stageDone('league') && !has('semi')) {
+      const [a, b] = s.groups.map(g => table(s, g.teams).map(x => x.team)), d = next(2);
+      s.fixtures.push({ id: 's1', round: lr + 1, date: d, home: a[0], away: b[1], stage: 'semi' }, { id: 's2', round: lr + 1, date: d, home: b[0], away: a[1], stage: 'semi' });
+      push(s, { date: s.date, kind: 'stage', title: 'Hauptrunde beendet', pause: true,
+        text: `Aufstiegs-Halbfinale: ${teamById(a[0]).name} gegen ${teamById(b[1]).name}, ${teamById(b[0]).name} gegen ${teamById(a[1]).name}. Absteiger: ${teamById(a[a.length - 1]).name} und ${teamById(b[b.length - 1]).name}.` });
+    } else if (stageDone('semi') && !has('final')) {
+      const w1 = winner(s.fixtures.find(f => f.id === 's1')!)!, w2 = winner(s.fixtures.find(f => f.id === 's2')!)!, d = next();
+      const firsts = s.groups.map(g => table(s, g.teams)[0].team);
+      // Heimrecht: ein Staffelsieger vor einem Zweiten, sonst der mit mehr Punkten
+      const pts = (id: string) => table(s, groupOf(s, id)).find(r => r.team === id)?.points ?? 0;
+      const [h, g] = firsts.includes(w1) && !firsts.includes(w2) ? [w1, w2] : firsts.includes(w2) && !firsts.includes(w1) ? [w2, w1] : pts(w1) >= pts(w2) ? [w1, w2] : [w2, w1];
+      s.fixtures.push({ id: 'f1', round: lr + 2, date: d, home: h, away: g, stage: 'final' });
+      push(s, { date: s.date, kind: 'stage', title: 'Aufstiegsfinale', pause: false, text: `${teamById(h).name} gegen ${teamById(g).name}. Der Sieger spielt die Relegation um die 1. Liga.` });
+    } else if (stageDone('final') && !s.champion) {
+      s.champion = winner(s.fixtures.find(f => f.id === 'f1')!)!;
+      push(s, { date: s.date, kind: 'stage', title: 'Aufstiegsfinale gewonnen', pause: true, text: `${teamById(s.champion).name} gewinnt das Aufstiegsfinale der Saison ${s.label} und darf in die Relegation um die 1. Liga.${s.champion === s.user ? ' Glückwunsch!' : ''}` });
+    }
+    return;
+  }
   if (stageDone('league') && !has('barrage')) {
     const t = table(s).map(x => x.team), d = next(2);
     s.fixtures.push({ id: 'b1', round: 27, date: d, home: t[2], away: t[5], stage: 'barrage' }, { id: 'b2', round: 27, date: d, home: t[3], away: t[4], stage: 'barrage' });
