@@ -481,7 +481,7 @@ export class MatchEngine {
           if (tap) this.log(`Nr. ${c.n} ${c.name} tippt den ${tap} an und startet sofort den Spielzug.`, 'ok');
           if (inContact) this.log(`Nr. ${c.n} ${c.name} spielt den Spielzug noch vor dem Tackling.`);
           if (sp.play === 'pickgo') return this.pickGoPlay(c, this.P(sp.partner));
-          if (sp.play === 'eight') return this.eightBreakPlay(c, this.P(sp.partner), sp.option);
+          if (sp.play === 'eight') return this.eightBreakPlay(c, this.P(sp.partner), sp.option, sp.dir);
           // Pass auf den Spieler, der den Spielzug startet (z. B. 9 auf 10, dann Loop)
           let k = c0;
           if ('via' in sp && sp.via) {
@@ -2663,19 +2663,20 @@ export class MatchEngine {
    * ballnächsten Verteidiger (meist den Flanker): Er muss sich entscheiden. Pass: Die 8 bindet ihn und spielt auf die 9.
    * Dummy: Die 8 täuscht den Pass an und geht selbst, wenn der Verteidiger auf die 9 geht.
    */
-  eightBreakPlay(nine: PlayerState, eight: PlayerState, option: 'pass' | 'dummy'): void {
+  eightBreakPlay(nine: PlayerState, eight: PlayerState, option: 'pass' | 'dummy', dir?: -1 | 1): void {
     const spot = { x: this.s.ball.x, y: this.s.ball.y };
     const free = this.team('g').filter(g => !g.off && !this.bound.has(g.id));
     const near = (sg: number) => free.filter(g => (g.y - spot.y) * sg > 0 && Math.abs(g.y - spot.y) < 15 && Math.abs(g.x - spot.x) < 10).length;
     // Seite mit weniger Verteidigern; bei Gleichstand zur Feldmitte (mehr Platz)
-    let sg = near(1) < near(-1) ? 1 : near(-1) < near(1) ? -1 : (spot.y < 35 ? 1 : -1);
+    let sg: number = dir ?? (near(1) < near(-1) ? 1 : near(-1) < near(1) ? -1 : (spot.y < 35 ? 1 : -1));
     if ((spot.y < 6 && sg < 0) || (spot.y > 64 && sg > 0)) sg = -sg;
     this.banner('8 BRICHT AUS');
-    this.log(`Nr. 8 ${eight.name} nimmt den Ball hinten am Ruck auf und bricht zur ${sg > 0 ? 'oberen' : 'unteren'} Seite aus, Nr. 9 ${nine.name} rückt außen als Anspielstation heraus.`, 'ok');
+    const scrum = this.scrumRest.has(eight.id) || this.breakaway.size > 0;
+    this.log(`Nr. 8 ${eight.name} nimmt den Ball ${scrum ? 'am Fuß des Scrums' : 'hinten am Ruck'} auf und bricht aus, Nr. 9 ${nine.name} rückt außen als Anspielstation heraus.`, 'ok');
     this.anim(Math.max(300, (dist(eight, spot) / eight.spd) * 800), [[eight, inField({ x: spot.x - 0.3, y: spot.y })]], { to: spot, h: 0 });
     this.hold(eight.id);
     this.s.carrier = eight.id;
-    this.bound.delete(eight.id);
+    this.bound.delete(eight.id); this.scrumRest.delete(eight.id);
     const P8 = inField({ x: spot.x + 1.5, y: spot.y + sg * 3 }), N9 = inField({ x: spot.x - 0.3, y: spot.y + sg * 6.5 });
     const df = free.sort((a, b) => dist(a, P8) - dist(b, P8))[0];
     this.anim(550, [[eight, P8], [nine, N9], ...(df ? [[df, inField(stepToward(df, { x: P8.x + 1, y: P8.y + sg * 1.5 }, Math.min(df.spd * 0.5, Math.max(0, dist(df, P8) - 2))))] as [PlayerState, Vec]] : [])], undefined, 'lin');

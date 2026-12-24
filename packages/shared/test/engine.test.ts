@@ -2063,8 +2063,8 @@ test('8 bricht aus: 9 rückt als Anspielstation heraus, Pass auf die 9 oder Dumm
   const s = ruck(3);
   assert.ok(s.carrier === 'h9', s.carrier);
   assert.equal(eightBreakPartner(s)?.id, 'h8');
-  const menu = setPlayActions(s, [s.carrier]);
-  assert.ok(menu.some(a => a.id === 'play_eight_pass') && menu.some(a => a.id === 'play_eight_dummy'), JSON.stringify(menu));
+  // Die Ausbruch-Optionen stehen in Schritt 1 der Aktionsleiste (Client), nicht unter den Spielzügen der 9
+  assert.ok(!setPlayActions(s, [s.carrier]).some(a => a.id.startsWith('play_eight')));
   assert.equal(eightBreakPartner(tenHasBall(3)), undefined);
   let nineCarries = 0, eightCarries = 0, readWon = 0;
   for (let seed = 1; seed <= 20; seed++) {
@@ -2080,6 +2080,28 @@ test('8 bricht aus: 9 rückt als Anspielstation heraus, Pass auf die 9 oder Dumm
   assert.ok(eightCarries >= 18, `Dummy: die 8 trägt selbst: ${eightCarries}/20`);
   assert.ok(readWon > 0 && readWon < 20, `Täuschung gelingt manchmal: ${readWon}`);
   assert.throws(() => validateSetPlay(s, { play: 'eight', partner: 'h7', option: 'pass' }), RuleError);
+});
+
+test('8 bricht aus dem Scrum aus: Seite links oder rechts frei wählbar, das Scrum öffnet sich', () => {
+  let tried = 0;
+  for (let seed = 1; seed <= 40 && tried < 8; seed++) {
+    const e = new MatchEngine(createMatch({ id: 't', seed }));
+    e.act(() => e.scrumGo(60, 35, 'h'));
+    if (!e.s.flags.scrumOpen) continue;
+    tried++;
+    assert.equal(eightBreakPartner(e.s)?.id, 'h8');
+    for (const dir of [-1, 1] as const) {
+      const r = applyCommand(structuredClone(e.s), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'dummy', dir } });
+      assert.ok(r.events.some(ev => ev.type === 'banner' && ev.text === '8 BRICHT AUS'));
+      assert.ok(logs(r.events).some(t => /am Fuß des Scrums/.test(t)));
+      const mv = r.events.find(ev => ev.type === 'anim' && ev.moves.some(m => m.id === 'h9') && ev.moves.some(m => m.id === 'h8'));
+      assert.ok(mv && mv.type === 'anim');
+      const n9 = mv.moves.find(m => m.id === 'h9')!;
+      assert.ok((n9.y - 35) * dir > 3, `9 rückt zur gewählten Seite heraus (${dir}: ${n9.y})`);
+    }
+    assert.throws(() => validateSetPlay(e.s, { play: 'eight', partner: 'h8', option: 'pass', dir: 2 as never }), RuleError);
+  }
+  assert.ok(tried >= 4, `${tried}`);
 });
 
 test('Schlussmann: Nach einem Durchbruch rückt die 15 auf den Läufer auf und tackelt, statt im Malfeld zu warten', () => {

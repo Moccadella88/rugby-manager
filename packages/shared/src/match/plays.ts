@@ -111,6 +111,11 @@ export const pickGoPartners = (s: MatchState): PlayerState[] => {
  * die 9 hat den Ball und rückt als Anspielstation heraus. Liefert die 8 oder nichts.
  */
 export const eightBreakPartner = (s: MatchState): PlayerState | undefined => {
+  // Scrum (Law 19): Der Ball liegt am Fuß der Nr. 8, die 9 steht dahinter; die 8 darf ihn aufnehmen
+  if (s.flags.scrumOpen && s.ball.held === 'h9' && s.carrier === 'h9') {
+    const e8 = s.players.find(p => p.team === 'h' && p.n === 8 && !p.off);
+    return e8 && (s.flags.bound ?? []).includes(e8.id) ? e8 : undefined;
+  }
   if (!atRuck(s)) return undefined;
   const nine = s.players.find(p => p.id === s.carrier);
   if (!nine || nine.n !== 9) return undefined;
@@ -202,7 +207,8 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
       const e = eightBreakPartner(s);
       if (!e || e.id !== sp.partner) throw new RuleError('Ausbruch der 8: Nur direkt am Ruck, die 9 hat den Ball und die Nr. 8 steht hinten am Ruck.');
       if (sp.option !== 'pass' && sp.option !== 'dummy') throw new RuleError('Unbekannte Option.');
-      return { play: 'eight', partner: e.id, option: sp.option };
+      if (sp.dir !== undefined && sp.dir !== -1 && sp.dir !== 1) throw new RuleError('Ausbruch der 8: Seite links oder rechts wählen.');
+      return { play: 'eight', partner: e.id, option: sp.option, ...(sp.dir ? { dir: sp.dir } : {}) };
     }
     case 'crosskick':
       if (!has(crossKickTargets(s), sp.partner)) throw new RuleError(`Cross-Kick: Der Jäger muss ein Back sein, mindestens ${CROSSKICK_MIN_WIDE} m seitlich vom Kicker, neben oder hinter dem Ball und in Kickweite.`);
@@ -238,10 +244,6 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   if (ids.length !== 1 || ids[0] !== s.carrier || !canStartPlay(s)) return [];
   const out: MenuAction[] = [];
   { const pg = pickGoPartners(s)[0]; if (pg) out.push({ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n}, hinten am Ruck)` }); }
-  if (eightBreakPartner(s)) {
-    out.push({ id: 'play_eight_pass', label: '8 bricht aus: Verteidiger binden, Pass auf die 9' });
-    out.push({ id: 'play_eight_dummy', label: '8 bricht aus: Dummy auf die 9, geht selbst' });
-  }
   const pods = activePods(s);
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   // Loop, Crosslauf und Cross-Kick brauchen Platz (kein freier Gegner in 5 m)

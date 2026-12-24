@@ -287,8 +287,8 @@ export type SetPlay =
   | { play: 'crosskick'; partner: string; x?: number; y?: number; via?: string }
   /** Pick & Go: Ein Stürmer nimmt den Ball hinten am Ruck auf und geht direkt in den Kontakt */
   | { play: 'pickgo'; partner: string }
-  /** Nr. 8 bricht am Ruck aus, die 9 rückt außen als Anspielstation heraus (2 gegen 1): Pass auf die 9 oder Dummy und selbst */
-  | { play: 'eight'; partner: string; option: 'pass' | 'dummy' }
+  /** Nr. 8 bricht am Scrum oder Ruck aus, die 9 rückt außen als Anspielstation heraus (2 gegen 1): Pass auf die 9 oder Dummy und selbst */
+  | { play: 'eight'; partner: string; option: 'pass' | 'dummy'; /** Ausbruchsrichtung quer übers Feld: −1 = zu kleineren y, 1 = zu größeren y (fehlt: Seite mit weniger Verteidigern) */ dir?: -1 | 1 }
   /** Spielzug über einen Pod nach dem Ruck; to = Empfänger bei pop/back */
   | { play: 'pod'; pod: number; option: PodOption; to?: string };
 

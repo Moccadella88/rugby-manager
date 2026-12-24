@@ -582,11 +582,26 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
 
   /* ---------- Aktionsleiste ---------- */
 
+  // Verkettung am Scrum und Ruck: Schritt 1 entscheidet, wer den Ball spielt (8 bricht aus oder die 9).
+  // Erst mit „9 spielt den Ball“ erscheinen die gewohnten Aktionen der 9 (Pass, Box-Kick, Spielzüge …).
+  const [nineFor, setNineFor] = useState<MatchState | null>(null);
   const menu = useMemo(() => {
     if (!state || busy || mode !== 'idle' || !sel.length) return null;
+    const e8 = eightBreakPartner(state);
+    if (e8 && sel.length === 1 && sel[0] === state.carrier && nineFor !== state) {
+      const where = state.flags.scrumOpen ? 'Scrum' : 'Ruck';
+      const pg = !state.flags.scrumOpen ? pickGoPartners(state)[0] : undefined;
+      const plays = [
+        { id: 'eight_l_pass', label: '8 bricht links aus, Pass auf die 9' }, { id: 'eight_r_pass', label: '8 bricht rechts aus, Pass auf die 9' },
+        { id: 'eight_l_dummy', label: '8 bricht links aus, Dummy und selbst' }, { id: 'eight_r_dummy', label: '8 bricht rechts aus, Dummy und selbst' },
+        ...(pg ? [{ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n})` }] : []),
+      ];
+      return { title: `Am ${where}: Wer spielt den Ball?`, actions: [{ id: 'nine_go', label: '9 spielt den Ball ▸' }], plays,
+        note: `Schritt 1: Die Nr. 8 nimmt auf und bricht aus (links oder rechts in Laufrichtung, die 9 rückt als Anspielstation heraus), oder die 9 spielt. Danach kommen die Aktionen der 9.` };
+    }
     const m = availableActions(state, orders, sel);
     return m ? { ...m, plays: setPlayActions(state, sel) } : null;
-  }, [state, busy, mode, sel, orders]);
+  }, [state, busy, mode, sel, orders, nineFor]);
 
   const onAction = (id: string) => {
     if (!state) return;
@@ -598,7 +613,14 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       case 'c_offload': return setMode('offload');
       // Passempfänger fängt im Stand: kein Laufweg
       case 'catch': return setOrders(orders.filter(o => !sel.includes(o.player)));
-      case 'play_eight_pass': case 'play_eight_dummy': { setDraft({}); const e = state ? eightBreakPartner(state) : undefined; return e ? sendPlay({ play: 'eight', partner: e.id, option: id === 'play_eight_pass' ? 'pass' : 'dummy' }) : undefined; }
+      case 'nine_go': return setNineFor(state);
+      case 'eight_l_pass': case 'eight_r_pass': case 'eight_l_dummy': case 'eight_r_dummy': {
+        setDraft({});
+        const e = eightBreakPartner(state);
+        // Links/rechts in Laufrichtung: Rot greift ohne Seitenwechsel nach rechts an (links = oben = kleinere y)
+        const left = id[6] === 'l', dir: -1 | 1 = (left !== flipped) ? -1 : 1;
+        return e ? sendPlay({ play: 'eight', partner: e.id, option: id.endsWith('pass') ? 'pass' : 'dummy', dir }) : undefined;
+      }
       case 'play_pickgo': { setDraft({}); const pg = state ? pickGoPartners(state)[0] : undefined; return pg ? sendPlay({ play: 'pickgo', partner: pg.id }) : undefined; }
       case 'play_loop': setDraft({}); return setMode('loop');
       case 'play_cross': setDraft({}); return setMode('cross');
