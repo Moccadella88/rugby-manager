@@ -4,6 +4,7 @@ import {
   marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentOf, teamById, yearsLeft,
   goalLabel, setSpecial, specialOptions, specialRate, stopSpecial, SPECIAL_COST, SPECIAL_FRESH, SPECIAL_MAX, TRAITS, TRAIN_LABEL, type SpecialGoal, type TrainKey,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
+  xpLevel,
 } from '@rugby/shared';
 import { FormChip, OvrChip } from '../lineup/LineupView.tsx';
 import { TraitList } from '../ui/TraitChips.tsx';
@@ -71,6 +72,7 @@ export function PlayerPage({ season, club, fin, id, tab, onTab, onPlayer, onFin,
           {fact('Frische', `${Math.round(d?.fresh ?? 100)} %`)}
           {fact('Kondition', Math.round(d?.cond ?? 50))}
           {fact('Konstitution', d?.kon ?? '–')}
+          {(() => { const x = d?.xp ?? 0, l = xpLevel(x); return fact('Erfahrung', <span title={`${x.toLocaleString('de-DE')} Minuten (${Math.round(x / 80)} volle Spiele). Bonus +${l.bonus} auf alle Werte außer Tempo und Kraft.${l.next ? ` Nächste Stufe ab ${l.next.toLocaleString('de-DE')} Minuten.` : ''}`}>{l.label}{l.bonus ? ` (+${l.bonus})` : ''}</span>); })()}
           {fact('Saison: Versuche', sc.tries)}
           {fact('Saison: Punkte', sc.points)}
         </div>

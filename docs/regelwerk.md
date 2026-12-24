@@ -1123,3 +1123,8 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Vorlagen: Aufstellungen lassen sich unter einem Namen speichern (bis zu 12, z. B. Stammformation, Nachwuchs, Potenzial). Beim Laden bleibt jeder auf seinem Platz, der noch im Kader und fit ist.
 - Die Schnellansicht der Aufstellung zeigt das Talent (Maximalstärke).
 - Neu gegründeter Verein: Der Mitarbeiterstab ist anfangs leer, alle Stellen müssen erst besetzt werden. Ein Spielertrainer ist trotzdem Cheftrainer.
+
+## Nachtrag: Erfahrung und Kapitän
+
+- Erfahrung: Jede gespielte Minute zählt. Stufen: Neuling (0), Etabliert (ab 1.600 Minuten, etwa 20 volle Spiele, +1), Erfahren (4.000, +2), Routinier (8.000, +3), Veteran (12.000, +4). Der Bonus gilt für alle Werte außer Tempo und Kraft, in Anzeige, Aufstellung und Spiel. Trainiert wird weiter der Grundwert. Zu Spielbeginn ist die Erfahrung aus dem Alter geschätzt.
+- Kapitän: Die Mannschaft wählt ihn nach Führungsstärke, Erfahrung, Disziplin, Übersicht und Alter. Setzt der Trainer einen anderen ein, sinkt die Moral (alle −8, der Gewählte −15, nur beim ersten Bruch mit der Wahl). Zurück zur Wahl der Mannschaft: +3 für alle. Verlässt der Kapitän den Verein, wählt die Mannschaft neu.

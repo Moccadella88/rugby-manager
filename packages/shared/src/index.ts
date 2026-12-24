@@ -54,3 +54,4 @@ export * from './league/editor.ts';
 export * from './league/scout.ts';
 export * from './league/special.ts';
 export * from './lineups.ts';
+export * from './league/captain.ts';

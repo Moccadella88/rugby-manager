@@ -82,6 +82,8 @@ export interface Injury { what: string; weeks: number }
 
 export interface PlayerDev {
   age: number;
+  /** Erfahrung: gespielte Minuten in der Karriere (Profispiele); fehlt in alten Ständen: aus dem Alter geschätzt */
+  xp?: number;
   /** Konstitution 1–100 (Anlage, kaum trainierbar) */
   kon: number;
   /** Kondition 1–100 */
@@ -176,6 +178,8 @@ export interface Club {
   fin?: Finances;
   /** Jugendmannschaft (fehlt in alten Ständen: wird beim Laden angelegt) */
   youth?: Youth;
+  /** Mannschaftskapitän (von der Mannschaft gewählt oder vom Trainer eingesetzt) */
+  captain?: import('./league/captain.ts').Captain;
   /** Gespeicherte Aufstellungen als Vorlage (Stammformation, Nachwuchs, …) */
   lineups?: import('./lineups.ts').LineupTemplate[];
   /** Selbst geleitete Einheiten (Minispiel) des nächsten Trainingstags: Schlüssel drillKey(Wochentag, Einheit), Wert = Faktor */
@@ -238,11 +242,12 @@ export function createClub(squad: Squad, seed = 1): Club {
     const n = newDev(p, p.age ?? 19 + (h % 15));
     rt[p.id] = n.rt; dev[p.id] = n.dev;
   }
-  return {
+  // Kaderwerte gleich mit Erfahrungsbonus
+  return syncSquad({
     week: 1, rng: seed | 0, squad, rt, dev, plan: 'balanced',
     custom: { cond: 1, str: 1, speed: 0, contact: 1, ball: 1, kick: 0, set: 1, setplay: 0, pod: 0, regen: 0 },
     individual: {}, sync: 50, setplay: 50, pod: 50, report: null, schedule: defaultSchedule(), wk: null,
-  };
+  });
 }
 
 /** Moral 0–100 (60 normal): gute Laune trainiert etwas besser, schlechte etwas schlechter */
@@ -671,6 +676,12 @@ export function afterMatch(club: Club, minutes: Record<string, number>): Club {
       if (m >= 40) { delete d.promise; d.morale = clamp((d.morale ?? 60) + 5, 0, 100); report.team.push(`${p.name}: Versprechen gehalten, er hat gespielt (+5 Moral)`); }
       else if (--d.promise <= 0) { delete d.promise; d.morale = clamp((d.morale ?? 60) - 20, 0, 100); report.team.push(`${p.name} fühlt sich belogen: Der versprochene Einsatz kam nicht (−20 Moral)`); }
     }
+    if (m > 0) {
+      const xp0 = d.xp ?? xpStart(d.age ?? p.age ?? 24, p.id), before = xpLevel(xp0);
+      d.xp = Math.round(xp0 + m);
+      const after = xpLevel(d.xp);
+      if (after.level > before.level) report.team.push(`${p.name} ist jetzt „${after.label}“ (Erfahrung ${d.xp} Minuten): +${after.bonus} auf Technik, Übersicht und Entscheidungen`);
+    }
     if (!m || d.injury) continue;
     const line: WeekLine = { id: p.id, name: p.name, gains: {}, fresh: 0, freshBefore: r1(d.fresh) };
     const loss = matchFreshLoss(m, d.cond);
@@ -688,6 +699,38 @@ export function afterMatch(club: Club, minutes: Record<string, number>): Club {
   return syncSquad(c);
 }
 
+/* ---------- Erfahrung ---------- */
+
+/**
+ * Erfahrungsstufen nach gespielten Minuten (ein volles Spiel = 80). Je Stufe +1 auf alle Werte außer Tempo und Kraft
+ * (Routine hilft bei Technik, Übersicht und Entscheidungen, nicht beim Körper).
+ */
+export const XP_LEVELS: { min: number; label: string; bonus: number }[] = [
+  { min: 0, label: 'Neuling', bonus: 0 },
+  { min: 1600, label: 'Etabliert', bonus: 1 },
+  { min: 4000, label: 'Erfahren', bonus: 2 },
+  { min: 8000, label: 'Routinier', bonus: 3 },
+  { min: 12000, label: 'Veteran', bonus: 4 },
+];
+const XP_SKIP: readonly RatingKey[] = ['spd', 'str'];
+
+/** Geschätzte Erfahrung zu Spielbeginn: etwa 600 Minuten je Profijahr ab 19, je Spieler etwas anders */
+export const xpStart = (age: number, id: string): number => Math.round(Math.max(0, age - 19) * 600 * (0.6 + (hash(id + ':xp') % 61) / 100));
+
+export function xpLevel(xp: number): { level: number; label: string; bonus: number; min: number; next: number | null } {
+  let i = 0;
+  while (i + 1 < XP_LEVELS.length && xp >= XP_LEVELS[i + 1].min) i++;
+  return { level: i, ...XP_LEVELS[i], next: XP_LEVELS[i + 1]?.min ?? null };
+}
+export const xpOf = (c: Pick<Club, 'dev'>, id: string): number => c.dev[id]?.xp ?? 0;
+
+/** Werte mit Erfahrungsbonus (für Anzeige, Aufstellung und Spiel; trainiert wird der Grundwert) */
+export function withXp(r: Ratings, xp: number): Ratings {
+  const b = xpLevel(xp).bonus;
+  if (!b) return r;
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, XP_SKIP.includes(k as RatingKey) ? v : Math.min(100, v + b)])) as Ratings;
+}
+
 /* ---------- Kader für Aufstellung und Spiel ---------- */
 
 
@@ -697,6 +740,7 @@ export function syncSquad(c: Club): Club {
   for (const p of c.squad.players) {
     const r = c.rt[p.id], d = c.dev[p.id];
     if (!r || !d) continue;
+    if (typeof d.xp !== 'number') d.xp = xpStart(d.age ?? p.age ?? 24, p.id);
     for (const k of MENTAL_KEYS) {
       if (typeof r[k] !== 'number') r[k] = p.rt?.[k] ?? 50;
       if (typeof d.peak[k] !== 'number') d.peak[k] = r[k];
@@ -705,7 +749,7 @@ export function syncSquad(c: Club): Club {
   }
   c.squad = {
     ...c.squad,
-    players: c.squad.players.map(p => ({ ...p, traits: fitTraits(p.traits, { natural: p.natural, rt: roundRatings(c.rt[p.id]), ht: p.ht, name: p.name }), ...fromRatings(roundRatings(c.rt[p.id])), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
+    players: c.squad.players.map(p => ({ ...p, traits: fitTraits(p.traits, { natural: p.natural, rt: roundRatings(c.rt[p.id]), ht: p.ht, name: p.name }), ...fromRatings(roundRatings(withXp(c.rt[p.id], c.dev[p.id]?.xp ?? 0))), ...(c.dev[p.id]?.weak ? { weak: { ...c.dev[p.id].weak! } } : {}) })),
   };
   return c;
 }
@@ -751,7 +795,7 @@ export interface ClubMatchData {
 
 export function clubMatchData(c: Club): ClubMatchData {
   return {
-    rt: c.rt,
+    rt: Object.fromEntries(Object.entries(c.rt).map(([id, r]) => [id, withXp(r, c.dev[id]?.xp ?? 0)])),
     fresh: Object.fromEntries(Object.entries(c.dev).map(([id, d]) => [id, d.fresh])),
     injured: Object.entries(c.dev).filter(([, d]) => d.injury).map(([id]) => id),
     sync: c.sync, setplay: c.setplay, pod: c.pod,

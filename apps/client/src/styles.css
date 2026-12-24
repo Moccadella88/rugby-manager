@@ -985,3 +985,6 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 .lu-tpl-list li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--ln,#2a332e);border-radius:8px}
 .lu-tpl-list li .btns{margin-left:auto;display:flex;gap:4px}
 .lu-tal{font-size:12px;white-space:nowrap}
+.cap-tag{background:#d9b23a;color:#1a1a10}
+.lu-cap-sel{display:grid;gap:4px;margin:8px 0}
+.game.lu aside > .panel.lu-cap + .panel{margin-top:14px}

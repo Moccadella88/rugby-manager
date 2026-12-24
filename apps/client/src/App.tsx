@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
-  MATCH_MINUTES, RATING_KEYS, RuleError, repairLineup, saveTemplate, deleteTemplate, applyTemplate, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
+  MATCH_MINUTES, RATING_KEYS, RuleError, repairLineup, ensureCaptain, setCaptain, saveTemplate, deleteTemplate, applyTemplate, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, venueOf, popularityOf, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
   isTeam, userSquad, mgrOf, takeJob, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, pcHead, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
@@ -149,6 +149,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   // Spielertrainer: automatisch auch Cheftrainer im Stab
   const fin = pcHead(club.fin ? syncFinances(club.fin, club.squad, ages, season) : createFinances(club.squad, ages, season), club.mgr);
   useEffect(() => { if (club.fin !== fin || !club.youth || !club.mgr) setClub({ ...club, fin, youth: youthOf(club, season), mgr: mgrOf(club, season) }); }); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kapitän: Fehlt er (neuer Stand, Kapitän abgegeben), wählt die Mannschaft
+  useEffect(() => { const c = ensureCaptain(club); if (c !== club) setClub(c); }); // eslint-disable-line react-hooks/exhaustive-deps
   // Kader geändert (Verkauf, Leihe, Vertragsende): Aufstellung reparieren
   useEffect(() => {
     // Nur Lücken füllen (abgegebene Spieler, neue Kaderliste): die eigene Aufstellung bleibt sonst erhalten
@@ -285,6 +287,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
         onSaveTemplate={name => tplRun(() => setClub(saveTemplate(club, name, lineup, season.date)))}
         onLoadTemplate={name => tplRun(() => save(applyTemplate(club, name, injuredOf(club), clubRating(club)).lineup))}
         onDeleteTemplate={name => setClub(deleteTemplate(club, name))}
+        onCaptain={id => { try { const r = setCaptain(club, id); setClub(r.club); return r.text; } catch (e) { if (e instanceof RuleError) { setError(e.message); return null; } throw e; } }}
         onTraining={() => setPage('training')}
         onPlayer={openPlayer}
         onFinance={() => openFinance('overview')}

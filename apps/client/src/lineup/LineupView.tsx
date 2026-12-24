@@ -4,7 +4,7 @@ import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
   altOf, FIT_LABEL, marketValue, overallAt, POS_SHORT, seasonEnd, slotFit, yearsLeft, type Season,
   BENCH, LEADER_CROWD, moraleLabel, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, handText, footText, handOf, footOf, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
-  talentOf, templatesOf, TEMPLATE_IDEAS, MAX_TEMPLATES,
+  talentOf, templatesOf, xpLevel, captainOf, captainVote, CAPTAIN_TEAM_MALUS, CAPTAIN_SNUB_MALUS, TEMPLATE_IDEAS, MAX_TEMPLATES,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
@@ -59,6 +59,8 @@ interface Props {
   onSaveTemplate?: (name: string) => void;
   onLoadTemplate?: (name: string) => void;
   onDeleteTemplate?: (name: string) => void;
+  /** Kapitän bestimmen; liefert die Meldung (Moral) */
+  onCaptain?: (id: string) => string | null;
   /** Spielerdetails öffnen (Reiter: Übersicht oder Vertrag) */
   onPlayer?: (id: string, tab?: 'overview' | 'contract') => void;
   /** Finanzbereich öffnen */
@@ -105,8 +107,10 @@ function ModChip({ m }: { m?: { morale: number; focus: number } }) {
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, season, mods, lineup, onChange, onReset, club, error, onTraining, onPlayer, onFinance, onSaveTemplate, onLoadTemplate, onDeleteTemplate }: Props) {
+export function LineupView({ squad, season, mods, lineup, onChange, onReset, club, error, onTraining, onPlayer, onFinance, onSaveTemplate, onLoadTemplate, onDeleteTemplate, onCaptain }: Props) {
   const [tplName, setTplName] = useState('');
+  const [capMsg, setCapMsg] = useState<string | null>(null);
+  const cap = club ? captainOf(club) : null;
   const [sel, setSel] = useState<string[]>([]);
   const [open, setOpen] = useState<Record<SectionId, boolean>>({ start: true, bench: true, res: false, all: false });
   const [sortBy, setSortBy] = useState<SortBy>('pos');
@@ -167,12 +171,13 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
         <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
           <span className={`num h${res || i >= STARTERS ? ' bench' : ''}${res ? ' res' : ''}`}>{res ? '–' : i + 1}</span>
           <span className="lu-name">
-            <strong>{p.name}{p.pc && <span className="pc-tag" title="Spielertrainer: du selbst">ST</span>}</strong>
+            <strong>{p.name}{p.pc && <span className="pc-tag" title="Spielertrainer: du selbst">ST</span>}{cap?.id === id && <span className="pc-tag cap-tag" title={cap.imposed ? 'Kapitän (von dir eingesetzt)' : 'Kapitän (von der Mannschaft gewählt)'}>C</span>}</strong>
             <small>
               {res ? naturalPos(p) : slotLabel(i)}
               {off && (fit === 'alt' ? <em className="muted"> · Nebenposition (Stamm {naturalPos(p)})</em> : <em className="warn"> · fremde Position (Stamm {naturalPos(p)})</em>)}
               {!res && i >= STARTERS && <> · {naturalPos(p)}</>}
               {p.age ? <> · {p.age} J.</> : null}
+              {(() => { const x = club?.dev[id]?.xp, l = x === undefined ? null : xpLevel(x); return l && l.bonus ? <span title={`Erfahrung: ${Math.round(x! / 80)} volle Spiele, +${l.bonus} auf Technik, Übersicht und Entscheidungen`}> · {l.label}</span> : null; })()}
             </small>
             <TraitChips traits={p.traits} small />
           </span>
@@ -289,6 +294,22 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
           })()}
         </section>
         <aside>
+          {onCaptain && club && cap && (() => {
+            const votes = captainVote(club), elected = byId.get(cap.elected), now = byId.get(cap.id);
+            const pickable = [...squad.players].sort((a, b) => votes.indexOf(a.id) - votes.indexOf(b.id));
+            return (
+              <div className="panel lu-cap">
+                <h2>Kapitän</h2>
+                <p><b>{now?.name}</b> {cap.imposed ? <small className="warn">von dir eingesetzt</small> : <small className="tag-m">von der Mannschaft gewählt</small>}</p>
+                {cap.imposed && <p className="muted">Die Mannschaft hätte lieber {elected?.name}. Setzt du ihn wieder ein, steigt die Moral etwas.</p>}
+                <label className="lu-cap-sel">Kapitän bestimmen <select value={cap.id} onChange={e => setCapMsg(onCaptain(e.target.value))}>
+                  {pickable.map(p => <option key={p.id} value={p.id}>{p.name}{p.id === cap.elected ? ' (Wahl der Mannschaft)' : ''}</option>)}
+                </select></label>
+                <p className="muted">Die Mannschaft wählt nach Führungsstärke, Erfahrung, Disziplin, Übersicht und Alter. {cap.imposed ? '' : `Setzt du gegen ihren Willen einen anderen ein, sinkt die Moral: alle −${CAPTAIN_TEAM_MALUS}, ${elected?.name} −${CAPTAIN_SNUB_MALUS}.`}</p>
+                {capMsg && <p className="sp-ok" role="status">{capMsg}</p>}
+              </div>
+            );
+          })()}
           {onSaveTemplate && (() => {
             const list = club ? templatesOf(club) : [];
             const save = (n: string) => { onSaveTemplate(n); setTplName(''); };
