@@ -82,7 +82,11 @@ export interface SeasonEvent {
   /** Betroffene Spieler (Kader-IDs des eigenen Vereins) */
   players?: string[];
   effect?: string;
+  /** Besonderer Moment mit Bild: Meisterschaft, Pokalsieg, Aufstieg oder Abstieg des eigenen Vereins */
+  mood?: Mood;
 }
+
+export type Mood = 'title' | 'cup' | 'promotion' | 'relegation';
 
 /** Vorübergehende Wirkung eines Ereignisses auf einen eigenen Spieler */
 export interface PlayerMod { player: string; until: string; morale: number; focus: number; label: string }
@@ -230,6 +234,11 @@ export const cupFixture = (run: CompRun, m: IMatch): Fixture => ({ id: m.id, rou
 /** Ereignis in den Kalender eintragen (auch für Transfers und Jugend) */
 export const addEvent = (s: Season, e: Omit<SeasonEvent, 'id'>): SeasonEvent => push(s, e);
 
+/** Eigener Verein unter den Absteigern: eigenes Ereignis mit Bild */
+function relegated(s: Season, down: string[]): void {
+  if (down.includes(s.user)) push(s, { date: s.date, kind: 'stage', title: 'Abstieg', pause: true, mood: 'relegation', text: `${teamById(s.user).name} steigt ab. Die Fans sind fassungslos, viele weinen auf den Rängen.` });
+}
+
 function push(s: Season, e: Omit<SeasonEvent, 'id'>): SeasonEvent {
   const ev = { ...e, id: s.nextId++ };
   s.events.push(ev);
@@ -339,7 +348,7 @@ function runIntl(s: Season, club: Club, r: Rng): void {
   const sim = (h: number, a: number, ko: boolean) => { const x = quickResult(r, h, a, ko); return { h: x.h, a: x.a, th: x.th, ta: x.ta, ...(x.decided ? { decided: x.decided } : {}) }; };
   const userResult = (id: string) => { const f = s.fixtures.find(x => x.id === id); return f?.result ? { id, date: f.date, home: f.home, away: f.away, round: '', h: f.result.h, a: f.result.a, th: f.result.th, ta: f.result.ta, decided: f.result.decided } : undefined; };
   const res = intlDay(s.intl, s.date, s.user, strength, sim, userResult, run => run.groups.flat().includes(s.user));
-  for (const l of res.lines) push(s, { date: s.date, kind: 'stage', title: l.title, text: l.text, pause: l.pause });
+  for (const l of res.lines) push(s, { date: s.date, kind: 'stage', title: l.title, text: l.text, pause: l.pause, ...(l.mood ? { mood: l.mood } : {}) });
   for (const m of res.newUser) {
     const run = s.intl.find(x => x.matches.includes(m))!;
     if (!s.fixtures.some(f => f.id === m.id)) s.fixtures.push(cupFixture(run, m));
@@ -616,9 +625,10 @@ function progress(s: Season, club: Club, r: Rng): void {
       s.fixtures.push({ id: 'f1', round: lr + 1, date: d, home: t[0], away: t[1], stage: 'final' });
       push(s, { date: s.date, kind: 'stage', title: 'Hauptrunde beendet', pause: true,
         text: `Finale um die Meisterschaft: ${teamById(t[0]).name} gegen ${teamById(t[1]).name}. ${teamById(t[t.length - 1]).name} steigt ab, ${teamById(t[t.length - 2]).name} muss in die Relegation gegen den Sieger des Aufstiegsfinales der 2. Liga.` });
+      relegated(s, [t[t.length - 1]]);
     } else if (stageDone('final') && !s.champion) {
       s.champion = winner(s.fixtures.find(f => f.id === 'f1')!)!;
-      push(s, { date: s.date, kind: 'stage', title: 'Meister!', pause: true, text: `${teamById(s.champion).name} ist Deutscher Meister der Saison ${s.label}.${s.champion === s.user ? ' Glückwunsch, das ist dein Titel!' : ''}` });
+      push(s, { date: s.date, kind: 'stage', title: 'Meister!', pause: true, ...(s.champion === s.user ? { mood: 'title' as const } : {}), text: `${teamById(s.champion).name} ist Deutscher Meister der Saison ${s.label}.${s.champion === s.user ? ' Glückwunsch, das ist dein Titel!' : ''}` });
     }
     return;
   }
@@ -628,6 +638,7 @@ function progress(s: Season, club: Club, r: Rng): void {
       s.fixtures.push({ id: 's1', round: lr + 1, date: d, home: a[0], away: b[1], stage: 'semi' }, { id: 's2', round: lr + 1, date: d, home: b[0], away: a[1], stage: 'semi' });
       push(s, { date: s.date, kind: 'stage', title: 'Hauptrunde beendet', pause: true,
         text: `Aufstiegs-Halbfinale: ${teamById(a[0]).name} gegen ${teamById(b[1]).name}, ${teamById(b[0]).name} gegen ${teamById(a[1]).name}. Absteiger: ${teamById(a[a.length - 1]).name} und ${teamById(b[b.length - 1]).name}.` });
+      relegated(s, [a[a.length - 1], b[b.length - 1]]);
     } else if (stageDone('semi') && !has('final')) {
       const w1 = winner(s.fixtures.find(f => f.id === 's1')!)!, w2 = winner(s.fixtures.find(f => f.id === 's2')!)!, d = next();
       const firsts = s.groups.map(g => table(s, g.teams)[0].team);
@@ -638,7 +649,7 @@ function progress(s: Season, club: Club, r: Rng): void {
       push(s, { date: s.date, kind: 'stage', title: 'Aufstiegsfinale', pause: false, text: `${teamById(h).name} gegen ${teamById(g).name}. Der Sieger spielt die Relegation um die 1. Liga.` });
     } else if (stageDone('final') && !s.champion) {
       s.champion = winner(s.fixtures.find(f => f.id === 'f1')!)!;
-      push(s, { date: s.date, kind: 'stage', title: 'Aufstiegsfinale gewonnen', pause: true, text: `${teamById(s.champion).name} gewinnt das Aufstiegsfinale der Saison ${s.label} und darf in die Relegation um die 1. Liga.${s.champion === s.user ? ' Glückwunsch!' : ''}` });
+      push(s, { date: s.date, kind: 'stage', title: 'Aufstiegsfinale gewonnen', pause: true, ...(s.champion === s.user ? { mood: 'promotion' as const } : {}), text: `${teamById(s.champion).name} gewinnt das Aufstiegsfinale der Saison ${s.label} und darf in die Relegation um die 1. Liga.${s.champion === s.user ? ' Glückwunsch!' : ''}` });
     }
     return;
   }
@@ -647,6 +658,7 @@ function progress(s: Season, club: Club, r: Rng): void {
     s.fixtures.push({ id: 'b1', round: 27, date: d, home: t[2], away: t[5], stage: 'barrage' }, { id: 'b2', round: 27, date: d, home: t[3], away: t[4], stage: 'barrage' });
     push(s, { date: s.date, kind: 'stage', title: 'Hauptrunde beendet', pause: true,
       text: `Halbfinale direkt: ${teamById(t[0]).name} und ${teamById(t[1]).name}. Barrage: ${teamById(t[2]).short} gegen ${teamById(t[5]).short}, ${teamById(t[3]).short} gegen ${teamById(t[4]).short}. ${teamById(t[t.length - 1]).name} steigt ab, ${teamById(t[t.length - 2]).name} muss in die Relegation.` });
+    relegated(s, [t[t.length - 1]]);
   } else if (stageDone('barrage') && !has('semi')) {
     const t = table(s).map(x => x.team), d = next();
     const w1 = winner(s.fixtures.find(f => f.id === 'b1')!)!, w2 = winner(s.fixtures.find(f => f.id === 'b2')!)!;
@@ -661,7 +673,7 @@ function progress(s: Season, club: Club, r: Rng): void {
     push(s, { date: s.date, kind: 'stage', title: 'Finale', pause: false, text: `${teamById(h).name} gegen ${teamById(g).name}.` });
   } else if (stageDone('final') && !s.champion) {
     s.champion = winner(s.fixtures.find(f => f.id === 'f1')!)!;
-    push(s, { date: s.date, kind: 'stage', title: 'Meister!', pause: true, text: `${teamById(s.champion).name} ist Meister der Saison ${s.label}.${s.champion === s.user ? ' Glückwunsch, das ist dein Titel!' : ''}` });
+    push(s, { date: s.date, kind: 'stage', title: 'Meister!', pause: true, ...(s.champion === s.user ? { mood: 'title' as const } : {}), text: `${teamById(s.champion).name} ist Meister der Saison ${s.label}.${s.champion === s.user ? ' Glückwunsch, das ist dein Titel!' : ''}` });
   }
   void club; void r;
 }

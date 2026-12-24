@@ -10,7 +10,7 @@ import { mgrEffects } from './manager.ts';
 import { RuleError } from '../match/rules.ts';
 import { RATING_KEYS } from '../players.ts';
 import { salaryOf, type SquadPlayer } from '../squad.ts';
-import type { Club, PlayerDev, TalkKind } from '../club.ts';
+import { TALK_FACTOR, type Club, type PlayerDev, type TalkKind } from '../club.ts';
 import { seasonEnd, yearsLeft } from './finance.ts';
 import { addDays, isUserFixture, type Season, type SeasonEvent } from './season.ts';
 
@@ -107,7 +107,7 @@ export function moraleFactors(c: Club, s: Season, id: string): MoraleFactor[] {
   if (p.form >= 65) add('In Topform', 3); else if (p.form <= 35) add('Formtief', -3);
   if (d.injury) add(`Verletzt (${d.injury.what})`, -6);
   if (has(p, 'pro')) add('Musterprofi', 2);
-  if (d.talk && d.talk.until >= s.date) add(d.talk.kind === 'praise' ? 'Lob vom Trainer' : d.talk.kind === 'criticize' ? 'Kritik vom Trainer' : d.talk.kind === 'promise' ? 'Einsatz versprochen' : 'Perspektive vom Trainer', d.talk.value);
+  if (d.talk && d.talk.until >= s.date) add(TALK_FACTOR[d.talk.kind] ?? 'Gespräch mit dem Trainer', d.talk.value);
   // Diven reagieren stärker auf Negatives, Teamplayer gelassener
   const k = has(p, 'diva') ? 2 : has(p, 'teamplayer') ? 0.5 : 1;
   return out.map(x => (x.value < 0 && k !== 1 ? { ...x, value: Math.round(x.value * k) } : x));
@@ -175,6 +175,24 @@ export function talkTo(c: Club, s: Season, id: string, kind: TalkKind): { club: 
   if (kind === 'praise') {
     value = p.form >= 55 ? 6 : 2; now = value;
     text = p.form >= 55 ? `${p.name} freut sich über das Lob, er weiß, dass er gut drauf ist.` : `${p.name} nimmt das Lob höflich an, ahnt aber, dass er gerade nicht seine beste Phase hat.`;
+  } else if (kind === 'encourage') {
+    // Aufbauen: je schlechter es ihm geht, desto mehr hilft es
+    const low = (d.morale ?? MORALE_BASE) < 45 || p.form <= 40 || !!d.injury;
+    value = low ? 8 : (d.morale ?? MORALE_BASE) > 70 ? 1 : 3; now = value; form = low ? 2 : 0;
+    text = low ? `${p.name} tut das Gespräch sichtlich gut. Er weiß jetzt, dass der Trainer an ihn glaubt.` : (d.morale ?? MORALE_BASE) > 70 ? `${p.name} lächelt: Aufbauen muss man ihn gerade nicht.` : `${p.name} bedankt sich für die aufmunternden Worte.`;
+  } else if (kind === 'spur') {
+    // Anspornen: klares Ziel, Kämpfer blühen auf; wer schon am Boden ist, fühlt sich unter Druck gesetzt
+    const m = d.morale ?? MORALE_BASE;
+    if (m < 40) { value = -4; now = -4; form = 0; text = `${p.name} fühlt sich unter Druck gesetzt. In seiner Lage hätte er eher Zuspruch gebraucht.`; }
+    else { value = tough ? 5 : diva ? 2 : 3; now = value; form = tough ? 6 : 3; text = tough ? `${p.name} nimmt die Herausforderung an: Er will dir im Training beweisen, dass er mehr kann.` : `${p.name} nickt: Das Ziel ist klar, er will daran arbeiten.`; }
+  } else if (kind === 'trust') {
+    const role = roleOf(c, p);
+    value = role === 'starter' ? 6 : role === 'rotation' ? 3 : 0; now = value;
+    text = role === 'starter' ? `${p.name} fühlt sich in seiner Rolle bestärkt.` : role === 'rotation' ? `${p.name} freut sich, auch wenn er nicht immer spielt.` : `${p.name} glaubt dir nicht ganz: Er spielt ja kaum.`;
+  } else if (kind === 'listen') {
+    const m = d.morale ?? MORALE_BASE, worried = m < 45 || !!d.wants;
+    value = worried ? 9 : 2; now = value;
+    text = worried ? `${p.name} redet sich die Sorgen von der Seele. Danach wirkt er deutlich erleichtert.` : `${p.name} plaudert ein wenig, große Sorgen hat er gerade nicht.`;
   } else if (kind === 'criticize') {
     value = diva ? -12 : tough ? -2 : -6; now = value; form = tough ? 6 : diva ? -4 : 2;
     text = diva ? `${p.name} ist schwer gekränkt und schmollt.` : tough ? `${p.name} nimmt die Kritik an und will es im Training allen zeigen.` : `${p.name} schluckt die Kritik. Etwas Wirkung zeigt sie trotzdem.`;

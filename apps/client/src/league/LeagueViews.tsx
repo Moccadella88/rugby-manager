@@ -1,3 +1,4 @@
+import { Celebration } from './Celebration.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { PlayerLink, TeamLink, useInfo } from '../info/InfoPanels.tsx';
 import { NavIcon, type NavIconName } from './NavIcon.tsx';
@@ -127,6 +128,7 @@ function EventCard({ e, onGo }: { e: SeasonEvent; onGo?: () => void }) {
       <span className="ev-ic" aria-hidden="true">{ICON[e.kind]}</span>
       <div>
         <b>{e.title}</b> <small>{shortDate(e.date)}</small>
+        {e.mood && <Celebration mood={e.mood} color={ctx ? teamById(ctx.season.user).color : undefined} team={ctx ? teamById(ctx.season.user).name : undefined} />}
         <p className="ev-text">{e.text}</p>
         {e.effect && <p className="ev-eff">{e.effect}</p>}
         {ctx && own.length > 0 && (

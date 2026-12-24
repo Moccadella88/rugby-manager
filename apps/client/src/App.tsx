@@ -208,8 +208,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung und dem Trainingsstand
   const start = (ticker = false, watch = false, asked = false) => {
     if (!due) return; // Kick-off nur an Spieltagen
-    if (!asked && preInterview({ kind: 'start', ticker, watch })) return;
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); setPage('lineup'); return; }
+    if (!asked && preInterview({ kind: 'start', ticker, watch })) return;
     setError(null);
     const data = matchData(), league = leagueOf();
     const client = import.meta.env.VITE_DEMO || new URLSearchParams(location.search).has('lokal') ? new LocalMatchClient(lineup, minutes, data, league) : new SocketMatchClient(lineup, minutes, data, league);
@@ -246,8 +246,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   /** Eigenes Spiel komplett mit dem Autopiloten berechnen (dauert ein paar Sekunden) */
   const simulate = (asked = false) => {
     if (!due) return;
-    if (!asked && preInterview({ kind: 'sim' })) return;
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); return; }
+    if (!asked && preInterview({ kind: 'sim' })) return;
     setBusy('Das Spiel wird simuliert …');
     setTimeout(() => {
       try {

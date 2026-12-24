@@ -159,8 +159,8 @@ export type Sim = (h: number, a: number, ko: boolean) => { h: number; a: number;
  * Liefert Meldungen (Ergebnisse, Sieger) und neue eigene Ansetzungen.
  */
 export function intlDay(runs: CompRun[], date: string, user: string, strength: CompStrength, sim: Sim, userResult: (id: string) => IMatch | undefined, showClub: (run: CompRun) => boolean):
-  { lines: { title: string; text: string; pause: boolean }[]; newUser: IMatch[] } {
-  const lines: { title: string; text: string; pause: boolean }[] = [], newUser: IMatch[] = [];
+  { lines: { title: string; text: string; pause: boolean; mood?: 'cup' }[]; newUser: IMatch[] } {
+  const lines: { title: string; text: string; pause: boolean; mood?: 'cup' }[] = [], newUser: IMatch[] = [];
   for (const run of runs) {
     if (run.winner) continue;
     const today = run.matches.filter(m => m.date === date && m.h === undefined);
@@ -181,7 +181,7 @@ export function intlDay(runs: CompRun[], date: string, user: string, strength: C
 }
 
 /** Nächste Runde ansetzen, wenn die aktuelle komplett ist; Sieger küren */
-function advance(run: CompRun, user: string, lines: { title: string; text: string; pause: boolean }[]): IMatch[] {
+function advance(run: CompRun, user: string, lines: { title: string; text: string; pause: boolean; mood?: 'cup' }[]): IMatch[] {
   if (run.matches.some(m => m.h === undefined)) return [];
   const koDone = run.matches.filter(m => m.ko).map(m => m.round);
   const stage = run.ko.find(k => !koDone.includes(k));
@@ -199,7 +199,7 @@ function advance(run: CompRun, user: string, lines: { title: string; text: strin
     const f = lastKo[lastKo.length - 1], w = mWinner(f)!;
     run.winner = w; run.runnerUp = w === f.home ? f.away : f.home;
     run.score = `${Math.max(f.h!, f.a!)}:${Math.min(f.h!, f.a!)}`;
-    lines.push({ title: `${run.name}: ${compTeamName(run, w)} gewinnt`, pause: w === user, text: `Finale: ${compTeamName(run, f.home)} ${f.h}:${f.a} ${compTeamName(run, f.away)}${f.decided ? ` (${f.decided})` : ''}.${w === user ? ' Glückwunsch, der Pokal gehört dir!' : ''}` });
+    lines.push({ title: `${run.name}: ${compTeamName(run, w)} gewinnt`, pause: w === user, ...(w === user ? { mood: 'cup' as const } : {}), text: `Finale: ${compTeamName(run, f.home)} ${f.h}:${f.a} ${compTeamName(run, f.away)}${f.decided ? ` (${f.decided})` : ''}.${w === user ? ' Glückwunsch, der Pokal gehört dir!' : ''}` });
     return [];
   }
   // Teilnehmer der nächsten Runde (gesetzt)

@@ -1023,3 +1023,26 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 .iv-ans{text-align:left;white-space:normal}
 .iv-res{margin:6px 0;font-weight:600}
 .ev-text{white-space:pre-line}
+.tr-split{display:flex;flex-wrap:wrap;gap:4px;align-items:center;width:100%;border-top:1px solid var(--ln);padding-top:4px}
+/* Feier- und Abstiegsbilder */
+.celebr{margin:6px 0 8px;border-radius:12px;overflow:hidden;border:1px solid var(--ln)}
+.celebr svg{display:block;width:100%;height:auto}
+.celebr-t{font:800 26px 'Barlow Condensed',Arial Narrow,Arial;fill:#fff;letter-spacing:2px}
+.celebr.sad .celebr-t{fill:#c9d3de;font-weight:600}
+.celebr-s{font:700 13px Arial;fill:#fff;opacity:.85}
+.celebr .confetti{animation:cf 3s linear infinite}
+@keyframes cf{from{transform:translateY(0) rotate(0)}to{transform:translateY(250px) rotate(540deg)}}
+.celebr .rain{animation:rn .7s linear infinite}
+@keyframes rn{from{transform:translateY(0)}to{transform:translateY(240px)}}
+.celebr .firework{animation:fw 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.celebr .firework.f1{animation-delay:-.4s}.celebr .firework.f2{animation-delay:-.9s}.celebr .firework.f3{animation-delay:-1.3s}.celebr .firework.f4{animation-delay:-.6s}
+@keyframes fw{0%{opacity:0;scale:.2}20%{opacity:1}80%{opacity:.8;scale:1.2}100%{opacity:0;scale:1.3}}
+.celebr .fan.jump{animation:jp .6s ease-in-out infinite alternate}
+.celebr .fan.j1{animation-delay:-.15s}.celebr .fan.j2{animation-delay:-.3s}.celebr .fan.j3{animation-delay:-.45s}
+@keyframes jp{from{translate:0 0}to{translate:0 -6px}}
+.celebr .tear{animation:tr 1.4s ease-in infinite}.celebr .tear.t2{animation-delay:-.7s}
+@keyframes tr{from{transform:translateY(0);opacity:1}to{transform:translateY(10px);opacity:0}}
+.celebr .cup{animation:cp 2.4s ease-in-out infinite alternate}
+@keyframes cp{from{translate:0 0}to{translate:0 -5px}}
+@media (prefers-reduced-motion:reduce){.celebr *{animation:none!important}}
+.talk-info{margin:6px 0;padding-left:18px;font-size:13px}

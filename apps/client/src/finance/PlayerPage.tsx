@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import {
-  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, type TalkKind, STAT_LABELS, answerOffer, bonusWorth, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
+  MARKET_LABEL, RATING_KEYS, RuleError, natFlag, natName, moraleLabel, moraleFactors, moraleTarget, roleOf, ROLE_LABEL, talkTo, TALK_LABEL, TALK_INFO, type TalkKind, STAT_LABELS, answerOffer, bonusWorth, careerOf, extendContract, footText, formLabel, handText, interestOf, kickRange,
   marketValue, naturalPos, passRange, ratingOf, salaryDemand, seasonEnd, setMarket, talentOf, teamById, yearsLeft,
   goalLabel, setSpecial, specialOptions, specialRate, stopSpecial, SPECIAL_COST, SPECIAL_FRESH, SPECIAL_MAX, TRAITS, TRAIN_LABEL, type SpecialGoal, type TrainKey,
   type Club, type Finances, type MarketStatus, type Season, type SquadPlayer,
@@ -254,9 +254,9 @@ function MoraleTab({ season, club, p, onClub }: { season: Season; club: Club; p:
       {fs.length ? <ul className="pd-list mo-list">{fs.map(f => <li key={f.label}><b className={f.value > 0 ? 'ok' : 'bad'}>{f.value > 0 ? '+' : '−'}{Math.abs(f.value)}</b> {f.label}</li>)}</ul> : <p className="muted">Nichts Besonderes, er ist ausgeglichen.</p>}
       <h3>Gespräch</h3>
       <div className="pd-links">
-        {(Object.keys(TALK_LABEL) as TalkKind[]).map(k => <button key={k} className="ghost" onClick={() => talk(k)}>{TALK_LABEL[k]}</button>)}
+        {(Object.keys(TALK_LABEL) as TalkKind[]).map(k => <button key={k} className="ghost" title={TALK_INFO[k]} onClick={() => talk(k)}>{TALK_LABEL[k]}</button>)}
       </div>
-      <p className="muted">Loben wirkt, wenn er in Form ist. Kritik stachelt Kämpfer und Musterprofis an, kränkt aber Diven. Ein Einsatzversprechen hilft sofort, muss aber in drei Spielen mit mindestens 40 Minuten eingelöst werden. Perspektive zeigen wirkt vor allem bei jungen Spielern.</p>
+      <ul className="muted talk-info">{(Object.keys(TALK_LABEL) as TalkKind[]).map(k => <li key={k}><b>{TALK_LABEL[k]}:</b> {TALK_INFO[k]}</li>)}</ul>
       {msg && <p className={msg.ok ? 'pd-ok' : 'tr-err'} role="status">{msg.text}</p>}
     </div>
   );

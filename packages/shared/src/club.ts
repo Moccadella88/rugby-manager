@@ -10,7 +10,7 @@ import { Rng } from './rng.ts';
 import { MAX_SQUAD, SQUAD_SIZE, STARTERS, lineupToTeam, overall, type Lineup, type Squad, type SquadPlayer } from './squad.ts';
 import { RuleError } from './match/rules.ts';
 import { applyMods } from './league/events.ts';
-import { staffEffects } from './league/staff.ts';
+import { memberOf, staffEffects } from './league/staff.ts';
 import { withMgr } from './league/manager.ts';
 import { TRAITS, cleanTraits, fitTraits, injuryFactor, trainFactor, type TraitId } from './traits.ts';
 
@@ -113,8 +113,21 @@ export interface PlayerDev {
   wants?: boolean;
 }
 
-export type TalkKind = 'praise' | 'criticize' | 'promise' | 'calm';
-export const TALK_LABEL: Record<TalkKind, string> = { praise: 'Loben', criticize: 'Kritisieren', promise: 'Einsatz versprechen', calm: 'Perspektive aufzeigen' };
+export type TalkKind = 'praise' | 'encourage' | 'spur' | 'trust' | 'listen' | 'criticize' | 'promise' | 'calm';
+export const TALK_LABEL: Record<TalkKind, string> = { praise: 'Loben', encourage: 'Aufbauen', spur: 'Anspornen', trust: 'Vertrauen aussprechen', listen: 'Sorgen anhören', criticize: 'Kritisieren', promise: 'Einsatz versprechen', calm: 'Perspektive aufzeigen' };
+/** Kurz erklärt, wann ein Gespräch wirkt */
+export const TALK_INFO: Record<TalkKind, string> = {
+  praise: 'Wirkt, wenn er gut in Form ist.',
+  encourage: 'Hilft bei Formtief, Verletzung oder schlechter Stimmung. Wer gerade obenauf ist, braucht es kaum.',
+  spur: 'Ein klares Ziel setzen: Kämpfer und Musterprofis legen in der Form zu. Ist die Stimmung schon schlecht, setzt es ihn unter Druck.',
+  trust: 'Bestärkt Stammspieler in ihrer Rolle. Ersatzspieler glauben es eher nicht.',
+  listen: 'Bei schlechter Stimmung oder Wechselgedanken sehr wirksam, sonst ein nettes Gespräch.',
+  criticize: 'Weckt Kämpfer und Musterprofis, kränkt Diven.',
+  promise: 'Hebt die Moral sofort, muss aber in den nächsten drei Spielen eingelöst werden.',
+  calm: 'Ein Entwicklungsplan motiviert vor allem junge Spieler.',
+};
+/** Bezeichnung als Moralfaktor */
+export const TALK_FACTOR: Record<TalkKind, string> = { praise: 'Lob vom Trainer', encourage: 'Vom Trainer aufgebaut', spur: 'Vom Trainer angespornt', trust: 'Vertrauen vom Trainer', listen: 'Trainer hat zugehört', criticize: 'Kritik vom Trainer', promise: 'Einsatz versprochen', calm: 'Perspektive vom Trainer' };
 
 export type PlanId = 'balanced' | 'preseason' | 'matchprep' | 'regen' | 'custom';
 export const PLANS: Record<Exclude<PlanId, 'custom'>, { label: string; units: (Area | 'light')[]; info: string }> = {
@@ -172,6 +185,8 @@ export interface Club {
   hist?: import('./league/history.ts').ClubHistory;
   /** Selbst gewählte Inhalte je Tageszeit („Wochentag-Tageszeit“), überschreiben den Plan */
   slotUnits?: Record<string, Area | 'light'>;
+  /** Getrenntes Training (ab Chef- und Co-Trainer): je Tageszeit eigener Inhalt für Sturm (fwd) und Hintermannschaft (backs) */
+  split?: Record<string, { fwd?: Area | 'light'; backs?: Area | 'light' }>;
   /** Managerprofil (Kompetenzen, Privatgeld, Karriere); fehlt in alten Ständen */
   mgr?: import('./league/manager.ts').Manager;
   /** Finanzen: Verträge, Budget, Transfer- und Leihliste (fehlt in alten Ständen: wird beim Laden angelegt) */
@@ -440,7 +455,7 @@ export interface WeekProgress {
 }
 
 /** Inhalt der i-ten Einheit der Woche (von S): Block des Plans, Einzeltraining oder frei */
-export function sessionContent(c: Club, i: number, id?: string): { kind: 'team'; unit: Area | 'light' } | { kind: 'ind'; ind: Individual } | { kind: 'free' } {
+export function sessionContent(c: Club, i: number, id?: string): { kind: 'team'; unit: Area | 'light'; split?: Group } | { kind: 'ind'; ind: Individual } | { kind: 'free' } {
   const S = Math.max(1, sessionsPerWeek(c));
   // Eigene Verteilung: je Einheit im Trainingsplan ein Inhalt (weniger verteilte werden reihum wiederholt)
   const own0 = c.plan === 'custom' ? AREAS.flatMap(a => Array.from({ length: Math.max(0, c.custom[a] ?? 0) }, () => a)) : null;
@@ -449,6 +464,12 @@ export function sessionContent(c: Club, i: number, id?: string): { kind: 'team';
   const u = S >= UNITS_PER_WEEK ? i % UNITS_PER_WEEK : Math.floor((i * UNITS_PER_WEEK) / S);
   const ind = id ? c.individual[id] : undefined;
   if (ind && u >= UNITS_PER_WEEK - INDIVIDUAL_UNITS) return { kind: 'ind', ind };
+  // Getrenntes Training: Sturm und Hintermannschaft mit eigenem Schwerpunkt (nur mit Chef- und Co-Trainer)
+  if (id && c.split && canSplit(c)) {
+    const p = c.squad.players.find(q => q.id === id), sp = c.split[slotKeyOf(c, i)];
+    const g: Group = p && p.natural <= 8 ? 'fwd' : 'backs', su = sp?.[g];
+    if (su && (su === 'light' || AREAS.includes(su))) return { kind: 'team', unit: su, split: g };
+  }
   // Selbst gewählter Inhalt für diese Tageszeit
   const own = c.slotUnits?.[slotKeyOf(c, i)];
   if (own && (own === 'light' || AREAS.includes(own))) return { kind: 'team', unit: own };
@@ -465,6 +486,27 @@ export function slotKeyOf(c: Club, i: number): string {
   return '';
 }
 
+/** Mannschaftsteil beim getrennten Training */
+export type Group = 'fwd' | 'backs';
+export const GROUP_LABEL: Record<Group, string> = { fwd: 'Sturm', backs: 'Hintermannschaft' };
+
+/** Getrennt trainieren geht erst mit Cheftrainer und Co-Trainer im Stab */
+export const canSplit = (c: Club): boolean => !!memberOf(c.fin?.staff, 'head') && !!memberOf(c.fin?.staff, 'assistant');
+
+/** Bonus des Spezialtrainers (Sturm- bzw. Hintermannschaftstrainer) auf getrennte Einheiten seines Mannschaftsteils: +5 % bis +16 % */
+export function splitBonus(c: Club, g: Group): number {
+  const m = memberOf(c.fin?.staff, g === 'fwd' ? 'forwards' : 'backs');
+  return m ? Math.round((1.04 + 0.12 * Math.max(0, Math.min(100, m.skill)) / 100) * 1000) / 1000 : 1;
+}
+
+/** Inhalt einer Tageszeit für einen Mannschaftsteil festlegen (null: gemeinsam nach Plan oder eigener Wahl) */
+export function setSplitUnit(c: Club, dow: number, slot: number, g: Group, unit: Area | 'light' | null): Club {
+  const key = `${dow}-${slot}`, sp = { ...(c.split ?? {}) }, cur = { ...(sp[key] ?? {}) };
+  if (unit) cur[g] = unit; else delete cur[g];
+  if (cur.fwd || cur.backs) sp[key] = cur; else delete sp[key];
+  return { ...c, split: sp };
+}
+
 /** Inhalt einer Tageszeit selbst festlegen (null: wieder nach Plan) */
 export function setSlotUnit(c: Club, dow: number, slot: number, unit: Area | 'light' | null): Club {
   const su = { ...(c.slotUnits ?? {}) }, key = `${dow}-${slot}`;
@@ -474,6 +516,12 @@ export function setSlotUnit(c: Club, dow: number, slot: number, unit: Area | 'li
 
 /** Bezeichnung einer Einheit für Kalender und Plan */
 export function sessionLabel(c: Club, i: number): string {
+  const sp = c.split && canSplit(c) ? c.split[slotKeyOf(c, i)] : undefined;
+  if (sp) {
+    const base = sessionContent(c, i), b = base.kind === 'team' ? base.unit : null;
+    const lab = (u: Area | 'light' | null | undefined) => (!u ? (b ? (b === 'light' ? 'leicht' : b === 'regen' ? 'Regeneration' : AREA_LABEL[b]) : 'frei') : u === 'light' ? 'leicht' : AREA_LABEL[u]);
+    return `S: ${lab(sp.fwd)} · H: ${lab(sp.backs)}`;
+  }
   const x = sessionContent(c, i);
   return x.kind === 'free' ? 'frei' : x.kind === 'ind' ? 'Einzeltraining' : x.unit === 'light' ? 'leichte Einheit' : x.unit === 'regen' ? regenOf(c, i).label : AREA_LABEL[x.unit];
 }
@@ -514,7 +562,7 @@ export function trainDay(club: Club, dow: number, opts: TrainOpts = {}): Club {
       const tired = d.fresh < 40;
       const doUnit = (keys: [TrainKey, number][], cost: number, hard: boolean, area?: Area) => {
         const h = hard && !tired;
-        const sf = area ? sx.train[area] ?? 1 : 1;
+        const sf = (area ? sx.train[area] ?? 1 : 1) * (x.kind === 'team' && x.split ? splitBonus(c, x.split) : 1);
         for (const [k, share0] of keys) { const share = share0 * dayF * sf * (k === 'cond' ? condF : 1); addValue(c, id, k, unitGain(d, valueOf(c, id, k), k, (tired ? share * 0.3 : share) * SESSION_FACTOR * trainFactor(p) * moraleTrain(d), h), line); }
         d.fresh = clamp(d.fresh - (tired ? cost * 0.3 : cost) * SESSION_FACTOR + SESSION_RECOVER, 0, 100);
         if (area && !trained.includes(area)) trained.push(area);

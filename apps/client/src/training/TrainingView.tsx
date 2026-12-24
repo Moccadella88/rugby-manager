@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   goalLabel, SPECIAL_COST, SPECIAL_FRESH, AREAS, AREA_DEF, REGEN_METHODS, handOf, footOf, handText, footText, AREA_LABEL, PLANS, PLAN_LABEL, PROGRAMS, SLOTS, TEAM_LABEL, TRAIN_LABEL, INDIVIDUAL_UNITS, WEEKDAYS, MAX_SESSIONS, presetSchedule,
-  naturalPos, scheduleOf, sessionLabel, setSlotUnit, sessionsPerWeek, talentOf, teamBonus, weekUnits,
+  naturalPos, scheduleOf, sessionLabel, setSlotUnit, setSplitUnit, canSplit, splitBonus, GROUP_LABEL, type Group, sessionsPerWeek, talentOf, teamBonus, weekUnits,
   type Area, type Club, type Individual, type PlanId, type ProgramId, type TrainKey, type WeekReport,
 } from '@rugby/shared';
 
@@ -147,6 +147,18 @@ export function TrainingView({ club, onChange, onLineup, onReset, matchDays = []
                   {AREAS.map(a => <button key={a} role="menuitem" className={own === a ? 'on' : ''} onClick={() => setSlot(di, t, true, a)}>{AREA_LABEL[a]}</button>)}
                   <button role="menuitem" className={own === 'light' ? 'on' : ''} onClick={() => setSlot(di, t, true, 'light')}>leichte Einheit</button>
                   {on && <button role="menuitem" className="off" onClick={() => setSlot(di, t, false)}>keine Einheit</button>}
+                  {on && canSplit(club) && (['fwd', 'backs'] as Group[]).map(g => {
+                    const cur = club.split?.[`${di}-${t}`]?.[g], b = splitBonus(club, g);
+                    return (
+                      <div key={g} className="tr-split">
+                        <b>{GROUP_LABEL[g]}{b > 1 ? ` (+${Math.round((b - 1) * 100)} % durch den ${g === 'fwd' ? 'Sturmtrainer' : 'Hintermannschaftstrainer'})` : ''}:</b>
+                        <button role="menuitem" className={!cur ? 'on' : ''} onClick={() => onChange(setSplitUnit(club, di, t, g, null))}>wie alle</button>
+                        {AREAS.map(a => <button key={a} role="menuitem" className={cur === a ? 'on' : ''} onClick={() => onChange(setSplitUnit(club, di, t, g, a))}>{AREA_LABEL[a]}</button>)}
+                        <button role="menuitem" className={cur === 'light' ? 'on' : ''} onClick={() => onChange(setSplitUnit(club, di, t, g, 'light'))}>leicht</button>
+                      </div>
+                    );
+                  })}
+                  {on && !canSplit(club) && <span className="mt">Getrenntes Training für Sturm und Hintermannschaft gibt es, sobald Cheftrainer und Co-Trainer eingestellt sind.</span>}
                   <button className="ghost" onClick={() => setPick(null)}>Schließen</button>
                 </div>
               );
