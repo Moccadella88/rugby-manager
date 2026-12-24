@@ -127,7 +127,7 @@ function EventCard({ e, onGo }: { e: SeasonEvent; onGo?: () => void }) {
       <span className="ev-ic" aria-hidden="true">{ICON[e.kind]}</span>
       <div>
         <b>{e.title}</b> <small>{shortDate(e.date)}</small>
-        <p>{e.text}</p>
+        <p className="ev-text">{e.text}</p>
         {e.effect && <p className="ev-eff">{e.effect}</p>}
         {ctx && own.length > 0 && (
           <p className="ev-acts">

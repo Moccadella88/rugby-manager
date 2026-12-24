@@ -186,6 +186,8 @@ export interface Club {
   drills?: Record<string, number>;
   /** Mannschaftsgefühl 1–100 (50 neutral): Trainingslager und Vereinsabende stärken es, ohne Pflege sinkt es langsam zurück */
   spirit?: number;
+  /** Medien: Medienklima, gesammelte Interviews für den Pressespiegel, erledigte Interviews */
+  media?: import('./league/media.ts').MediaState;
   /** Popularität des Vereins 1–100: Fans, Medien, Sponsoren (fehlt: aus Stadion und Liga) */
   popularity?: number;
   /** Arcade-Spiele im Stadion (Imbiss, Festzelt): Taler, Verbesserungen, Wochenbonus */

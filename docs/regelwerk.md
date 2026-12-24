@@ -1156,3 +1156,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Kabine zur Halbzeit: Taktik, Wechsel und Positionstausch sind möglich, dazu die Halbzeitansprache (Ruhig analysieren, Loben, Mehr fordern, Anstacheln, Wutrede). Passt sie zum Spielstand, gibt es +0,5 Moral auf alle Proben der zweiten Halbzeit, sonst −0,5 oder keine Wirkung.
 - Blitz ist eine Taktik und wird nicht mehr als Ereignis eingeblendet. Blitzt Heim oft (ab dem dritten Mal im Spiel), liest der Gegner das und kickt öfter mit Chip oder Grubber in den Raum hinter der vorschießenden Linie, seine Jäger laufen hinterher.
 - 3D-Wiederholung: Sie kommt nach dem Try und vor der Conversion und schließt sich am Ende von selbst.
+
+## Nachtrag: Interviews und Pressespiegel
+
+- Vor und nach jedem Pflichtspiel gibt es ein Interview. Meist fragt der Reporter den Manager: Du beantwortest zwei Fragen mit je drei bis vier Antworten. Die Antworten wirken auf Popularität, Medienklima, deine Bekanntheit und die Stimmung im Team.
+- Manchmal (etwa jedes dritte Mal) spricht stattdessen ein Spieler. Was er sagt, hängt von seiner Stimmung ab (zufrieden, unzufrieden, provokant) und wirkt genauso. Was gesagt wurde, erfährst du erst aus dem Pressespiegel.
+- Pressespiegel: Jeden Sonntag erscheinen die Spielberichte der Woche und alle Interviews. Das Medienklima (1 bis 100, 50 neutral) hebt oder senkt jede Woche die Popularität und beruhigt sich langsam wieder.

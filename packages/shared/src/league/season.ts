@@ -24,6 +24,7 @@ import { specialWeek } from './special.ts';
 import { scoutWeek, playerEstimate, estText } from './scout.ts';
 import { moraleWeek } from './morale.ts';
 import { planDay, planWeek, popularityOf, type Planned } from './planner.ts';
+import { mediaOf, pressReview } from './media.ts';
 import { stadiumDay } from './stadium.ts';
 import { merchWeek } from './merch.ts';
 import { sponsorDay } from './sponsors.ts';
@@ -502,7 +503,11 @@ export function advanceDay(season: Season, club0: Club): DayResult {
     if (winPay && fin) fin = { ...fin, balance: Math.round((fin.balance - winPay) * 10) / 10, ledger: [{ date: s.date, text: 'Siegprämien der Spieler', amount: -winPay }, ...fin.ledger].slice(0, 80) };
     let mgr = md.mgr;
     // Öffentlichkeitsarbeit: Popularität des Vereins (sonntags)
-    if (dow === 6) club = { ...club, popularity: Math.max(1, Math.min(100, popularityOf(club, s) + mgrEffects(mgr).media)) };
+    if (dow === 6) {
+      // Medienklima: wohlwollende Presse hebt die Popularität, kritische drückt sie; das Klima beruhigt sich langsam
+      const md = mediaOf(club), climate = md.climate;
+      club = { ...club, popularity: Math.max(1, Math.min(100, popularityOf(club, s) + mgrEffects(mgr).media + (climate - 50) / 25)), media: { ...md, climate: Math.round((50 + (climate - 50) * 0.9) * 10) / 10 } };
+    }
     if (mgr.job && mgr.job.startBalance === undefined && fin) mgr = { ...mgr, job: { ...mgr.job, startBalance: fin.balance } };
     club = { ...club, mgr, fin };
     for (const l of md.lines) push(s, { date: s.date, kind: 'info', title: l.title, text: l.text, pause: l.pause });
@@ -512,6 +517,11 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   }
   // Internationale Wettbewerbe des Tages
   runIntl(s, club, r);
+  // Pressespiegel zum Wochenende (sonntags): Spielberichte, Interviews, Stimmen aus der Mannschaft
+  if (dow === 6) {
+    const pr = pressReview(s, club);
+    if (pr) { club = pr.club; push(s, { date: s.date, kind: 'info', title: pr.title, text: pr.text, pause: true }); }
+  }
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel
   const today = s.fixtures.filter(f => f.date === s.date && !f.result);
   const own = today.find(f => isUserFixture(s, f));
