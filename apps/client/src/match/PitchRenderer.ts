@@ -224,7 +224,10 @@ export class PitchRenderer {
     for (const p of s.players) this.pos.set(p.id, { x: p.x, y: p.y, team: p.team, n: p.n, visible: !p.off });
     this.ball.held = s.ball.held;
     this.ball.x = s.ball.x; this.ball.y = s.ball.y; this.ball.z = 0;
-    this.tweens.length = 0;
+    // Laufende Animationen sofort beenden: Wer auf sie wartet (die Szene, die gerade abgespielt wird), läuft weiter,
+    // sonst bliebe „Aktion läuft …“ nach einem Wechsel der Ansicht (Zuschauen, Selbst spielen) für immer stehen
+    const open = this.tweens.splice(0);
+    for (const t of open) t.res();
     this.layout();
   }
 
