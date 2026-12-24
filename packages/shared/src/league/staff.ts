@@ -9,6 +9,7 @@ import { Rng } from '../rng.ts';
 import type { Finances } from './finance.ts';
 import type { Season } from './season.ts';
 import { costScale, stadiumOf } from './stadium.ts';
+import type { Manager } from './manager.ts';
 
 export type StaffRole = 'head' | 'assistant' | 'forwards' | 'backs' | 'sc' | 'analyst' | 'doctor' | 'physio' | 'psych' | 'scout';
 export const STAFF_ROLES: StaffRole[] = ['head', 'assistant', 'forwards', 'backs', 'sc', 'analyst', 'doctor', 'physio', 'psych', 'scout'];
@@ -27,7 +28,7 @@ export const ROLE_DEF: Record<StaffRole, RoleDef> = {
   scout: { label: 'Scout', effect: 'Beobachtet Gegner oder einzelne Spieler: genauere Werte statt Schätzungen (Spanne von 15 Punkten)', pay: 0.8 },
 };
 
-export interface StaffMember { id: string; name: string; role: StaffRole; skill: number; salary: number; until: number }
+export interface StaffMember { id: string; name: string; role: StaffRole; skill: number; salary: number; until: number; /** Der Spielertrainer selbst (Cheftrainer ohne eigenes Gehalt) */ pc?: boolean }
 export interface Staff { members: StaffMember[]; nextId: number }
 
 const FIRST = ['Thomas', 'Michael', 'Andreas', 'Stefan', 'Jan', 'Sophie', 'Laura', 'Julia', 'Mark', 'Pierre', 'Sean', 'Rhys', 'Hamish', 'Ana', 'Lisa', 'Tom', 'Carlos', 'Kenji', 'Sione', 'Pieter'];
@@ -121,10 +122,32 @@ export function staffCandidates(f: Finances | undefined, s: Season, role: StaffR
 /** Abfindung: die Hälfte des Restgehalts bis Vertragsende */
 export const severance = (m: StaffMember, s: Pick<Season, 'date'>): number => r5(m.salary * Math.max(1, m.until - seasonEndOf(s.date) + 1) * 0.5);
 
+/** Kompetenz des Spielertrainers als Cheftrainer: vor allem Trainingslehre, dazu Taktik und Führung */
+export const pcHeadSkill = (m: Pick<Manager, 'skills'>): number => clamp(Math.round((2 * m.skills.training + m.skills.tactics + m.skills.leadership) / 4), 20, 95);
+export const PC_HEAD_ID = 'st-pc';
+
+/**
+ * Spielertrainer ist automatisch Cheftrainer: Er übernimmt die Stelle (ohne eigenes Gehalt, sein Managergehalt läuft weiter),
+ * ein bisheriger Cheftrainer geht. Ohne Spielertrainer verschwindet der Eintrag wieder. Unverändert: dasselbe Objekt.
+ */
+export function pcHead(f: Finances, mgr: Pick<Manager, 'name' | 'skills' | 'pc'> | undefined): Finances {
+  const st = f.staff;
+  if (!st) return f;
+  const cur = st.members.find(m => m.pc);
+  if (!mgr?.pc) return cur ? { ...f, staff: { ...st, members: st.members.filter(m => !m.pc) } } : f;
+  const skill = pcHeadSkill(mgr);
+  if (cur && cur.name === mgr.name && cur.skill === skill && cur.role === 'head' && st.members.filter(m => m.role === 'head').length === 1) return f;
+  const head: StaffMember = { id: PC_HEAD_ID, name: mgr.name, role: 'head', skill, salary: 0, until: 2099, pc: true };
+  return { ...f, staff: { ...st, members: [head, ...st.members.filter(m => m.role !== 'head' && !m.pc)] } };
+}
+
+const noPc = (m: StaffMember | undefined, what: string) => { if (m?.pc) throw new RuleError(`Du bist als Spielertrainer selbst Cheftrainer: ${what}`); };
+
 /** Einstellen (ersetzt den bisherigen auf der Stelle gegen Abfindung) */
 export function hireStaff(f: Finances, s: Season, cand: StaffMember, years: number): { fin: Finances; text: string } {
   if (!(years >= 1 && years <= 4)) throw new RuleError('Verträge im Stab laufen 1 bis 4 Jahre.');
   const st = staffOf(f, s), old = memberOf(st, cand.role);
+  noPc(old, 'Die Stelle ist besetzt.');
   const pay = old ? severance(old, s) : 0;
   if (pay > f.balance) throw new RuleError(`Die Abfindung für ${old!.name} (${pay} T€) ist nicht gedeckt.`);
   const m: StaffMember = { ...cand, id: `st${st.nextId}`, until: seasonEndOf(s.date) + years - 1 };
@@ -137,6 +160,7 @@ export function hireStaff(f: Finances, s: Season, cand: StaffMember, years: numb
 export function fireStaff(f: Finances, s: Season, id: string): { fin: Finances; text: string } {
   const st = staffOf(f, s), m = st.members.find(x => x.id === id);
   if (!m) throw new RuleError('Diesen Mitarbeiter gibt es nicht.');
+  noPc(m, 'Entlassen geht nicht.');
   const pay = severance(m, s);
   if (pay > f.balance) throw new RuleError(`Die Abfindung (${pay} T€) ist nicht gedeckt.`);
   const text = `${m.name} (${ROLE_DEF[m.role].label}) entlassen, Abfindung ${pay} T€`;
@@ -157,6 +181,7 @@ export function staffSeason(f: Finances, s: Pick<Season, 'date'>): { fin: Financ
 export function extendStaff(f: Finances, s: Season, id: string, years: number): { fin: Finances; text: string } {
   const st = staffOf(f, s), m = st.members.find(x => x.id === id);
   if (!m) throw new RuleError('Diesen Mitarbeiter gibt es nicht.');
+  noPc(m, 'Einen Vertrag im Stab brauchst du nicht.');
   if (!(years >= 1 && years <= 4)) throw new RuleError('Verträge im Stab laufen 1 bis 4 Jahre.');
   const salary = r5(Math.max(m.salary, staffSalary(m.role, m.skill, scaleOf(f, s))) * 1.05);
   const until = Math.max(m.until, seasonEndOf(s.date)) + years;

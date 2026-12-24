@@ -1111,3 +1111,8 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Box-Kick: Erster Jäger ist ein Flügel, dazu der nächstschnellste Spieler. Fullback und der andere Flügel bleiben tief und decken den Raum. Mit dem Kick ist der Ruck vorbei (Law 15): Er löst sich auf, die 9 läuft hinterher und stellt die Spieler aus dem Ruck wieder onside (Law 10.7), sie rücken mit der Jagdlinie auf.
 - Durchbruch: Stehen höchstens noch zwei Verteidiger vor dem Ballträger, passt der Autopilot nicht mehr weit zurück (höchstens 3 m), sondern läuft weiter und nimmt im Zweifel den Tackle. Die überlaufenen Verteidiger müssen erst hinter die Abseitslinie zurück (Law 15).
 - Rückraum: Der Schlussmann bleibt in normalen Phasen tief und rückt erst auf, wenn die Linie durchbrochen ist oder der Läufer auf 12 m herankommt.
+
+## Nachtrag: Spielertrainer ist Cheftrainer
+
+- Mit der Option Spielertrainer bist du automatisch auch Cheftrainer im Mitarbeiterstab. Ein bisheriger Cheftrainer geht. Die Stelle kostet kein zusätzliches Gehalt, sie lässt sich weder neu besetzen noch kündigen.
+- Kompetenz als Cheftrainer: (2 × Trainingslehre + Taktik + Führung) / 4 aus deinem Managerprofil. Sie wächst mit deinen Kompetenzen mit.

@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from '
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, venueOf, popularityOf, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  isTeam, userSquad, mgrOf, takeJob, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
+  isTeam, userSquad, mgrOf, takeJob, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, pcHead, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
@@ -146,7 +146,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
 
   // Finanzen anlegen (neues Spiel, alte Spielstände) und neue Spieler mit Verträgen versorgen
   const ages = Object.fromEntries(Object.entries(club.dev).map(([id, d]) => [id, d.age]));
-  const fin = club.fin ? syncFinances(club.fin, club.squad, ages, season) : createFinances(club.squad, ages, season);
+  // Spielertrainer: automatisch auch Cheftrainer im Stab
+  const fin = pcHead(club.fin ? syncFinances(club.fin, club.squad, ages, season) : createFinances(club.squad, ages, season), club.mgr);
   useEffect(() => { if (club.fin !== fin || !club.youth || !club.mgr) setClub({ ...club, fin, youth: youthOf(club, season), mgr: mgrOf(club, season) }); }); // eslint-disable-line react-hooks/exhaustive-deps
   // Kader geändert (Verkauf, Leihe, Vertragsende): Aufstellung reparieren
   useEffect(() => {

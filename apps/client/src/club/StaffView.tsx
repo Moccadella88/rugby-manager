@@ -49,7 +49,10 @@ export function StaffView({ season, fin, onFin, club, onClub }: { season: Season
                   <div key={role} className={`sd-card${m ? '' : ' st-free'}`}>
                     <div className="sd-h"><span className="sd-ic" aria-hidden="true">{ICON[role]}</span><b>{def.label}</b>{def.core && <small className="tag-m">Pflicht</small>}</div>
                     <p className="muted">{def.effect}</p>
-                    {m ? <>
+                    {m?.pc ? <>
+                      <div className="st-skill"><span>{m.name}</span><i><em style={{ width: `${m.skill}%` }} /></i><b>{m.skill}</b><small className="muted">{skillWord(m.skill)}</small></div>
+                      <p className="muted"><span className="tag-m">Spielertrainer</span> Du selbst: Als Spielertrainer bist du automatisch Cheftrainer, ohne zusätzliches Gehalt. Die Kompetenz ergibt sich aus deiner Trainingslehre, Taktik und Führung.</p>
+                    </> : m ? <>
                       <div className="st-skill"><span>{m.name}</span><i><em style={{ width: `${m.skill}%` }} /></i><b>{m.skill}</b><small className="muted">{skillWord(m.skill)}</small></div>
                       <p className="muted">{T(m.salary)} pro Jahr, Vertrag bis 30.6.{m.until}</p>
                       <div className="st-act">

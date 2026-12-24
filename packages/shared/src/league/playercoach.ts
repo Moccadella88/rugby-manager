@@ -3,6 +3,7 @@
  * in den besten 10 % der Mannschaft, er ist aber nie besser als der beste Spieler. Position und Nebenposition
  * wählt man selbst, die Werte richten sich nach den Spielern dieser Positionen. Er ersetzt den schwächsten Spieler.
  */
+import { pcHead } from './staff.ts';
 import { newDev, type Club } from '../club.ts';
 import { RATING_KEYS, fromRatings, physique, type Ratings } from '../players.ts';
 import { overall, type SquadPlayer } from '../squad.ts';
@@ -85,6 +86,8 @@ export function addPlayerCoach(c0: Club): Club {
     fin = { ...fin, contracts, market, offers: (fin.offers ?? []).filter(o => o.player !== weakest.id) };
   }
   const mgr: Manager = { ...m, age, pc: { ...m.pc, id } };
+  // Der Spielertrainer ist zugleich Cheftrainer
+  if (fin) fin = pcHead(fin, mgr);
   return { ...c, squad: { ...c.squad, players: list }, fin, mgr };
 }
 
