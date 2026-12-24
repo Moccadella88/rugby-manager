@@ -290,9 +290,9 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
             <div className="panel">
               <h2>Besondere Umstände</h2>
               <ul className="mods">
-                {season.mods.map((m, i) => {
-                  const p = club.squad.players.find(x => x.id === m.player);
-                  return <li key={i}><b>{p?.name}</b> · {m.label}: {[m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konzentration −${Math.abs(m.focus)}` : ''].filter(Boolean).join(', ')} <small>bis {shortDate(m.until)}</small></li>;
+                {season.mods.filter((m, i, a) => !m.label.startsWith('Ansprache') || a.findIndex(x => x.label === m.label) === i).map((m, i) => {
+                  const p = club.squad.players.find(x => x.id === m.player), team = m.label.startsWith('Ansprache');
+                  return <li key={i}><b>{team ? 'Ganze Mannschaft' : p?.name}</b> · {m.label}: {[m.morale ? `Moral ${m.morale > 0 ? '+' : '−'}${Math.abs(m.morale)}` : '', m.focus ? `Konzentration −${Math.abs(m.focus)}` : ''].filter(Boolean).join(', ')} <small>bis {shortDate(m.until)}</small></li>;
                 })}
               </ul>
             </div>

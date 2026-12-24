@@ -1176,3 +1176,11 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Lob in der Presse nur für Stammspieler mit Form ab 58, Kritik nur bei Form bis 45. Werbevertrag und Talkshow nur für starke Stammspieler. Hochzeit und Nachwuchs ab 22 Jahren.
 - Positive Ereignisse wirken länger: Lob 14 bis 21 Tage, Nominierung 21 bis 30, Werbevertrag 21 bis 28.
 - Neue Ereignisse: Spieler des Monats, eigener Fanclub, Talkshow-Auftritt, Ärger in den sozialen Netzwerken, nachts erwischt (nur bei schwacher Disziplin), Heimweh und Besuch aus der Heimat (nur ausländische Spieler), Mentor (erfahrener Spieler ab 29 mit einem jungen bis 22), neues Auto, Benefizaktion, Kampfansage (Ergänzungsspieler).
+
+## Nachtrag: Ansprachen vor und nach dem Spiel
+
+- Vor jedem Spiel (nach dem Interview) und nach dem Abpfiff (vor dem Interview) geht es in die Kabine. Zur Wahl stehen vier Ansprachen in verschiedenen Tonlagen, dazu „Nichts sagen“.
+- Der Vorrat umfasst rund 30 Ansprachen vor und 25 nach dem Spiel in zwölf Tonlagen (ruhig, taktisch, emotional, fordernd, lobend, vertrauensvoll, locker, stolz, respektvoll, Druck, Geschichte, laut). Manche gibt es nur in passenden Lagen, etwa bei Serien, Unentschieden, Überraschungssiegen oder Tabellenplatz.
+- Lage: Favorit oder Außenseiter (Prognose), Heim oder Auswärts, wichtiges Spiel (Pokal, Play-offs), Serie, letztes Ergebnis, Tabellenspitze oder -ende, Stimmung im Kader, nach dem Spiel das Ergebnis.
+- Wirkung: Moral der ganzen Mannschaft von −4 bis +4, vor dem Spiel für den Spieltag, danach für eine Woche.
+- Gegen Wiederholungen: Die zehn zuletzt gehaltenen Ansprachen werden nicht vorgeschlagen. Derselbe Ton in den letzten drei Ansprachen schwächt die Wirkung (je Wiederholung −0,6 Passung).

@@ -203,6 +203,8 @@ export interface Club {
   spirit?: number;
   /** Medien: Medienklima, gesammelte Interviews für den Pressespiegel, erledigte Interviews */
   media?: import('./league/media.ts').MediaState;
+  /** Ansprachen vor und nach dem Spiel: zuletzt gehaltene (gegen Wiederholungen) */
+  speeches?: import('./league/speech.ts').SpeechLog;
   /** Popularität des Vereins 1–100: Fans, Medien, Sponsoren (fehlt: aus Stadion und Liga) */
   popularity?: number;
   /** Arcade-Spiele im Stadion (Imbiss, Festzelt): Taler, Verbesserungen, Wochenbonus */

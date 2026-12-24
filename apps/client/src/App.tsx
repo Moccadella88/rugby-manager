@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from '
 import {
   MATCH_MINUTES, RATING_KEYS, RuleError, repairLineup, ensureCaptain, setCaptain, saveTemplate, deleteTemplate, applyTemplate, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, venueOf, popularityOf, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
-  isTeam, userSquad, mgrOf, takeJob, makeInterview, answerInterview, addPlayerInterview, interviewDone, type Interview, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, pcHead, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
+  isTeam, userSquad, mgrOf, takeJob, makeInterview, answerInterview, speechContext, speechOptions, giveSpeech, type SpeechContext, type SpeechLine, addPlayerInterview, interviewDone, type Interview, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, pcHead, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 import { LocalMatchClient, SocketMatchClient, type LeagueMatch, type MatchClient } from './net/matchClient.ts';
 import { MatchView, type MatchEnd } from './match/MatchView.tsx';
@@ -22,6 +22,7 @@ import { StatsView } from './league/StatsView';
 import { CareerView } from './league/CareerView.tsx';
 import { StaffView } from './club/StaffView.tsx';
 import { InterviewModal } from './media/InterviewModal.tsx';
+import { SpeechModal } from './media/SpeechModal.tsx';
 import { YouthView } from './finance/YouthView.tsx';
 import { FixturesView, ManagerNav, PreviewView, SeasonView, TableView, drillSessions, type ManagerPage } from './league/LeagueViews.tsx';
 
@@ -192,10 +193,11 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   const matchData = () => ({ ...clubMatchData(club), mods: allMods() });
 
   // Interview vor dem Spiel: erst beantworten, dann geht es los (Spielerinterviews laufen ungesehen in den Pressespiegel)
-  type Go = { kind: 'start'; ticker: boolean; watch: boolean } | { kind: 'sim' };
+  // stage: 1 = Interview erledigt, 2 = Ansprache in der Kabine erledigt
+  type Go = { kind: 'start'; ticker: boolean; watch: boolean; stage: number } | { kind: 'sim'; stage: number };
   const [iv, setIv] = useState<{ iv: Interview; then: Go | null } | null>(null);
   const [go, setGo] = useState<Go | null>(null);
-  useEffect(() => { if (!go) return; const g = go; setGo(null); if (g.kind === 'sim') simulate(true); else start(g.ticker, g.watch, true); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!go) return; const g = go; setGo(null); if (g.kind === 'sim') simulate(g.stage); else start(g.ticker, g.watch, g.stage); }); // eslint-disable-line react-hooks/exhaustive-deps
   /** Liefert true, wenn erst das Interview kommt */
   const preInterview = (then: Go): boolean => {
     if (!due || due.friendly || interviewDone(club, due.id, 'pre')) return false;
@@ -205,11 +207,23 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
     setClub({ ...p.club, mgr: p.mgr }); setGo(then);
     return true;
   };
+  // Ansprache in der Kabine vor und nach dem Spiel
+  const [speech, setSpeech] = useState<{ ctx: SpeechContext; options: SpeechLine[]; score?: string; then: () => void } | null>(null);
+  const openSpeech = (s: Season, c: Club, f: Season['fixtures'][number], kind: 'pre' | 'post', then: () => void, score?: string) => {
+    const ctx = speechContext(s, c, f, kind);
+    setSpeech({ ctx, options: speechOptions(c, ctx, (s.seed ^ hashSeed(f.id + kind) ^ (c.speeches?.ids.length ?? 0)) >>> 0), score, then });
+  };
+  const preSpeech = (then: Go): boolean => {
+    if (!due) return false;
+    openSpeech(season, club, due, 'pre', () => setGo(then));
+    return true;
+  };
   // Für jeden Anstoß eine neue Verbindung mit der aktuellen Aufstellung und dem Trainingsstand
-  const start = (ticker = false, watch = false, asked = false) => {
+  const start = (ticker = false, watch = false, stage = 0) => {
     if (!due) return; // Kick-off nur an Spieltagen
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); setPage('lineup'); return; }
-    if (!asked && preInterview({ kind: 'start', ticker, watch })) return;
+    if (stage < 1 && preInterview({ kind: 'start', ticker, watch, stage: 1 })) return;
+    if (stage < 2 && preSpeech({ kind: 'start', ticker, watch, stage: 2 })) return;
     setError(null);
     const data = matchData(), league = leagueOf();
     const client = import.meta.env.VITE_DEMO || new URLSearchParams(location.search).has('lokal') ? new LocalMatchClient(lineup, minutes, data, league) : new SocketMatchClient(lineup, minutes, data, league);
@@ -224,13 +238,19 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
     if (f && state && !f.result) {
       const s2 = recordUserResult(season, c2, f.id, fixtureResult(f, season.user, state), matchScorers(state));
       setSeason(s2);
-      // Interview nach dem Spiel
+      // Erst die Ansprache in der Kabine, dann das Interview nach dem Spiel
       const f2 = s2.fixtures.find(x => x.id === f.id);
-      if (f2 && !f2.friendly && !interviewDone(c2, f2.id, 'post')) {
-        const r = makeInterview(s2, c2, f2, 'post', (s2.seed ^ hashSeed(f2.id + 'post')) >>> 0);
+      const interview = () => {
+        const { season: s3, club: c3 } = live.current;
+        if (!f2 || f2.friendly || interviewDone(c3, f2.id, 'post')) return;
+        const r = makeInterview(s3, c3, f2, 'post', (s3.seed ^ hashSeed(f2.id + 'post')) >>> 0);
         if ('iv' in r) setIv({ iv: r.iv, then: null });
-        else { const p = addPlayerInterview(c2, c2.mgr, f2.id, 'post', r.item, r.effect); setClub({ ...p.club, mgr: p.mgr }); }
-      }
+        else { const p = addPlayerInterview(c3, c3.mgr, f2.id, 'post', r.item, r.effect); setClub({ ...p.club, mgr: p.mgr }); }
+      };
+      if (f2?.result) {
+        const home = f2.home === s2.user, us = home ? f2.result.h : f2.result.a, them = home ? f2.result.a : f2.result.h;
+        openSpeech(s2, c2, f2, 'post', interview, `${us}:${them}`);
+      } else interview();
       setPopup(s2.events.filter(e => e.id >= season.nextId && e.kind !== 'training'));
       setPage('season');
     } else setPage(mins >= 1 ? 'training' : 'season');
@@ -244,10 +264,11 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   };
 
   /** Eigenes Spiel komplett mit dem Autopiloten berechnen (dauert ein paar Sekunden) */
-  const simulate = (asked = false) => {
+  const simulate = (stage = 0) => {
     if (!due) return;
     try { checkFit(club, lineup); } catch (e) { setError(e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'); return; }
-    if (!asked && preInterview({ kind: 'sim' })) return;
+    if (stage < 1 && preInterview({ kind: 'sim', stage: 1 })) return;
+    if (stage < 2 && preSpeech({ kind: 'sim', stage: 2 })) return;
     setBusy('Das Spiel wird simuliert …');
     setTimeout(() => {
       try {
@@ -347,7 +368,10 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   const ivView = iv && <InterviewModal key={iv.iv.fixture + iv.iv.kind} iv={iv.iv}
     onAnswer={picks => { const c = live.current.club, r = answerInterview(c, c.mgr, iv.iv, picks, season.date); setClub({ ...r.club, mgr: r.mgr }); return r.lines; }}
     onClose={() => { const then = iv.then; setIv(null); if (then) setGo(then); }} />;
-  return <InfoProvider value={infoCtx}>{nav}{body}{drillView}{ivView}<InfoModal target={info} onClose={() => setInfo(null)} /></InfoProvider>;
+  const speechView = speech && <SpeechModal key={speech.ctx.fixture + speech.ctx.kind} ctx={speech.ctx} options={speech.options} score={speech.score}
+    onPick={l => { const { season: s, club: c } = live.current, r = giveSpeech(s, c, l, speech.ctx, (s.seed ^ hashSeed(l.id + speech.ctx.fixture)) >>> 0); live.current = { season: r.season, club: r.club }; setSeason(r.season); setClub(r.club); return r.result; }}
+    onClose={() => { const then = speech.then; setSpeech(null); then(); }} />;
+  return <InfoProvider value={infoCtx}>{nav}{body}{drillView}{ivView}{speechView}<InfoModal target={info} onClose={() => setInfo(null)} /></InfoProvider>;
 }
 
 /** Wochentage (0 = Montag) mit eigenem Spiel in der laufenden Woche */

@@ -1046,3 +1046,8 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 @keyframes cp{from{translate:0 0}to{translate:0 -5px}}
 @media (prefers-reduced-motion:reduce){.celebr *{animation:none!important}}
 .talk-info{margin:6px 0;padding-left:18px;font-size:13px}
+.speech-sit{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.speech-opt i{color:var(--mut,#9aa);font-size:13px}
+.speech-opt small.chip{font-size:11px}
+.chip{display:inline-block;padding:1px 7px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--ln);font-size:12px}
+.speech .pos{color:#7be38b}.speech .neg{color:#ff8a7a}
