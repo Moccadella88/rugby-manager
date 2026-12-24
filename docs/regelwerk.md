@@ -1141,3 +1141,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Der zweitletzte, ebenfalls hinten gebundene Spieler löst sich mit ihm als Anspielstation. Wie bei der 8 gibt es Pass oder Dummy, der Verteidiger muss raten.
 - Alle übrigen Spieler im Maul, auch die bindenden Gegner, fehlen in dieser Phase.
 - Der Autopilot nutzt den Ausbruch gelegentlich (etwa jedes fünfte Mal bei stehendem Maul).
+
+## Nachtrag: Kick-Minispiel, Loop mit Raumgewinn, Mallinie als Abseitslinie
+
+- Kick-Minispiel (selbst gespielt): Bei Penalty aufs Tor und Conversion schwenkt ein Pfeil von links nach rechts und zurück. Antippen oder Leertaste stoppt ihn. Je besser die Kicktechnik, desto langsamer schwenkt er (etwa 0,55 s bis 1,45 s je Schwenk). Je weiter weg, desto stärker wirkt eine Abweichung. Seitenwind versetzt den Ball seitlich, Gegenwind kostet Reichweite. Ein kleiner Rest Streuung bleibt, je weniger Kicktechnik, desto mehr. Im Zuschauen und im Ticker würfelt die Engine wie bisher.
+- Loop: Die übrigen Angreifer laufen während des Spielzugs weiter an, die Abwehr rückt auf und geht in Laufrichtung mit. B zieht nach innen. Fällt die Abwehr darauf herein, gehen ihre Verteidiger mit nach innen, außen davon öffnet sich die Lücke für A. Rückt ein Verteidiger von außen ein, um sie zu schließen, steht ganz außen ein Angreifer frei (Überzahl).
+- Law 15: Liegt der letzte Fuß von Ruck oder Maul auf oder hinter der Mallinie, ist die Mallinie die Abseitslinie. Die Verteidiger weichen deshalb nie ins eigene Malfeld zurück, auch nicht beim Mitlaufen, als Deckung oder wenn ein Maul oder Scrum sie zurückschiebt.

@@ -2,11 +2,12 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, engineMs, BIP_FACTOR, playRate, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, SCRUM_PUSH_MAX, type TickerLine,
-  colorText, dropKickRange, pickGoPartners, eightBreakPartner, maulBreakers, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
+  colorText, dropKickRange, pickGoPartners, eightBreakPartner, maulBreakers, bestKickerOf, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
+import { KickGame } from './KickGame.tsx';
 import { ZOOM_MAX, PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
@@ -586,6 +587,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   // Verkettung am Scrum: Schritt 1 entscheidet, wer den Ball spielt (8 bricht aus oder die 9).
   // Erst mit „9 spielt den Ball“ erscheinen die gewohnten Aktionen der 9 (Pass, Box-Kick, Spielzüge …).
   const [nineFor, setNineFor] = useState<MatchState | null>(null);
+  // Kick-Minispiel für den Penalty aufs Tor: offen für genau diesen Spielstand
+  const [kickPen, setKickPen] = useState<MatchState | null>(null);
   const menu = useMemo(() => {
     if (!state || busy || mode !== 'idle' || !sel.length) return null;
     const e8 = eightBreakPartner(state);
@@ -606,7 +609,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const c = state.carrier;
     switch (id) {
       case 'clear': return setOrders(pruneChain(state, orders.filter(o => !sel.includes(o.player))));
-      case 'goal': case 'drop': case 'pscrum': case 'markset': return send({ type: id });
+      case 'goal': return state.kickGame ? setKickPen(state) : send({ type: 'goal' });
+      case 'drop': case 'pscrum': case 'markset': return send({ type: id });
       case 'c_power': case 'c_step': case 'c_ground': return setOrder({ player: c, type: 'contact', how: id.slice(2) as 'power' | 'step' | 'ground' });
       case 'c_offload': return setMode('offload');
       // Passempfänger fängt im Stand: kein Laufweg
@@ -931,6 +935,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
             {banner && <div key={banner.key} className="banner" onAnimationEnd={() => setBanner(null)}>{banner.text}</div>}
             {callout && ticker && tickGfx && <div key={callout.key} className={`callout ${callout.line.kind}${callout.line.team ? ' ' + callout.line.team : ''}`} onAnimationEnd={() => setCallout(null)}><span aria-hidden="true">{ICON[callout.line.kind]}</span> {callout.line.text}</div>}
             {duel && <DuelOverlay duel={duel} onDone={duelDone.current} />}
+            {state && !busy && !duel && !ticker && state.flags.conv && <KickGame key={'c' + (state.clock?.ms ?? 0)} kind="conv" kicker={findPlayer(state, state.flags.conv.kicker)} from={state.flags.conv.spot} wind={state.wind} onKick={aim => send({ type: 'conv', aim })} />}
+            {state && !busy && !duel && !ticker && kickPen === state && state.flags.pen && <KickGame key={'p' + (state.clock?.ms ?? 0)} kind="pen" kicker={bestKickerOf(state)} from={findPlayer(state, state.flags.pen)} wind={state.wind} onCancel={() => setKickPen(null)} onKick={aim => { setKickPen(null); send({ type: 'goal', aim }); }} />}
           </div>
           {view3d && (
             <div className="v3d-bar">
@@ -967,6 +973,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
               : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>
               : state?.flags.lineoutSet ? lineoutBar()
               : state?.flags.maulOpt ? maulBar()
+              : state?.flags.conv ? <><b>Conversion</b><span className="mt">Stoppe den Pfeil im Kick-Fenster.</span></>
               : mode === 'crossOpt' || mode === 'podOpt' ? playOptions()
               : mode !== 'idle' ? <><span className="mt">{HINT[mode]}</span><button onClick={() => setMode('idle')}>Abbrechen</button></>
               : !menu ? <><span className="mt">Kein Spieler ausgewählt. Klicke einen eigenen Spieler an.</span>{goBtn}</>

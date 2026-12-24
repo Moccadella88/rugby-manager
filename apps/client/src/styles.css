@@ -988,3 +988,16 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 .cap-tag{background:#d9b23a;color:#1a1a10}
 .lu-cap-sel{display:grid;gap:4px;margin:8px 0}
 .game.lu aside > .panel.lu-cap + .panel{margin-top:14px}
+/* Kick-Minispiel */
+.kick-bg{align-items:center}
+.kick-game{align-items:center;text-align:center;user-select:none;-webkit-user-select:none}
+.kick-svg{width:min(420px,100%);height:auto;touch-action:none;cursor:pointer}
+.kick-sky{fill:#1d3b2a}
+.kick-post{stroke:#f4f4f4;stroke-width:4;stroke-linecap:round}
+.kick-arrow{stroke:#ffd34d;stroke-width:4;stroke-linecap:round}
+.kick-tip{fill:#ffd34d}
+.kick-arrow.ok,.kick-tip.ok{stroke:#5fd17a;fill:#5fd17a}
+.kick-arrow.bad,.kick-tip.bad{stroke:#ff6b6b;fill:#ff6b6b}
+.kick-ball{fill:#e9d9b0;stroke:#7a5a2a;stroke-width:1.5}
+.kick-wind line{stroke:#8fd0ff;stroke-width:3}
+.kick-wind polygon{fill:#8fd0ff}

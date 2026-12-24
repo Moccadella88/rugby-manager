@@ -87,11 +87,13 @@ export function ruckFormation(bx: number, by: number, bound?: readonly string[])
   // Abwehrlinie gerade auf Höhe der Abseitslinie (letzter Fuß im Ruck, Law 15)
   // Ein Flügel (geschlossene Seite) bleibt mit dem Schlussmann hinten und deckt das hintere Feld gegen Kicks und Durchbrüche
   const cover = s > 0 ? 'g11' : 'g14';
-  LINE_ORDER.filter(n => !b.includes('g' + n) && 'g' + n !== cover).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + OFFSIDE_GAP, 112), y: ys[i] ?? 35 }; });
-  if (!b.includes('g9')) f.g9 = { x: Math.min(bx + OFFSIDE_GAP + GUARD_DEPTH, 113), y: clamp(by + s * 1.5, 2, 68) };
-  if (!b.includes(cover)) f[cover] = { x: Math.min(bx + COVER_DEPTH, 113), y: clamp(by - s * 6, 8, 62) };
-  f.g15 = { x: Math.min(bx + 24, 114), y: clamp(by + s * Math.max(8, (s > 0 ? 68 - by : by - 2) * 0.45), 8, 62) };
+  LINE_ORDER.filter(n => !b.includes('g' + n) && 'g' + n !== cover).forEach((n, i) => { f['g' + n] = { x: Math.min(bx + OFFSIDE_GAP, TRY), y: ys[i] ?? 35 }; });
+  if (!b.includes('g9')) f.g9 = { x: Math.min(bx + OFFSIDE_GAP + GUARD_DEPTH, TRY), y: clamp(by + s * 1.5, 2, 68) };
+  if (!b.includes(cover)) f[cover] = { x: Math.min(bx + COVER_DEPTH, TRY), y: clamp(by - s * 6, 8, 62) };
+  f.g15 = { x: Math.min(bx + 24, TRY), y: clamp(by + s * Math.max(8, (s > 0 ? 68 - by : by - 2) * 0.45), 8, 62) };
   placeBound(f, bx, by, b.filter(id => id !== 'h9'));
+  // Die Mallinie ist die hinterste Abseitslinie: Die Verteidiger stehen nie dahinter im Malfeld (Law 15)
+  for (const id in f) if (id[0] === 'g' && f[id].x > TRY) f[id] = { x: TRY, y: f[id].y };
   return finish(f);
 }
 
@@ -210,12 +212,12 @@ export function freeKickFormation(kicker: PlayerState, home: PlayerState[]): For
   others.forEach((p, i) => { f[p.id] = spots[i]; });
   if (fb) f[fb.id] = { x: mx - 16, y: 35 };
   const line = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13];
-  line.forEach((n, i) => { f['g' + n] = { x: Math.min(mx + 10, 112), y: 6 + i * (58 / (line.length - 1)) }; });
-  const deep = Math.min(mx + kickRange(kicker) + 12, 112);
+  line.forEach((n, i) => { f['g' + n] = { x: Math.min(mx + 10, TRY), y: 6 + i * (58 / (line.length - 1)) }; });
+  const deep = Math.min(mx + kickRange(kicker) + 12, TRY);
   f.g15 = { x: deep, y: 35 };
   f.g11 = { x: deep - 6, y: 12 };
   f.g14 = { x: deep - 6, y: 58 };
-  f.g10 = { x: Math.min(mx + 26, 112), y: 35 };
+  f.g10 = { x: Math.min(mx + 26, TRY), y: 35 };
   return finish(f);
 }
 
@@ -241,7 +243,7 @@ export function scrumFormation(x: number, y: number, feed: TeamId): Formation {
     f['h' + n] = { x: x - bk[n][0], y: y + o * bk[n][1] };
     f['g' + n] = { x: x + bk[n][0], y: y + o * bk[n][1] };
   }
-  f.g15 = { x: Math.min(x + 22, 114), y: 35 };
+  f.g15 = { x: Math.min(x + 22, TRY), y: 35 };
   return finish(f);
 }
 

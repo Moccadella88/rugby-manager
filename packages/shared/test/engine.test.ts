@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ratingsAt, OFF_MALUS, PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
-  kickBlockChance, pickGoPartners, eightBreakPartner, maulBreakers, maulOutChance, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  kickBlockChance, pickGoPartners, eightBreakPartner, maulBreakers, kickAim, kickResult, aimAt, POST_HALF, maulOutChance, playState, TRY, OWN_TRY, aiRuckFormation, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, OFFSIDE_GAP, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -280,6 +280,24 @@ test('Loop 10-12-10: Nr. 10 bekommt den Ball zurück (oder Knock-on)', () => {
     if (holds[0] === partner.id && holds[1] === 'h10') back++;
   }
   assert.ok(back > 20, `Rückpass in den meisten Spielen angekommen (${back}/40)`);
+});
+
+test('Loop: Linie läuft nach vorn, B zieht nach innen, Verteidiger gehen mit, Lücke außen, Einrücken gibt Überzahl außen', () => {
+  let gap = 0, overlap = 0, fwd = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = tenHasBall(seed);
+    const partner = loopPartners(s).find(p => p.id === 'h12') ?? loopPartners(s)[0];
+    const res = applyCommand(s, { type: 'play', setPlay: { play: 'loop', partner: partner.id } });
+    const l = logs(res.events);
+    if (l.some(t => /öffnet sich eine Lücke/.test(t))) gap++;
+    if (l.some(t => /Überzahl ganz außen/.test(t))) overlap++;
+    // Die übrigen Angreifer stehen nach dem Spielzug weiter vorn
+    const w = s.players.find(p => p.id === 'h13' && p.id !== partner.id);
+    if (w && findPlayer(res.state, w.id).x > w.x + 1) fwd++;
+  }
+  assert.ok(gap > 5, `Lücke ${gap}`);
+  assert.ok(overlap > 0, `Überzahl ${overlap}`);
+  assert.ok(fwd > 20, `Linie läuft an ${fwd}`);
 });
 
 test('Crosslauf: Ball geben, Dummy und Dummy mit Pass nach außen', () => {
@@ -2348,4 +2366,45 @@ test('Scrum: Die einwerfende Mannschaft gewinnt den Großteil ihrer Scrums (Timi
     }
     assert.ok(own / n >= 0.8 && own / n <= 0.98, `${feed}: ${own}/${n}`);
   }
+});
+
+test('Kick-Minispiel: Pfeil schwenkt je nach Kicktechnik langsamer, Wind versetzt, Conversion wartet auf den Kick', () => {
+  const k = { ...findPlayer(started(1), 'h10') };
+  const slow = kickAim({ ...k, rt: { ...k.rt!, tec: 90 } }, { x: 85, y: 35 }, { a: 0, s: 2 });
+  const fast = kickAim({ ...k, rt: { ...k.rt!, tec: 20 } }, { x: 85, y: 35 }, { a: 0, s: 2 });
+  assert.ok(slow.sweepMs > fast.sweepMs + 500, `${slow.sweepMs}/${fast.sweepMs}`);
+  assert.equal(aimAt(0, 1000), -1); assert.equal(aimAt(500, 1000), 0); assert.equal(aimAt(1000, 1000), 1); assert.equal(aimAt(1500, 1000), 0);
+  // Seitenwind nach rechts (y+) versetzt den Ball: mittig gezielt geht er rechts vorbei, links vorgehalten sitzt er
+  const side = kickAim(k, { x: 70, y: 35 }, { a: Math.PI / 2, s: 30 });
+  assert.ok(side.drift > POST_HALF, `${side.drift}`);
+  assert.equal(kickResult(side, 0).ok, false);
+  assert.equal(kickResult(side, -side.drift / side.spread).ok, true);
+  // Conversion: wartet mit kickGame auf den Befehl, mittig getroffen sitzt sie bei Windstille
+  const e = new MatchEngine(structuredClone(started(3)));
+  e.s.kickGame = true; e.s.wind = { a: 0, s: 0 };
+  const h = e.s.score.h;
+  e.act(() => e.tryScored(findPlayer(e.s, 'h11'), false));
+  e.finish();
+  assert.ok(e.s.flags.conv, 'wartet auf die Conversion');
+  assert.throws(() => applyCommand(e.s, { type: 'turn', orders: [] }), RuleError);
+  const ok = applyCommand(e.s, { type: 'conv', aim: 0 });
+  assert.equal(ok.state.score.h, h + 7);
+  assert.ok(!ok.state.flags.conv);
+  const miss = applyCommand(e.s, { type: 'conv', aim: 1 });
+  assert.equal(miss.state.score.h, h + 5);
+  // Ohne Minispiel (Autopilot) wird gewürfelt
+  assert.ok(applyCommand(e.s, { type: 'conv' }).state.score.h >= h + 5);
+});
+
+test('Mallinie ist die Abseitslinie: Die Abwehr weicht an der eigenen Mallinie nie ins Malfeld zurück', () => {
+  for (const bx of [104, 107, 109]) {
+    const e = new MatchEngine(structuredClone(started(4)));
+    e.act(() => e.reform(bx, 30, ['h4', 'h5', 'g4']));
+    e.finish();
+    const deep = e.s.players.filter(p => p.team === 'g' && !p.off && p.x > TRY + 0.01);
+    assert.deepEqual(deep.map(p => `${p.n}@${p.x.toFixed(1)}`), [], `Ruck bei ${bx}`);
+  }
+  // Heim verteidigt die eigene Mallinie genauso
+  const f = aiRuckFormation(13, 40, ['h4']);
+  assert.ok(Object.entries(f).filter(([id]) => id[0] === 'h').every(([, v]) => v.x >= OWN_TRY), JSON.stringify(f));
 });

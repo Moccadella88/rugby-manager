@@ -6,6 +6,7 @@
  * Ereignisse nur noch als Animation ab. Gewürfelt wird ausschließlich hier, auf dem Server.
  */
 import { kickSideMalus, passSideMalus } from './sides.ts';
+import { POST_HALF, bestKickerOf, kickAim, kickResult } from './kickgame.ts';
 import {
   ARM, H, HALFWAY, HIGH_TACKLE_CHANCE, MARK_LINE, OPP_22, OWN_POSTS, OWN_TRY, POSTS, REACT, RUCK_FOUL_CHANCE, TRY, W, YELLOW_CHANCE, YELLOW_PHASES, RED_OFF, RED_SHARE,
 } from '../constants.ts';
@@ -313,6 +314,7 @@ export class MatchEngine {
     if (f.letGo && cmd.type !== 'letgo' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Entscheide zuerst: Ball fangen oder ins Aus gehen lassen.');
     if (f.deadChoice && cmd.type !== 'deadball' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Wähle zuerst: Scrum am Abstoßpunkt oder 22-m-Drop-out.');
     if (f.shortKo && cmd.type !== 'shortko' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Wähle zuerst: Ball spielen, Scrum oder Kick-off wiederholen.');
+    if (f.conv && cmd.type !== 'conv' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Tritt zuerst die Conversion.');
     if (f.notice && cmd.type !== 'ack' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError('Bestätige zuerst die Entscheidung des Schiedsrichters.');
     if (f.restart && cmd.type !== 'restart' && cmd.type !== 'tactic' && cmd.type !== 'sub') throw new RuleError(f.restart.kind === 'kickoff' ? 'Wähle zuerst das Ziel des Kick-offs.' : 'Wähle zuerst das Ziel des Drop-outs.');
     switch (cmd.type) {
@@ -471,8 +473,14 @@ export class MatchEngine {
       }
       case 'goal':
         if (!homeBall || f.pen !== c.id) throw new RuleError('Kein Penalty.');
-        this.act(() => this.goalKick(c, 'pen'));
+        this.act(() => this.goalKick(c, 'pen', false, cmd.aim));
         return;
+      case 'conv': {
+        const cv = f.conv;
+        if (!cv) throw new RuleError('Gerade gibt es keine Conversion.');
+        this.act(() => this.convKick(this.P(cv.kicker), cv.spot, cmd.aim));
+        return;
+      }
       case 'drop':
         if (!homeBall || f.pen || f.fk || f.contact || dist(c, POSTS) > dropKickRange(c) || c.x >= TRY) throw new RuleError(`Drop-Goal ist hier nicht möglich (Reichweite Nr. ${c.n}: ${dropKickRange(c)} m).`);
         this.act(() => this.goalKick(c, 'drop'));
@@ -526,7 +534,7 @@ export class MatchEngine {
     if (f.scrumOpen) { f.scrumOpen = null; this.openScrum(); }
     this.prevPods = f.pods ?? null;
     this.drawn = new Map();
-    f.scrumPushes = null; f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.ground = null; f.quickThrow = null; f.ruckAt = null;
+    f.scrumPushes = null; f.mark = null; f.fk = null; f.fkMark = null; f.pen = null; f.penWhy = null; f.contact = null; f.pods = null; f.edge = 0; f.bound = null; f.ruckDef = null; f.lineoutSet = null; f.maulOpt = null; f.conv = null; f.ground = null; f.quickThrow = null; f.ruckAt = null;
     fn();
     // Law 18: Hat Heim den Ball selbst in die eigene 22 (oder Hälfte) gebracht?
     const after = this.homeBallX();
@@ -833,7 +841,7 @@ export class MatchEngine {
     for (const p of this.s.players) {
       if (p.off && p.off < RED_OFF && --p.off === 0) {
         const b = this.s.ball.held ? this.P(this.s.ball.held) : this.s.ball;
-        p.x = clamp(b.x + 12, 1, 115); p.y = clamp(p.lane || 35, 2, 68);
+        p.x = clamp(b.x + 12, 1, TRY); p.y = clamp(p.lane || 35, 2, 68);
         this.ev.push({ type: 'off', id: p.id, off: 0, x: p.x, y: p.y });
         this.log(`Gast Nr. ${p.n} ${p.name} kehrt nach der Gelben Karte zurück.`);
       }
@@ -1286,7 +1294,7 @@ export class MatchEngine {
     const atk = this.markTargets('h', ruckPt, homeAt).filter(a => a.id !== half.id && !hBound.includes(a.id));
     for (const [gid, m] of this.manMatch(gLine.map(p => ({ ...p, y: f[p.id]?.y ?? p.y })) as PlayerState[], atk, ruckPt)) {
       const slot = f[gid];
-      if (slot) f[gid] = { x: Math.max(slot.x, m.x + 2), y: clamp(m.y, 2, 68) };
+      if (slot) f[gid] = { x: Math.min(TRY, Math.max(slot.x, m.x + 2)), y: clamp(m.y, 2, 68) };
     }
     this.tiredOffside('g', clamp(bx, 14, 100), clamp(by, 8, 62), f, new Set(gBound));
     // Pods: wer auf den Pod-Plätzen steht, bildet den Pod (Führer zuerst)
@@ -1448,7 +1456,7 @@ export class MatchEngine {
   }
 
   /** Straftritt aufs Tor oder Drop-Goal: Mindestwert nach Entfernung, Winkel und Wind. */
-  goalKick(c: PlayerState, kind: 'pen' | 'drop', stand = false): void {
+  goalKick(c: PlayerState, kind: 'pen' | 'drop', stand = false, aim?: number): void {
     let k = c;
     if (kind === 'pen') {
       k = this.bestKicker('h');
@@ -1457,6 +1465,7 @@ export class MatchEngine {
         this.hold(k.id);
       }
     }
+    if (aim !== undefined && kind === 'pen') return this.aimedGoal(k, aim);
     const gw = goalWind(this.s.wind, k), d = dist(k, POSTS), side = Math.abs(k.y - 35);
     const diff = 2 + Math.floor(d / 10) + Math.floor(side / 12) + (kind === 'drop' ? 1 : 0) + gw.pen;
     const r = this.duel({
@@ -1476,6 +1485,38 @@ export class MatchEngine {
       return this.kickoff(false);
     }
     this.log(`${name} verfehlt.`, 'bad');
+    this.log('Der Ball ist im Malfeld tot: 22-m-Drop-out für Gast (Law 21).');
+    return this.dropOut('g');
+  }
+
+  /** Kick-Minispiel: Ergebnis aus der Pfeilstellung, dem Wind und etwas Streuung (je weniger Kicktechnik, desto mehr). */
+  aimedKick(k: PlayerState, from: Vec, aim: number): { ok: boolean; text: string; to: Vec } {
+    const a = kickAim(k, from, this.s.wind), tec = k.rt?.tec ?? ((k.tec ?? 1.5) / 3) * 100;
+    const noise = (this.rnd() - 0.5) * (1 - tec / 100) * 1.2;
+    const r = kickResult(a, aim, noise);
+    const side = r.off < 0 ? 'links' : 'rechts';
+    const text = r.short ? `zu kurz (${Math.round(a.dist)} m, Reichweite ${Math.round(a.reach)} m)`
+      : r.ok ? `${Math.abs(r.off) < 0.6 ? 'genau mittig' : `${Math.abs(r.off).toFixed(1)} m ${side} der Mitte`} zwischen die Stangen`
+      : `${(Math.abs(r.off) - POST_HALF).toFixed(1)} m ${side} vorbei`;
+    this.log(`Kick-Minispiel: Pfeil ${aim < -0.05 ? 'links' : aim > 0.05 ? 'rechts' : 'mittig'} gestoppt, Wind versetzt ${Math.abs(a.drift) < 0.2 ? 'kaum' : `${Math.abs(a.drift).toFixed(1)} m nach ${a.drift < 0 ? 'links' : 'rechts'}`}: ${text}.`, r.ok ? 'ok' : 'bad');
+    // Blick zum Tor (+x): links = kleineres y
+    const y = clamp(POSTS.y + r.off, POSTS.y - 12, POSTS.y + 12);
+    return { ok: r.ok, text, to: { x: r.short ? TRY - 3 : TRY + 1.5, y } };
+  }
+
+  /** Penalty aufs Tor im Kick-Minispiel */
+  aimedGoal(k: PlayerState, aim: number): void {
+    const r = this.aimedKick(k, k, aim), d = dist(k, POSTS);
+    this.anim(700 + d * 15, [], { to: r.to, h: r.to.x > TRY ? 2 : 0.5 });
+    if (r.ok) {
+      this.s.score.h += 3; this.scoreEv();
+      this.banner('+3 PENALTY');
+      this.log(`Penalty von Nr. ${k.n} ${k.name} sitzt. +3`, 'ok');
+      this.wait(900);
+      return this.kickoff(false);
+    }
+    this.log('Penalty verfehlt.', 'bad');
+    if (r.to.x < TRY) { this.log('Der Ball landet vor der Mallinie im Feld: Gast nimmt auf und spielt weiter.'); return this.turnover(r.to.x, r.to.y, 'Der Penalty ist zu kurz.', true); }
     this.log('Der Ball ist im Malfeld tot: 22-m-Drop-out für Gast (Law 21).');
     return this.dropOut('g');
   }
@@ -1584,8 +1625,15 @@ export class MatchEngine {
    * rücken nach, die Verteidiger weichen mit ihrer Abseitslinie (hinterster Fuß, Law 16/19) zurück.
    */
   shiftAll(dx: number, ease?: Ease): void {
-    const held = this.s.ball.held ? this.P(this.s.ball.held) : null;
-    this.anim(Math.max(500, Math.abs(dx) * 140), this.s.players.filter(p => !p.off).map(p => [p, inField({ x: p.x + dx, y: p.y })] as [PlayerState, Vec]),
+    const held = this.s.ball.held ? this.P(this.s.ball.held) : null, ball = { x: this.s.ball.x, y: this.s.ball.y };
+    // Die weichenden Verteidiger abseits des Pakets gehen höchstens bis auf die eigene Mallinie zurück (Abseitslinie)
+    const back = dx > 0 ? 'g' : 'h';
+    const to = (p: PlayerState): Vec => {
+      const x = p.x + dx;
+      if (p.team !== back || dist(p, ball) < 5) return inField({ x, y: p.y });
+      return inField({ x: back === 'g' ? Math.min(x, Math.max(p.x, TRY)) : Math.max(x, Math.min(p.x, OWN_TRY)), y: p.y });
+    };
+    this.anim(Math.max(500, Math.abs(dx) * 140), this.s.players.filter(p => !p.off).map(p => [p, to(p)] as [PlayerState, Vec]),
       held ? undefined : { to: { x: this.s.ball.x + dx, y: this.s.ball.y }, h: 0 }, ease);
     if (held) this.hold(held.id);
   }
@@ -1721,9 +1769,7 @@ export class MatchEngine {
 
   /** Bester Kicker eines Teams auf dem Feld (Kicken, Kicktechnik, Kraft). Er führt Standard-Kicks aus, außer nach einem Mark. */
   bestKicker(team: TeamId): PlayerState {
-    const score = (p: PlayerState) => p.kck * 2 + (p.tec ?? 0) + p.str * 0.5;
-    const on = this.team(team).filter(p => !p.off);
-    return on.reduce((a, b) => (score(b) > score(a) ? b : a), on[0] ?? this.P(team + '10'));
+    return bestKickerOf(this.s, team);
   }
 
   /** Formation mit dem Kicker auf dem Platz der Nr. 10 (die 10 tauscht mit ihm). */
@@ -2180,7 +2226,7 @@ export class MatchEngine {
       if (dr && (!tk || g !== tk.def) && !chasers.includes(g)) { plans.set(g.id, inField(stepToward(g, dr, g.spd * E))); continue; }
       if (tk && g === tk.def) { const d = dist(g, stop) || 1; t = { x: stop.x + ((g.x - stop.x) / d) * ARM, y: stop.y + ((g.y - stop.y) / d) * ARM }; }
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
-      else if (g === guard) t = stepToward(g, { x: clamp(stop.x + 2.5 * dir, 4, 116), y: clamp(stop.y + (35 - stop.y > 0 ? 1.5 : -1.5), 3, 67) }, (g.spd + 1) * E);
+      else if (g === guard) t = stepToward(g, { x: clamp(stop.x + 2.5 * dir, OWN_TRY, TRY), y: clamp(stop.y + (35 - stop.y > 0 ? 1.5 : -1.5), 3, 67) }, (g.spd + 1) * E);
       else if (g.n === 15) {
         // Schlussmann: Er bleibt als letzter Mann im Rückraum (Durchbrüche, Kicks). Ist die Linie durchbrochen (kein Mitspieler
         // mehr zwischen Ball und Mallinie) oder kommt der Läufer auf 12 m heran, rückt er auf und tackelt, statt im Malfeld zu warten
@@ -2189,12 +2235,12 @@ export class MatchEngine {
         if (!ahead || depth < 12) t = stepToward(g, e, g.spd * E);
         else t = stepToward(g, { x: clamp(e.x + 20 * dir, OWN_TRY + 2, TRY - 2), y: (35 + e.y) / 2 }, g.spd * E);
       }
-      else if (g === cover) t = stepToward(g, { x: clamp(e.x + COVER_DEPTH * dir, 4, 116), y: clamp(g.y * 0.7 + e.y * 0.3, 6, 64) }, g.spd * E);
+      else if (g === cover) t = stepToward(g, { x: clamp(e.x + COVER_DEPTH * dir, OWN_TRY, TRY), y: clamp(g.y * 0.7 + e.y * 0.3, 6, 64) }, g.spd * E);
       else {
         const m = marks.get(g.id);
         // Gegenüber bleiben: vor dem eigenen Mann, nicht hinter der Linie des Ballträgers
-        t = m ? stepToward(g, { x: clamp(dir > 0 ? Math.max(m.x, e.x) + 2.5 : Math.min(m.x, e.x) - 2.5, 7, 113), y: m.y }, g.spd * E)
-          : stepToward(g, { x: clamp(e.x + 6 * dir, 7, 113), y: g.lane * 0.7 + e.y * 0.3 }, g.spd * E);
+        t = m ? stepToward(g, { x: clamp(dir > 0 ? Math.max(m.x, e.x) + 2.5 : Math.min(m.x, e.x) - 2.5, OWN_TRY, TRY), y: m.y }, g.spd * E)
+          : stepToward(g, { x: clamp(e.x + 6 * dir, OWN_TRY, TRY), y: g.lane * 0.7 + e.y * 0.3 }, g.spd * E);
       }
       plans.set(g.id, inField(t));
     }
@@ -2375,7 +2421,7 @@ export class MatchEngine {
         const dd = dist(g, c);
         const t = i < 2
           ? (dd > 2.5 ? stepToward(g, c, Math.min(g.spd * E, dd - 2.5)) : { x: g.x, y: g.y })
-          : stepToward(g, { x: Math.min(c.x + 6, 113), y: g.lane * 0.7 + c.y * 0.3 }, g.spd * E);
+          : stepToward(g, { x: Math.min(c.x + 6, TRY), y: g.lane * 0.7 + c.y * 0.3 }, g.spd * E);
         mv.push([g, inField(t)]);
       });
       this.anim(500, mv);
@@ -2600,21 +2646,47 @@ export class MatchEngine {
     }
   }
 
-  /** Loop (z. B. 10-12-10): A passt auf B, läuft hinter ihm herum und bekommt den Ball außen zurück. */
+  /**
+   * Loop (z. B. 10-12-10): A passt auf B, läuft hinter ihm herum und bekommt den Ball außen zurück.
+   * Die ganze Linie läuft dabei weiter nach vorn, die Abwehr rückt auf. B zieht nach innen; fällt sein Gegenspieler
+   * darauf herein, geht er mit nach innen und öffnet außen von sich eine Lücke für A. Rückt von außen ein weiterer
+   * Verteidiger ein, um die Lücke zu schließen, entsteht ganz außen eine Überzahl.
+   */
   loopPlay(a: PlayerState, b: PlayerState): void {
     const sg = Math.sign(b.y - a.y) || 1;
     this.banner('LOOP');
     this.log(`Spielzug Loop: Nr. ${a.n} ${a.name} passt auf Nr. ${b.n} ${b.name} und läuft um ihn herum (${a.n}-${b.n}-${a.n}).`);
-    const behind = inField({ x: b.x - 1.6, y: b.y });
-    if (!this.quickPass(a, b, { x: b.x, y: b.y }, [[a, behind]], 'Loop: erster Pass')) return;
-    const bF = inField({ x: b.x + 1.5, y: b.y }), outside = inField({ x: bF.x - 0.6, y: bF.y + sg * 3.5 });
-    // B greift die Linie an und bindet seine Gegenspieler, A kommt außen herum
+    // Die übrigen Angreifer der Linie laufen weiter an, die Abwehr rückt auf
+    const line = this.team('h').filter(p => !p.off && p !== a && p !== b && !this.bound.has(p.id) && p.x <= b.x + 3 && Math.abs(p.x - b.x) < 15 && Math.abs(p.y - b.y) < 30);
+    const defs = this.team('g').filter(g => !g.off && !this.bound.has(g.id) && Math.abs(g.x - b.x) < 12);
+    const fwd = (p: PlayerState, d: number): [PlayerState, Vec] => [p, inField({ x: p.x + d, y: p.y })];
+    const behind = inField({ x: b.x - 0.6, y: b.y });
+    if (!this.quickPass(a, b, { x: b.x + 1, y: b.y }, [[a, behind], ...line.map(p => fwd(p, 1.5))], 'Loop: erster Pass')) return;
+    // B greift an und zieht nach innen, A kommt außen herum in den Raum hinter Bs Gegenspieler
+    const bF = inField({ x: b.x + 2, y: b.y - sg * 2 });
     const won = this.readDuel('Spielzug: Loop', `Nr. ${a.n} + Nr. ${b.n}`, a.pas + 1 + this.drillBonus('h', 'set'), bF);
     const bit = won ? this.biters([bF, bF]) : new Set<string>();
-    this.anim(550, [[b, bF], [a, outside], ...this.biteMoves(bit, [bF])]);
-    if (won) this.log(`Die Abwehr stürzt sich auf Nr. ${b.n}: ${bit.size} Verteidiger gebunden.`, 'ok');
+    // Die Lücke liegt außen von den mitgehenden Verteidigern
+    const gapY = won && bit.size ? [...bit].map(id => this.P(id).y).reduce((m, y) => (sg > 0 ? Math.max(m, y) : Math.min(m, y)), b.y) + sg * 2.5 : b.y + sg * 3;
+    const outside = inField({ x: bF.x - 0.4, y: gapY });
+    const moves: [PlayerState, Vec][] = [[b, bF], [a, outside], ...this.biteMoves(bit, [bF]), ...line.map(p => fwd(p, 2))];
+    for (const g of defs) if (!bit.has(g.id)) moves.push([g, inField({ x: g.x - 1.2, y: g.y - sg * 0.6 })]);
+    this.anim(600, moves);
+    if (won) { this.hole = gapY; this.log(`Nr. ${b.n} zieht nach innen, ${bit.size} Verteidiger gehen mit: außen davon öffnet sich eine Lücke für Nr. ${a.n}.`, 'ok'); }
     if (!this.quickPass(b, a, { x: a.x, y: a.y }, [], 'Loop: Rückpass')) return;
-    this.carryRun(a, inField({ x: a.x + a.spd, y: a.y + sg * 1.5 }), bit, [[b, inField({ x: b.x + 2, y: b.y })]]);
+    // Rückt von außen ein Verteidiger ein, um die Lücke zu schließen, steht ganz außen ein Angreifer frei
+    if (won) {
+      const outDef = this.team('g').filter(g => !g.off && !bit.has(g.id) && !this.bound.has(g.id) && (g.y - a.y) * sg > 0 && Math.abs(g.x - a.x) < 15)
+        .sort((p, q) => dist(p, a) - dist(q, a))[0];
+      const outAtk = this.team('h').filter(p => !p.off && p !== a && p !== b && (p.y - a.y) * sg > 2 && Math.abs(p.x - a.x) < 12);
+      if (outDef && dist(outDef, a) < outDef.spd * 1.6 && this.rnd() < 0.6) {
+        const into = inField(stepToward(outDef, { x: a.x + 1.5, y: a.y }, Math.min(outDef.spd * 0.6, Math.max(0, dist(outDef, a) - 1.2))));
+        this.anim(400, [[outDef, into], ...outAtk.map(p => [p, inField({ x: p.x + 2, y: p.y + sg * 0.5 })] as [PlayerState, Vec])]);
+        const free = outAtk.length ? outAtk.reduce((m, p) => ((p.y - m.y) * sg > 0 ? p : m)) : null;
+        this.log(`${this.s.teamNames.g} Nr. ${outDef.n} rückt von außen ein, um die Lücke zu schließen${free ? `: Überzahl ganz außen, Nr. ${free.n} ${free.name} steht frei!` : '.'}`, 'ok');
+      }
+    }
+    this.carryRun(a, inField({ x: a.x + a.spd, y: a.y + sg * 1.5 }), bit, [[b, inField({ x: b.x + 2, y: b.y - sg * 0.5 })]]);
   }
 
   /** Crosslauf: B kreuzt hinter A; A gibt ab, täuscht nur an und läuft selbst oder täuscht an und passt nach außen. */
@@ -4092,6 +4164,24 @@ export class MatchEngine {
     this.anim(1100, this.formationMoves(f), { to: spot, h: 0 });
     const gw = goalWind(this.s.wind, spot), off = Math.abs(gy - 35), diff = 4 + Math.floor(off / 9) + gw.pen;
     this.log(`Conversion in Linie mit der Ablage, ${Math.round(off)} m neben der Mitte. ${windText(this.s.wind, screenFlip(this.s))}`);
+    this.hold(k.id);
+    if (this.s.kickGame) { this.s.flags.conv = { kicker: k.id, spot }; this.log('Du trittst die Conversion selbst: Stoppe den Pfeil.'); return; }
+    return this.convKick(k, spot);
+  }
+
+  /** Conversion treten: mit Pfeilstellung aus dem Kick-Minispiel oder gewürfelt */
+  convKick(k: PlayerState, spot: Vec, aim?: number): void {
+    this.s.flags.conv = null;
+    const gw = goalWind(this.s.wind, spot), off = Math.abs(spot.y - 35), diff = 4 + Math.floor(off / 9) + gw.pen;
+    if (aim !== undefined) {
+      const a = this.aimedKick(k, spot, aim);
+      this.anim(420, [[k, { x: spot.x - 0.7, y: spot.y - 0.4 }]], undefined, 'in');
+      this.anim(950, [], { to: a.to, h: a.to.x > TRY ? 2.2 : 0.5 });
+      if (a.ok) { this.s.score.h += 2; this.scoreEv(); this.stat('h', 'conversions'); this.banner('+2 CONVERSION'); }
+      this.log(a.ok ? 'Conversion erfolgreich. +2' : 'Conversion verfehlt.', a.ok ? 'ok' : undefined);
+      this.wait(700);
+      return this.kickoff(false);
+    }
     const r = this.duel({
       title: 'Conversion', pa: k,
       a: { who: `Nr. 10 ${k.name}`, stat: 'Kicken', bonus: k.kck },

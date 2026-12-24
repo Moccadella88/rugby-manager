@@ -11,6 +11,9 @@ const DIVE_MS = 900;
  * 3D-Wiederholung eines Versuchs: die letzten Sekunden davor mit Kamerafahrt, am Ende in Zeitlupe.
  * Wird erst geladen, wenn man sie öffnet (three.js ist ein eigenes Paket).
  */
+/** Pause am Ende der Wiederholung, bevor sie sich schließt */
+const AUTO_CLOSE_MS = 1500;
+
 export default function Replay3D({ clips, start, onClose, auto, onAuto }: { clips: Clip[]; start: number; onClose: () => void; auto?: boolean; onAuto?: (v: boolean) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [ci, setCi] = useState(Math.min(Math.max(start, 0), clips.length - 1));
@@ -76,6 +79,12 @@ export default function Replay3D({ clips, start, onClose, auto, onAuto }: { clip
   }, [onClose]);
 
   const done = pos >= total - 1;
+  // Durchgelaufen: kurz stehen lassen, dann schließt sich die Wiederholung von selbst und das Spiel geht weiter
+  useEffect(() => {
+    if (!done || paused || !total) return;
+    const t = setTimeout(onClose, AUTO_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [done, paused, total, onClose]);
   return (
     <div className="r3d" role="dialog" aria-modal="true" aria-label="3D-Wiederholung">
       <div className="r3d-top">

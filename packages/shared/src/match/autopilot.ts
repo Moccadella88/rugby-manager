@@ -34,6 +34,7 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (f.deadChoice) return { type: 'deadball', pick: 'scrum' };
   if (f.shortKo) return { type: 'shortko', pick: f.shortKo.catcher ? 'play' : 'scrum' };
   if (f.restart) { const k = findPlayer(s, f.restart.kicker); return { type: 'restart', x: k.x + 25, y: 35 + (r.next() - 0.5) * 30 }; }
+  if (f.conv) return { type: 'conv' };
   if (f.maulOpt) {
     // Steht der Maul, bricht hinten manchmal der letzte Spieler mit einem Partner aus (Law 16)
     if (maulBreakers(s, f.maulOpt) && r.next() < 0.2) return { type: 'maul', push: false, brk: { option: r.next() < 0.5 ? 'pass' : 'dummy', dir: r.next() < 0.5 ? -1 : 1 } };

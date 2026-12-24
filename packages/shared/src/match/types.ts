@@ -52,6 +52,8 @@ export interface MatchFlags {
   phaseNo?: number;
   /** Heim hat die Gasse gewonnen und den Ball im Maul: weiter schieben oder Ball zur 9 */
   maulOpt?: MaulState | null;
+  /** Conversion wartet auf den Kick (Kick-Minispiel): Kicker und Abstoßpunkt */
+  conv?: { kicker: string; spot: Vec } | null;
   /** Heim tritt Kick-off oder 22-m-Drop-out: wartet auf das Ziel */
   restart?: { kind: 'kickoff' | 'dropout'; kicker: string } | null;
   /**
@@ -212,6 +214,8 @@ export interface MatchState {
   crowd?: Crowd;
   /** Jedes Scrum nach einem Fehler erst mit Begründung zeigen und bestätigen lassen (wie beim Penalty) */
   scrumNotice?: boolean;
+  /** Selbst gespielt: Penalty und Conversion als Kick-Minispiel (Pfeil stoppen), sonst würfelt die Engine */
+  kickGame?: boolean;
   /** Seitenwahl: swap = Heim spielt in der 1. Halbzeit auf das andere Tor (Bildschirm gespiegelt); first = wer die 1. Halbzeit anstößt */
   ends?: { swap: boolean; first: TeamId };
   /** Wind zu Spielbeginn aus Sicht des Bildschirms (ungespiegelt), für die Seitenwahl */
@@ -297,7 +301,10 @@ export type Command =
   | { type: 'kickoff'; toss?: TossChoice }
   | { type: 'turn'; orders: Order[] }
   /** Straftritt aufs Tor */
-  | { type: 'goal' }
+  /** aim: Pfeilstellung -1 … 1 aus dem Kick-Minispiel (ohne: Würfel) */
+  | { type: 'goal'; aim?: number }
+  /** Conversion treten (Kick-Minispiel: aim -1 … 1, ohne: Würfel) */
+  | { type: 'conv'; aim?: number }
   | { type: 'drop' }
   /** Gedränge statt Straftritt */
   | { type: 'pscrum' }
