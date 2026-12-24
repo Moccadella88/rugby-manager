@@ -436,6 +436,8 @@ export class PitchRenderer {
       sp = { c, ring, body, txt };
       this.sprites.set(id, sp);
     }
+    const sh = String((p as { shirt?: number }).shirt ?? p.n);
+    if (sp.txt.text !== sh) sp.txt.text = sh;
     const R = this.R, home = p.team === 'h', b = sp.body;
     b.clear();
     b.beginFill(0x000000, 0.28); b.drawEllipse(R * 0.15, R * 0.3, R, R * 0.85); b.endFill();

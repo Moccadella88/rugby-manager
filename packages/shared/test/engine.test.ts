@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ratingsAt, OFF_MALUS, PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
-  kickBlockChance, pickGoPartners, eightBreakPartner, maulBreakers, kickAim, kickResult, aimAt, POST_HALF, maulOutChance, playState, TRY, OWN_TRY, aiRuckFormation, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  kickBlockChance, pickGoPartners, eightBreakPartner, maulBreakers, kickAim, kickResult, aimAt, POST_HALF, talkEffect, maulOutChance, playState, TRY, OWN_TRY, aiRuckFormation, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, OFFSIDE_GAP, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -1267,7 +1267,8 @@ test('Taktik: Blitz als Grundeinstellung, Tiefe der Backs und Ruck-Tempo', () =>
     e.finish();
     if (e.s.flags.ruckDef?.kind !== 'ruck') continue;
     const res = applyCommand(e.s, { type: 'commit', n: 0 });
-    if (res.events.some(x => x.type === 'banner' && x.text === 'BLITZ')) blitzed++;
+    if (res.state.blitzSeen === 1) blitzed++;
+    assert.ok(!res.events.some(x => x.type === 'banner' && x.text === 'BLITZ'), 'Blitz ist Taktik, kein Banner');
   }
   assert.ok(blitzed > 0);
 });
@@ -2407,4 +2408,70 @@ test('Mallinie ist die Abseitslinie: Die Abwehr weicht an der eigenen Mallinie n
   // Heim verteidigt die eigene Mallinie genauso
   const f = aiRuckFormation(13, 40, ['h4']);
   assert.ok(Object.entries(f).filter(([id]) => id[0] === 'h').every(([, v]) => v.x >= OWN_TRY), JSON.stringify(f));
+});
+
+test('Positionstausch auf dem Feld: zwei eigene Spieler tauschen Platz, Werte und Note, ohne Wechsel zu verbrauchen', () => {
+  const s = started(5);
+  const a0 = { ...findPlayer(s, 'h10') }, b0 = { ...findPlayer(s, 'h15') };
+  s.stats = { ...(s.stats ?? {}), players: { ...(s.stats?.players ?? {}), h10: { tries: 1 } as never } } as never;
+  const r = applyCommand(s, { type: 'swap', a: 'h10', b: 'h15' }).state;
+  const e = new MatchEngine(structuredClone(r));
+  e.act(() => e.applySubs());
+  const a = findPlayer(e.s, 'h10'), b = findPlayer(e.s, 'h15');
+  assert.equal(a.name, b0.name); assert.equal(b.name, a0.name);
+  assert.equal(a.kck, b0.kck); assert.equal(a.n, 10); assert.equal(b.pos, b0.pos);
+  assert.equal((e.s.stats?.players?.h15 as { tries?: number })?.tries, 1);
+  assert.equal((e.s.subs ?? []).length, 0);
+  assert.throws(() => applyCommand(s, { type: 'swap', a: 'h10', b: 'g10' }), RuleError);
+});
+
+test('Kabine zur Halbzeit: Spiel wartet auf die Ansprache, passende Ansprache gibt Moral, unpassende kostet', () => {
+  assert.equal(talkEffect('praise', { score: { h: 20, g: 3 } }).step, 1);
+  assert.equal(talkEffect('angry', { score: { h: 20, g: 3 } }).step, -1);
+  assert.equal(talkEffect('fire', { score: { h: 3, g: 20 } }).step, 1);
+  assert.equal(talkEffect('calm', { score: { h: 3, g: 20 } }).step, -1);
+  assert.equal(talkEffect('praise', { score: { h: 10, g: 10 } }).step, 0);
+  const e = new MatchEngine(structuredClone(started(6)));
+  e.s.locker = true; e.s.score = { h: 3, g: 20 };
+  e.s.clock!.ms = (e.s.clock!.minutes * 60_000) / 2 + 1;
+  e.act(() => e.deadBallClock());
+  e.finish();
+  assert.ok(e.s.flags.halftime);
+  assert.throws(() => applyCommand(e.s, { type: 'turn', orders: [] }), RuleError);
+  const ok = applyCommand(e.s, { type: 'halftime', talk: 'fire' }).state;
+  assert.ok(!ok.flags.halftime);
+  assert.equal(ok.talk?.h, 0.5);
+  assert.equal(applyCommand(e.s, { type: 'halftime', talk: 'calm' }).state.talk?.h, -0.5);
+  assert.equal(applyCommand(e.s, { type: 'halftime' }).state.talk, undefined);
+});
+
+test('Rückennummer: Der Einwechselspieler behält seine Nummer auf dem Platz (die 19 für die 5)', () => {
+  const s = createMatch({ id: 't', seed: 3, teams: { h: lineupToTeam(SAMPLE_SQUADS.h), g: lineupToTeam(SAMPLE_SQUADS.g) } });
+  const b = s.bench!.h.find(x => x.n === 19) ?? s.bench!.h[0];
+  const e = new MatchEngine(structuredClone(s));
+  e.s.pendingSubs = [{ slot: 'h5', bench: b.id }];
+  e.act(() => e.applySubs());
+  const l = logs(e.finish());
+  const p = findPlayer(e.s, 'h5');
+  assert.equal(p.n, 5);
+  assert.equal(p.shirt, b.n);
+  assert.ok(l.some(t => t.includes(`Nr. ${b.n} ${b.name} kommt für Nr. 5`)), l.join(' / '));
+  // Ausgewechselter behält auf der Bankliste seine Nummer
+  assert.equal(e.s.bench!.h.find(x => x.out)?.shirt, 5);
+});
+
+test('Blitz lesen: Blitzt Heim oft, kickt der Gegner öfter in den Raum hinter der Linie und schickt Jäger', () => {
+  let read = 0, n = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const e = new MatchEngine(structuredClone(started(seed)));
+    e.s.tactics = { kickoff: 'even', blitz: 'space' };
+    e.act(() => e.aiPhase({ x: 70, y: 35 }, 0));
+    e.finish();
+    if (e.s.flags.ruckDef?.kind !== 'ruck') continue;
+    n++;
+    e.s.blitzSeen = 8;
+    const res = applyCommand(e.s, { type: 'commit', n: 0, blitz: 'space' });
+    if (logs(res.events).some(t => /viele Blitzen erkannt/.test(t))) read++;
+  }
+  assert.ok(n > 5 && read > 0 && read < n, `${read}/${n}`);
 });

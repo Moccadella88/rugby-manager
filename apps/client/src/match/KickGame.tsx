@@ -54,7 +54,7 @@ export function KickGame({ kicker, from, wind, kind, onKick, onCancel }: {
     <div className="modal-bg kick-bg" onPointerDown={e => { if (e.target === e.currentTarget) stop(); }}>
       <div className="modal-box kick-game" role="dialog" aria-label={kind === 'pen' ? 'Penalty aufs Tor' : 'Conversion'}>
         <h2>{kind === 'pen' ? 'Penalty aufs Tor' : 'Conversion'}</h2>
-        <span className="mt">Nr. {kicker.n} {kicker.name} · {Math.round(a.dist)} m bis zu den Stangen · Reichweite {Math.round(a.reach)} m</span>
+        <span className="mt">Nr. {kicker.shirt ?? kicker.n} {kicker.name} · {Math.round(a.dist)} m bis zu den Stangen · Reichweite {Math.round(a.reach)} m</span>
         <svg viewBox={`0 0 ${W} ${Hh}`} className="kick-svg" onPointerDown={stop}>
           <rect x="0" y="0" width={W} height={Hh} rx="10" className="kick-sky" />
           {/* Stangen und Querlatte */}

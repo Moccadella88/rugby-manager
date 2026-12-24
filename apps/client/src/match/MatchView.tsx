@@ -8,6 +8,7 @@ import {
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
 import { DuelOverlay, type DuelEvent } from './DuelOverlay.tsx';
 import { KickGame } from './KickGame.tsx';
+import { Locker } from './Locker.tsx';
 import { ZOOM_MAX, PitchRenderer, type Overlay } from './PitchRenderer.ts';
 import { HowTo } from './HowTo.tsx';
 import { ConfirmLeave, StatsBoard, TacticsScreen, Ticker, playedMinutes } from './MatchExtras.tsx';
@@ -195,7 +196,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const t = setTimeout(() => setHold(false), CALLOUT_HOLD);
     return () => { clearTimeout(t); setHold(false); };
   }, [callout?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  blockRef.current = tickPaused || hold || tacticsOpen || confirmLeave || !!final;
+  blockRef.current = tickPaused || hold || tacticsOpen || confirmLeave || !!final || !!state?.flags.halftime;
   const duelDone = useRef<() => void>(() => {});
   const queue = useRef(Promise.resolve());
   const logKey = useRef(0);
@@ -265,7 +266,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       } });
       simState.current = u.state;
       // Bis zur nächsten Standardsituation (oder höchstens eine Minute) vorausrechnen, dann warten, bis die Wiedergabe aufholt
-      const stop = u.state.clock?.over || !!u.state.flags.restart || lines.some(l => BOUNDARY.has(l.kind));
+      const stop = u.state.clock?.over || !!u.state.flags.restart || !!u.state.flags.conv || !!u.state.flags.halftime || lines.some(l => BOUNDARY.has(l.kind));
       if (!stop && buf.end - playT.current < AHEAD_MAX) setTimeout(() => stepAhead.current(), 0);
       else waitStep.current = true;
       return;
@@ -405,17 +406,17 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
         return setMode('idle');
       }
       if (p.team !== 'h' || p === c) return say('Wähle einen eigenen Mitspieler als Passempfänger.');
-      if (s.flags.bound?.includes(p.id)) return say(`Nr. ${p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann nicht angespielt werden.`);
+      if (s.flags.bound?.includes(p.id)) return say(`Nr. ${p.shirt ?? p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann nicht angespielt werden.`);
       if (p.x > c.x + 0.5) return say('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');
-      if (!canPass(c, p)) return say(`Zu weit: Nr. ${c.n} schafft höchstens ${passRange(c)} m.`);
-      if (c.id !== s.carrier && passChain(ui.current.orders, s.carrier).includes(p.id)) return say(`Nr. ${p.n} hatte den Ball in dieser Passkette schon.`);
+      if (!canPass(c, p)) return say(`Zu weit: Nr. ${c.shirt ?? c.n} schafft höchstens ${passRange(c)} m.`);
+      if (c.id !== s.carrier && passChain(ui.current.orders, s.carrier).includes(p.id)) return say(`Nr. ${p.shirt ?? p.n} hatte den Ball in dieser Passkette schon.`);
       setOrder({ player: c.id, type: 'pass', to: p.id });
       setSel([p.id]);
       return setMode('idle');
     }
     if (p.team === 'g') { setSel([]); return say('Die Mannschaft von Weiß steuert der Computer.'); }
     if (p.off) return;
-    if (s.flags.bound?.includes(p.id) && p.id !== s.carrier) { setSel([]); return say(`Nr. ${p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann in dieser Phase nichts tun.`); }
+    if (s.flags.bound?.includes(p.id) && p.id !== s.carrier) { setSel([]); return say(`Nr. ${p.shirt ?? p.n} ist noch gebunden (Scrum, Ruck oder Maul) und kann in dieser Phase nichts tun.`); }
     setSel(shift ? (sl.includes(id) ? sl.filter(i => i !== id) : [...sl, id]) : [id]);
   }, [say, sendPlay, setOrder, target]);
 
@@ -488,7 +489,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   /* ---------- Liveticker: Autopilot Zug für Zug ---------- */
 
   useEffect(() => {
-    if (buffered || !ticker || tickPaused || hold || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over) return;
+    if (buffered || !ticker || tickPaused || hold || busy || !state || final || tacticsOpen || confirmLeave || state.clock?.over || state.flags.halftime) return;
     const t = setTimeout(() => {
       const s = ui.current.state;
       if (!s || ui.current.busy) return;
@@ -680,8 +681,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     if (mode === 'crossOpt' && draft.partner) {
       const b = findPlayer(state, draft.partner), a = findPlayer(state, draft.via ?? state.carrier);
       return <>
-        <b>Crosslauf Nr. {a.n} ⇄ Nr. {b.n}</b>
-        <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'give' })}>Ball an Nr. {b.n} geben</button>
+        <b>Crosslauf Nr. {a.shirt ?? a.n} ⇄ Nr. {b.shirt ?? b.n}</b>
+        <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'give' })}>Ball an Nr. {b.shirt ?? b.n} geben</button>
         <button onClick={() => sendPlay({ play: 'cross', partner: b.id, option: 'dummy' })}>Dummy: selbst laufen</button>
         {dummyPassTargets(playState(state, draft.via), b.id).length > 0 && <button onClick={() => setMode('crossTo')}>Dummy: Pass nach außen</button>}
         {cancel}
@@ -693,7 +694,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       const lead = findPlayer(state, ids[0]);
       return <>
         <b>Pod {ids.map(i => i.slice(1)).join('-')}</b>
-        <button onClick={() => sendPlay({ play: 'pod', pod: draft.pod!, option: 'crash' })}>Crash: Nr. {lead.n} rennt rein</button>
+        <button onClick={() => sendPlay({ play: 'pod', pod: draft.pod!, option: 'crash' })}>Crash: Nr. {lead.shirt ?? lead.n} rennt rein</button>
         <button onClick={() => { setDraft({ pod: draft.pod, option: 'pop' }); setMode('podTo'); }}>Pop-Pass im Pod</button>
         {podTargets(state, draft.pod, 'back').length > 0 && <button title="Ein Back von der Seite, von der der Ball kommt, hinterläuft den Pod und bekommt den Ball in den Lauf. Der Pod schirmt ihn ab, danach spielst du auf der anderen Seite weiter." onClick={() => { setDraft({ pod: draft.pod, option: 'back' }); setMode('podTo'); }}>Hinter den Pod passen</button>}
         {cancel}
@@ -709,7 +710,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const t = findPlayer(state, q.thrower);
     return <>
       {q.why && <span className="why">Warum? {colorText(q.why)}</span>}
-      <b>Ball im Aus: schneller Einwurf durch Nr. {t.n} {t.name}?</b>
+      <b>Ball im Aus: schneller Einwurf durch Nr. {t.shirt ?? t.n} {t.name}?</b>
       <button className="play" onClick={() => send({ type: 'quickthrow', go: true })}>Schneller Einwurf</button>
       <button className="play" onClick={() => send({ type: 'quickthrow', go: false })}>Lineout bilden</button>
       <span className="mt">Law 18: Erlaubt, solange keine Lineout gebildet ist und nur der Einwerfer den Ball berührt hat. Geworfen wird an der Stelle, wo der Ball ins Aus ging, oder weiter hinten, parallel zur Seitenlinie oder nach hinten, mindestens bis zur 5-m-Linie. Die Abwehr ist noch nicht sortiert. Misslingt der Wurf, wirft der Gegner ein.</span>
@@ -722,8 +723,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     if (!state || !lg) return null;
     const c = findPlayer(state, lg.catcher);
     return <>
-      <b>Kick Richtung Malfeld: Nr. {c.n} fangen lassen?</b>
-      <button className="play" onClick={() => send({ type: 'letgo', go: false })}>Fangen (Nr. {c.n})</button>
+      <b>Kick Richtung Malfeld: Nr. {c.shirt ?? c.n} fangen lassen?</b>
+      <button className="play" onClick={() => send({ type: 'letgo', go: false })}>Fangen (Nr. {c.shirt ?? c.n})</button>
       <button className="play" onClick={() => send({ type: 'letgo', go: true })}>Ins Aus gehen lassen · ~{Math.round(lg.chance * 100)} %</button>
       <span className="mt">Geht der Ball unberührt im Malfeld ins Aus, wählt Rot: Scrum mit eigenem Einwurf am Abstoßpunkt ({Math.round(lg.from.x - 10)} m vor der eigenen Mallinie) oder 22-m-Drop-out (Law 21.11). Bleibt er im Feld, können die Jäger von Weiß ihn erreichen.</span>
     </>;
@@ -747,7 +748,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const c = sk.catcher ? findPlayer(state, sk.catcher) : null;
     return <>
       <b>Kick-off zu kurz (Law 12): Was macht Rot?</b>
-      {c && <button className="play" onClick={() => send({ type: 'shortko', pick: 'play' })}>Ball spielen (Nr. {c.n})</button>}
+      {c && <button className="play" onClick={() => send({ type: 'shortko', pick: 'play' })}>Ball spielen (Nr. {c.shirt ?? c.n})</button>}
       <button className="play" onClick={() => send({ type: 'shortko', pick: 'scrum' })}>Scrum in der Mitte</button>
       <button className="play" onClick={() => send({ type: 'shortko', pick: 'rekick' })}>Kick-off wiederholen</button>
       <span className="mt">Spielt Rot den Ball, läuft das Spiel weiter. Sonst Scrum mit eigenem Einwurf an der Mittellinie oder Weiß tritt neu an.</span>
@@ -766,7 +767,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const blitzNow = blitzSel === 'ball' && !blitzBall ? blitzDef : blitzSel ?? blitzDef;
     const fromTactic = (v: string) => (blitzSel === null && tb !== 'none' && v === blitzDef ? ' (Taktik)' : '');
     return <>
-      <b>{rd.kind === 'ruck' ? `Ruck bei Weiß Nr. ${c.n}: Wie viele Spieler gehen rein?` : `Maul um Weiß Nr. ${c.n}: Wie viele Stürmer binden?`}</b>
+      <b>{rd.kind === 'ruck' ? `Ruck bei Weiß Nr. ${c.shirt ?? c.n}: Wie viele Spieler gehen rein?` : `Maul um Weiß Nr. ${c.shirt ?? c.n}: Wie viele Stürmer binden?`}</b>
       {commitOptions(state).map(o => (
         <button key={o.n} className="play" onMouseEnter={() => setCommitHover(o.n)} onMouseLeave={() => setCommitHover(null)} onFocus={() => setCommitHover(o.n)} onBlur={() => setCommitHover(null)}
           onClick={() => { setCommitHover(null); const b = rd.kind === 'ruck' ? blitzNow : undefined; setBlitzSel(null); send({ type: 'commit', n: o.n, blitz: b }); }}>
@@ -831,16 +832,16 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     // Links/rechts in Laufrichtung (wie beim Ausbruch der 8 am Scrum)
     const brk = (left: boolean, option: 'pass' | 'dummy') => send({ type: 'maul', push: false, brk: { option, dir: (left !== flipped) ? -1 : 1 } });
     return <>
-      <b>{mo.drives ? `Maul (${mo.drives}. Schub geschafft): weiter?` : `Lineout gewonnen, Nr. ${j.n} hat den Ball`}</b>
+      <b>{mo.drives ? `Maul (${mo.drives}. Schub geschafft): weiter?` : `Lineout gewonnen, Nr. ${j.shirt ?? j.n} hat den Ball`}</b>
       <button className="play" onClick={() => send({ type: 'maul', push: true })}>{mo.drives ? 'Weiter schieben' : 'Maul bilden'}</button>
       <button className="play" onClick={() => send({ type: 'maul', push: false })}>{mo.drives ? 'Ball raus zur Nr. 9' : 'Schnell zur Nr. 9'}</button>
       {bc && bm && <>
-        <button className="play" onClick={() => brk(true, 'pass')} title={`Nr. ${bc.n} bricht hinten links aus und spielt auf Nr. ${bm.n}`}>Ausbruch links, Pass</button>
-        <button className="play" onClick={() => brk(false, 'pass')} title={`Nr. ${bc.n} bricht hinten rechts aus und spielt auf Nr. ${bm.n}`}>Ausbruch rechts, Pass</button>
-        <button className="play" onClick={() => brk(true, 'dummy')} title={`Nr. ${bc.n} bricht links aus, täuscht den Pass auf Nr. ${bm.n} an und läuft selbst`}>Ausbruch links, Dummy</button>
-        <button className="play" onClick={() => brk(false, 'dummy')} title={`Nr. ${bc.n} bricht rechts aus, täuscht den Pass auf Nr. ${bm.n} an und läuft selbst`}>Ausbruch rechts, Dummy</button>
+        <button className="play" onClick={() => brk(true, 'pass')} title={`Nr. ${bc.shirt ?? bc.n} bricht hinten links aus und spielt auf Nr. ${bm.shirt ?? bm.n}`}>Ausbruch links, Pass</button>
+        <button className="play" onClick={() => brk(false, 'pass')} title={`Nr. ${bc.shirt ?? bc.n} bricht hinten rechts aus und spielt auf Nr. ${bm.shirt ?? bm.n}`}>Ausbruch rechts, Pass</button>
+        <button className="play" onClick={() => brk(true, 'dummy')} title={`Nr. ${bc.shirt ?? bc.n} bricht links aus, täuscht den Pass auf Nr. ${bm.shirt ?? bm.n} an und läuft selbst`}>Ausbruch links, Dummy</button>
+        <button className="play" onClick={() => brk(false, 'dummy')} title={`Nr. ${bc.shirt ?? bc.n} bricht rechts aus, täuscht den Pass auf Nr. ${bm.shirt ?? bm.n} an und läuft selbst`}>Ausbruch rechts, Dummy</button>
       </>}
-      <span className="mt">{bc && bm ? `Ausbruch: Der Ball geht nach hinten zu Nr. ${bc.n}, Nr. ${bm.n} löst sich mit ihm als Partner. ` : ''}{mo.drives ? 'Höchstens 3 Schübe. Spieler im Maul fehlen in der nächsten Phase.' : 'Im Maul schiebt die Packung; schnell zur 9 bringt Tempo, solange der Gegner noch in der Gasse steht.'}</span>
+      <span className="mt">{bc && bm ? `Ausbruch: Der Ball geht nach hinten zu Nr. ${bc.shirt ?? bc.n}, Nr. ${bm.shirt ?? bm.n} löst sich mit ihm als Partner. ` : ''}{mo.drives ? 'Höchstens 3 Schübe. Spieler im Maul fehlen in der nächsten Phase.' : 'Im Maul schiebt die Packung; schnell zur 9 bringt Tempo, solange der Gegner noch in der Gasse steht.'}</span>
     </>;
   };
 
@@ -854,7 +855,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   const shown: PlayerState | null = state ? state.players.find(p => p.id === (hover ?? sel[0])) ?? null : null;
   const offList = state?.players.filter(p => p.off) ?? [];
   const phaseLabel = state
-    ? [`Phase ${state.flags.phaseNo ?? 1}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => p.off! >= RED_OFF ? `Rote Karte Nr. ${p.n}` : `Gelb Nr. ${p.n} (${p.off})`)].filter(Boolean).join(' · ')
+    ? [`Phase ${state.flags.phaseNo ?? 1}`, state.flags.ruckDef ? (state.flags.ruckDef.kind === 'ruck' ? 'Ruck-Abwehr' : 'Maul-Abwehr') : '', state.flags.adv ? colorText(`Vorteil Rot, sonst ${state.flags.adv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.adv.why})`) : '', state.flags.gadv ? colorText(`Vorteil Weiß, sonst ${state.flags.gadv.kind === 'scrum' ? 'Scrum' : 'Penalty'} (${state.flags.gadv.why})`) : '', activePods(state).length ? 'Pods' : '', state.flags.edge ? 'Spielzug-Vorteil +1' : '', ...offList.map(p => p.off! >= RED_OFF ? `Rote Karte Nr. ${p.shirt ?? p.n}` : `Gelb Nr. ${p.shirt ?? p.n} (${p.off})`)].filter(Boolean).join(' · ')
     : 'Verbinde …';
 
   /** Grafik-Ticker: nur Highlights als Text (keine Spielzug-Beschreibungen), die neuesten zuerst */
@@ -926,7 +927,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
                 <b>Welcher Spieler?</b>
                 {pick.ids.map(id => { const p = findPlayer(state, id); return (
                   <button key={id} className={p.team === 'h' ? 'home' : 'away'} onClick={() => { setPick(null); tapPlayer(id, pick.shift); }}>
-                    {p.team === 'h' ? 'Rot' : 'Weiß'} Nr. {p.n} {p.name}
+                    {p.team === 'h' ? 'Rot' : 'Weiß'} Nr. {p.shirt ?? p.n} {p.name}
                   </button>); })}
                 <button className="x" onClick={() => setPick(null)}>Abbrechen</button>
               </div>
@@ -935,8 +936,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
             {banner && <div key={banner.key} className="banner" onAnimationEnd={() => setBanner(null)}>{banner.text}</div>}
             {callout && ticker && tickGfx && <div key={callout.key} className={`callout ${callout.line.kind}${callout.line.team ? ' ' + callout.line.team : ''}`} onAnimationEnd={() => setCallout(null)}><span aria-hidden="true">{ICON[callout.line.kind]}</span> {callout.line.text}</div>}
             {duel && <DuelOverlay duel={duel} onDone={duelDone.current} />}
-            {state && !busy && !duel && !ticker && state.flags.conv && <KickGame key={'c' + (state.clock?.ms ?? 0)} kind="conv" kicker={findPlayer(state, state.flags.conv.kicker)} from={state.flags.conv.spot} wind={state.wind} onKick={aim => send({ type: 'conv', aim })} />}
-            {state && !busy && !duel && !ticker && kickPen === state && state.flags.pen && <KickGame key={'p' + (state.clock?.ms ?? 0)} kind="pen" kicker={bestKickerOf(state)} from={findPlayer(state, state.flags.pen)} wind={state.wind} onCancel={() => setKickPen(null)} onKick={aim => { setKickPen(null); send({ type: 'goal', aim }); }} />}
+            {state && !busy && !duel && !ticker && replay === null && state.flags.conv && <KickGame key={'c' + (state.clock?.ms ?? 0)} kind="conv" kicker={findPlayer(state, state.flags.conv.kicker)} from={state.flags.conv.spot} wind={state.wind} onKick={aim => send({ type: 'conv', aim })} />}
+            {state && !busy && !duel && !ticker && replay === null && kickPen === state && state.flags.pen && <KickGame key={'p' + (state.clock?.ms ?? 0)} kind="pen" kicker={bestKickerOf(state)} from={findPlayer(state, state.flags.pen)} wind={state.wind} onCancel={() => setKickPen(null)} onKick={aim => { setKickPen(null); send({ type: 'goal', aim }); }} />}
           </div>
           {view3d && (
             <div className="v3d-bar">
@@ -973,6 +974,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
               : state?.flags.restart ? <><b>{state.flags.restart.kind === 'kickoff' ? 'Eigener Kick-off' : '22-m-Drop-out'}</b><span className="mt">{HINT.restart}</span>{mode !== 'restart' && <button onClick={() => setMode('restart')}>Ziel wählen</button>}</>
               : state?.flags.lineoutSet ? lineoutBar()
               : state?.flags.maulOpt ? maulBar()
+              : state?.flags.halftime ? <><b>Halbzeit</b><span className="mt">Die Mannschaft ist in der Kabine.</span></>
               : state?.flags.conv ? <><b>Conversion</b><span className="mt">Stoppe den Pfeil im Kick-Fenster.</span></>
               : mode === 'crossOpt' || mode === 'podOpt' ? playOptions()
               : mode !== 'idle' ? <><span className="mt">{HINT[mode]}</span><button onClick={() => setMode('idle')}>Abbrechen</button></>
@@ -1036,6 +1038,7 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
       {replay !== null && clips.length > 0 && <Suspense fallback={<div className="r3d"><p className="r3d-err">3D-Stadion wird geladen …</p></div>}>
         <Replay3D clips={clips} start={replay} auto={autoReplay} onAuto={toggleAuto} onClose={() => { setReplay(null); setTickPaused(false); }} />
       </Suspense>}
+      {state?.flags.halftime && !busy && !tacticsOpen && !final && replay === null && <Locker s={state} onTactics={() => setTacticsOpen(true)} onGo={talk => send({ type: 'halftime', talk })} />}
       {tacticsOpen && state && <TacticsScreen s={state} send={send} onClose={() => setTacticsOpen(false)} />}
       {confirmLeave && state && <ConfirmLeave onNo={() => setConfirmLeave(false)} onTicker={() => { setConfirmLeave(false); setTickPaused(false); setTicker(true); }} onYes={() => {
         setConfirmLeave(false);

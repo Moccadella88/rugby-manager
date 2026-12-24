@@ -50,7 +50,7 @@ export default function Live3D({ snap, buf, kits, crowd, names, cam = 'tv' }: { 
         if (buffer.length !== roster.length * 2) buffer = new Float32Array(roster.length * 2);
         const ball = tl.frame(t, buffer);
         if (ball) {
-          while (ps.length < roster.length) { const r = roster[ps.length]; ps.push({ id: r.id, team: r.team, n: r.n, x: 0, y: 0, on: false }); }
+          while (ps.length < roster.length) { const r = roster[ps.length]; ps.push({ id: r.id, team: r.team, n: (r as { shirt?: number }).shirt ?? r.n, x: 0, y: 0, on: false }); }
           for (let i = 0; i < roster.length; i++) { const x = buffer[i * 2], y = buffer[i * 2 + 1]; ps[i].on = !Number.isNaN(x); ps[i].x = x; ps[i].y = y; }
           if (ball.held >= 0 && ps[ball.held]) sc.attackDir = ps[ball.held].team === 'h' ? 1 : -1;
           sc.update(ps, ball, b.paused ? 0 : dt * b.rate, first);

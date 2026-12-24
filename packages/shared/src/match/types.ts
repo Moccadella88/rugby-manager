@@ -54,6 +54,8 @@ export interface MatchFlags {
   maulOpt?: MaulState | null;
   /** Conversion wartet auf den Kick (Kick-Minispiel): Kicker und Abstoßpunkt */
   conv?: { kicker: string; spot: Vec } | null;
+  /** Halbzeit: Die Mannschaften sind in der Kabine */
+  halftime?: boolean | null;
   /** Heim tritt Kick-off oder 22-m-Drop-out: wartet auf das Ziel */
   restart?: { kind: 'kickoff' | 'dropout'; kicker: string } | null;
   /**
@@ -155,6 +157,8 @@ export type RuckSpeedTactic = 'fast' | 'normal' | 'slow';
 
 /** Spieler auf der Ersatzbank */
 export interface BenchPlayer extends PlayerDef {
+  /** Rückennummer eines Ausgewechselten (seine Nummer auf dem Feld) */
+  shirt?: number;
   used?: boolean;
   out?: boolean;
 }
@@ -200,6 +204,8 @@ export interface MatchState {
   bench?: Record<TeamId, BenchPlayer[]>;
   /** Wechsel, die beim nächsten toten Ball ausgeführt werden (Law 3) */
   pendingSubs?: { slot: string; bench: string }[];
+  /** Geplanter Positionstausch zweier eigener Spieler auf dem Feld (beim nächsten toten Ball) */
+  pendingSwaps?: { a: string; b: string }[];
   /** Ausgeführte Wechsel mit Spielminute */
   subs?: { team: TeamId; slot: string; outName: string; inName: string; outSid?: string; inSid?: string; min: number; /** Angezeigte (offizielle) Spielminute */ omin?: number }[];
   /** Spieluhr-Stand der letzten Müdigkeits-Abrechnung */
@@ -216,6 +222,12 @@ export interface MatchState {
   scrumNotice?: boolean;
   /** Selbst gespielt: Penalty und Conversion als Kick-Minispiel (Pfeil stoppen), sonst würfelt die Engine */
   kickGame?: boolean;
+  /** Kabine zur Halbzeit: Das Spiel wartet auf die Halbzeitansprache (Befehl halftime) */
+  locker?: boolean;
+  /** So oft hat Heim in diesem Spiel am Ruck geblitzt: Der Gegner liest das und kickt öfter in den Raum dahinter */
+  blitzSeen?: number;
+  /** Moralbonus aus der Halbzeitansprache (zweite Halbzeit) */
+  talk?: Partial<Record<TeamId, number>>;
   /** Seitenwahl: swap = Heim spielt in der 1. Halbzeit auf das andere Tor (Bildschirm gespiegelt); first = wer die 1. Halbzeit anstößt */
   ends?: { swap: boolean; first: TeamId };
   /** Wind zu Spielbeginn aus Sicht des Bildschirms (ungespiegelt), für die Seitenwahl */
@@ -305,6 +317,8 @@ export type Command =
   | { type: 'goal'; aim?: number }
   /** Conversion treten (Kick-Minispiel: aim -1 … 1, ohne: Würfel) */
   | { type: 'conv'; aim?: number }
+  /** Aus der Kabine: Halbzeitansprache (ohne: keine), dann Anstoß zur zweiten Halbzeit */
+  | { type: 'halftime'; talk?: import('./teamtalk.ts').TalkId }
   | { type: 'drop' }
   /** Gedränge statt Straftritt */
   | { type: 'pscrum' }
@@ -323,6 +337,8 @@ export type Command =
   | { type: 'scrumPush' }
   /** Auswechslung (Law 3): Spieler auf Platz slot (z. B. h12) gegen den Bankspieler bench (z. B. hb3); wird beim nächsten toten Ball ausgeführt. cancel nimmt einen geplanten Wechsel zurück. */
   | { type: 'sub'; slot: string; bench: string; cancel?: boolean }
+  /** Positionstausch zweier eigener Spieler auf dem Feld (kein Wechsel, zählt nicht gegen das Limit); cancel nimmt ihn zurück */
+  | { type: 'swap'; a: string; b: string; cancel?: boolean }
   /** Langer Kick von Weiß Richtung Malfeld: fangen (go = false) oder ins Aus gehen lassen (go = true) */
   | { type: 'letgo'; go: boolean }
   /** Schnellen Einwurf nehmen (go) oder Lineout bilden */

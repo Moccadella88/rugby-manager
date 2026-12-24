@@ -17,7 +17,7 @@ export function PlayerCard({ p, carrier, teamNames, receiver }: { p: PlayerState
   return (
     <div className="panel">
       <div className="ph">
-        <span className={`num ${p.team}`}>{p.n}</span>
+        <span className={`num ${p.team}`}>{p.shirt ?? p.n}</span>
         <div>
           <strong>{p.name}</strong>
           <small>{p.pos} · {p.ht} cm · {p.wt} kg · {teamNames?.[p.team]}{p.id === carrier ? ' · Ballträger' : ''}{receiver ? ' · erhält den Pass' : ''}</small>

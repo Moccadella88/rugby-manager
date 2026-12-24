@@ -11,7 +11,7 @@ import { MATCH_MINUTES, type MatchState, type Toss, type TossChoice } from './ty
  * Legt ein neues Match an (vor dem Anstoß). Der erste Befehl ist { type: 'kickoff' }.
  * Gleicher Seed ergibt denselben Wind und, bei gleichen Befehlen, denselben Spielverlauf.
  */
-export function createMatch(opts: { id: string; seed: number; teams?: Record<TeamId, TeamInfo>; minutes?: number; crowd?: Crowd; scrumNotice?: boolean; kickGame?: boolean; kits?: { h: Kit; g: Kit } }): MatchState {
+export function createMatch(opts: { id: string; seed: number; teams?: Record<TeamId, TeamInfo>; minutes?: number; crowd?: Crowd; scrumNotice?: boolean; kickGame?: boolean; locker?: boolean; kits?: { h: Kit; g: Kit } }): MatchState {
   const minutes = opts.minutes ?? 80;
   if (!(MATCH_MINUTES as readonly number[]).includes(minutes)) throw new RuleError('Spieldauer: 10 bis 80 Minuten in 10er-Schritten.');
   const teams = opts.teams ?? SAMPLE_TEAMS;
@@ -41,6 +41,7 @@ export function createMatch(opts: { id: string; seed: number; teams?: Record<Tea
     crowd: opts.crowd ?? defaultCrowd('h'),
     ...(opts.scrumNotice ? { scrumNotice: true } : {}),
     ...(opts.kickGame ? { kickGame: true } : {}),
+    ...(opts.locker ? { locker: true } : {}),
     wind0: wind,
     bench: { h: (teams.h.bench ?? []).map(p => ({ ...p })), g: (teams.g.bench ?? []).map(p => ({ ...p })) },
     pendingSubs: [],

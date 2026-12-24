@@ -62,7 +62,7 @@ export class Recorder {
   begin(s: MatchState): void {
     for (const p of s.players) {
       let i = this.idx.get(p.id);
-      if (i === undefined) { i = this.players.length; this.idx.set(p.id, i); this.players.push({ id: p.id, team: p.team, n: p.n, name: p.name }); }
+      if (i === undefined) { i = this.players.length; this.idx.set(p.id, i); this.players.push({ id: p.id, team: p.team, n: p.shirt ?? p.n, name: p.name }); }
       this.players[i].name = p.name;
       this.pos[i * 2] = p.x; this.pos[i * 2 + 1] = p.y; this.on[i] = !p.off;
     }

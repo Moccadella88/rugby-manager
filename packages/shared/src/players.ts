@@ -69,6 +69,8 @@ export interface PlayerState extends PlayerDef, Vec {
   /** Frische zu Spielbeginn bzw. beim Einwechseln und die Werte zu diesem Zeitpunkt (Grundlage für den Müdigkeits-Malus) */
   fr0?: number;
   s0?: Partial<Record<(typeof FATIGUE_KEYS)[number], number>>;
+  /** Rückennummer, wenn sie von der Platznummer n abweicht (Einwechselspieler behalten ihre Nummer, z. B. 19 für die 5) */
+  shirt?: number;
   /** Bevorzugte Breitenposition in der Abwehrlinie */
   lane: number;
   /** Verbleibende Phasen auf der Strafbank (0 = auf dem Feld) */

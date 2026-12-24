@@ -30,8 +30,8 @@ function pick<T>(list: readonly T[], key: number): T {
 /** Name aus einem Logtext wie "Nr. 7 Jonas Brandt": der erste Spieler, dessen Nummer und voller Name im Text stehen */
 const whoIn = (t: string, players: readonly PlayerState[]): string | null => {
   for (const m of t.matchAll(/Nr\. (\d+) /g)) {
-    const p = players.find(q => q.n === Number(m[1]) && t.startsWith(q.name, m.index + m[0].length));
-    if (p) return `${p.name} (${p.n})`;
+    const p = players.find(q => (q.shirt ?? q.n) === Number(m[1]) && t.startsWith(q.name, m.index + m[0].length));
+    if (p) return `${p.name} (${p.shirt ?? p.n})`;
   }
   return null;
 };
@@ -67,7 +67,7 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
     if (!m) return fallback;
     const team = /Gast|Weiß/.test(t) ? 'g' : after.players.find(p => p.id === holder)?.team;
     const p = after.players.find(q => q.n === Number(m[1]) && (!team || q.team === team));
-    return p ? `${p.name} (${p.n})` : fallback;
+    return p ? `${p.name} (${p.shirt ?? p.n})` : fallback;
   };
   let big = false;
   const firstSentence = (t: string) => t.split(/\. (?=[A-ZÄÖÜ])/)[0].replace(/\.$/, '');
@@ -142,7 +142,7 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
       else if (b === 'ABPFIFF') {
         add('whistle', `ABPFIFF! Endstand: ${fmtScore(after)}. ${sc.h > sc.g ? `Sieg für ${N.h}!` : sc.h < sc.g ? `${N.g} gewinnt.` : 'Unentschieden.'}`);
         const best = bestPlayers(after, 1)[0];
-        if (best) add('form', `Spieler des Spiels: ${best.p.name} (${best.p.n}, ${N[best.p.team]}) mit der Note ${fmtRating(best.r)}.`, best.p.team);
+        if (best) add('form', `Spieler des Spiels: ${best.p.name} (${best.p.shirt ?? best.p.n}, ${N[best.p.team]}) mit der Note ${fmtRating(best.r)}.`, best.p.team);
       }
       else if (b === '22 DROP-OUT') add('set', 'Der Ball ist im Malfeld tot: 22-m-Drop-out.');
       else if (b === 'PICK & GO') add('info', pick([
@@ -211,7 +211,7 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
 
 /* ---------- Textmodus: Spielzug für Spielzug ---------- */
 
-const nm = (p: PlayerState | undefined) => (p ? `${p.name} (${p.n})` : 'ein Spieler');
+const nm = (p: PlayerState | undefined) => (p ? `${p.name} (${p.shirt ?? p.n})` : 'ein Spieler');
 
 /**
  * Beschreibt die Aktionen eines Zugs aus den Spielerstatistik-Ereignissen:

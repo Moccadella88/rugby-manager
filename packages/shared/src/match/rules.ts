@@ -181,19 +181,19 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
   const single = ps.length === 1 ? ps[0] : null;
   const recv = !!single && isReceiver(orders, single.id);
   const actions: MenuAction[] = [];
-  let title = single ? `Nr. ${single.n} · ${single.name}${recv ? ' · erhält den Pass' : ''}` : `${ps.length} Spieler ausgewählt`;
+  let title = single ? `Nr. ${single.shirt ?? single.n} · ${single.name}${recv ? ' · erhält den Pass' : ''}` : `${ps.length} Spieler ausgewählt`;
   let note: string | undefined;
   const f = s.flags;
 
   if (single && f.ground?.id === single.id) {
-    title = `Ball am Boden · Nr. ${single.n} ${single.name}`;
+    title = `Ball am Boden · Nr. ${single.shirt ?? single.n} ${single.name}`;
     actions.push({ id: 'pickup', label: 'Ball aufnehmen' }, { id: 'grub', label: 'Grubber weiterkicken' });
     note = `Grubber: flacher Kick vom Boden, höchstens ${grubRange(single)} m. Der Ball springt dabei unberechenbar.`;
   } else if (single && hasBall) {
     const p = single;
     if (f.contact && f.contact.carrier === p.id) {
       const d = findPlayer(s, f.contact.def);
-      title = `Kontakt: Nr. ${p.n} gegen Nr. ${d.n} ${d.name}`;
+      title = `Kontakt: Nr. ${p.shirt ?? p.n} gegen Nr. ${d.shirt ?? d.n} ${d.name}`;
       const crash = f.contact.crash ? CRASH_BONUS : 0;
       actions.push({ id: 'c_power', label: `${crash ? 'Crash-Ball durchbrechen' : 'Durchbrechen'} (${Math.round(breakChance(p, d, crash, s.crowd) * 100)} %)` }, { id: 'c_step', label: 'Side-Step' });
       if (s.players.some(r => canOffload(p, r))) actions.push({ id: 'c_offload', label: 'Offload' });
@@ -205,13 +205,13 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
       const co = orders.find(o => o.player === p.id);
       note = co?.type === 'contact' ? `Gewählt: ${HOW_LABEL[co.how]}` : co?.type === 'pass' ? 'Gewählt: Pass' : 'Ohne Wahl: Durchbrechen';
     } else if (f.pen === p.id) {
-      title = `Penalty · Nr. ${p.n} ${p.name}`;
+      title = `Penalty · Nr. ${p.shirt ?? p.n} ${p.name}`;
       actions.push({ id: 'touch', label: 'Kick to Touch' }, { id: 'goal', label: 'Kick aufs Tor (3 Punkte)' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pscrum', label: 'Scrum wählen' });
       if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else if (f.fk === p.id) {
-      title = `Free Kick · Nr. ${p.n} ${p.name}`;
+      title = `Free Kick · Nr. ${p.shirt ?? p.n} ${p.name}`;
       actions.push({ id: 'mark', label: 'Free Kick kicken' }, { id: 'run', label: 'Antippen & laufen' }, { id: 'pass', label: 'Antippen & passen' });
-      if (f.fkMark) note = `Mark: Nr. ${p.n} hat gefangen und führt den Free Kick selbst aus (Law 17).`;
+      if (f.fkMark) note = `Mark: Nr. ${p.shirt ?? p.n} hat gefangen und führt den Free Kick selbst aus (Law 17).`;
       if (f.penWhy) note = colorText(`Grund: ${f.penWhy}.`);
     } else {
       // Der Halbspieler am Ruck (meist die 9) kann direkt aus dem Ruck kicken (Box-Kick)
@@ -233,7 +233,7 @@ export function availableActions(s: MatchState, orders: Order[], ids: string[]):
     const passer = po ? findPlayer(s, po.player) : null, chained = !!po && po.player !== s.carrier;
     const catchAt = passer && ro && (ro.type === 'run' || ro.type === 'step') ? catchPoint(passer, single!, ro) : single!;
     const chance = passer ? ` · Pass ${Math.round(dist(passer, catchAt))} m, kommt zu ${Math.round(passChance(s, passer, single!, catchAt, catchAt !== single, chained) * 100)} % an, Vorpass-Risiko ${Math.round(forwardPassRisk(passer, catchAt, passer.team, catchAt !== single) * 100)} %` : '';
-    note = (ro?.type === 'kick' && ro.drop ? 'Gewählt: fängt im Stand und tritt einen Drop Kick aufs Tor' : ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt im Stand und passt auf Nr. ${to.n}` : 'Ohne Wahl: fängt im Stand') + (ro?.type === 'kick' || to ? ' (im Stand +0,5 Genauigkeit)' : '') + chance;
+    note = (ro?.type === 'kick' && ro.drop ? 'Gewählt: fängt im Stand und tritt einen Drop Kick aufs Tor' : ro?.type === 'kick' ? 'Gewählt: fängt im Stand und kickt' : ro?.type === 'run' || ro?.type === 'step' ? 'Gewählt: Pass in den Lauf' : to ? `Gewählt: fängt im Stand und passt auf Nr. ${to.shirt ?? to.n}` : 'Ohne Wahl: fängt im Stand') + (ro?.type === 'kick' || to ? ' (im Stand +0,5 Genauigkeit)' : '') + chance;
   } else {
     actions.push({ id: 'run', label: ps.length > 1 ? 'Gemeinsam laufen ohne Ball' : 'Laufen ohne Ball' });
   }
@@ -263,8 +263,8 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
   for (const o of input) {
     const p = findPlayer(s, o.player);
     if (p.team !== 'h') throw new RuleError('Nur Heim-Spieler können Befehle bekommen.');
-    if (p.off) throw new RuleError(`Nr. ${p.n} sitzt auf der Strafbank.`);
-    if (seen.has(p.id)) throw new RuleError(`Nr. ${p.n} hat mehr als einen Befehl.`);
+    if (p.off) throw new RuleError(`Nr. ${p.shirt ?? p.n} sitzt auf der Strafbank.`);
+    if (seen.has(p.id)) throw new RuleError(`Nr. ${p.shirt ?? p.n} hat mehr als einen Befehl.`);
     seen.add(p.id);
     const isCarrier = hasBall && p.id === carrier.id;
 
@@ -278,7 +278,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         const pass = input.find(q => q.type === 'pass' && q.to === p.id);
         if (pass) {
           const c = findPlayer(s, pass.player);
-          if (dist(c, catchPoint(c, p, t)) > passRange(c)) throw new RuleError(`Laufweg zu weit weg: Nr. ${c.n} passt höchstens ${passRange(c)} m.`);
+          if (dist(c, catchPoint(c, p, t)) > passRange(c)) throw new RuleError(`Laufweg zu weit weg: Nr. ${c.shirt ?? c.n} passt höchstens ${passRange(c)} m.`);
         }
         out.push({ player: p.id, type: o.type, x: t.x, y: t.y });
         break;
@@ -294,7 +294,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         const r = findPlayer(s, o.to);
         if (r.team !== 'h' || r === p) throw new RuleError('Wähle einen Mitspieler als Passempfänger.');
         if (r.x > p.x + 0.5) throw new RuleError('Vorpass! Im Rugby darf nur seitlich oder nach hinten gepasst werden.');
-        if (dist(p, r) > passRange(p)) throw new RuleError(`Zu weit: Nr. ${p.n} schafft höchstens ${passRange(p)} m.`);
+        if (dist(p, r) > passRange(p)) throw new RuleError(`Zu weit: Nr. ${p.shirt ?? p.n} schafft höchstens ${passRange(p)} m.`);
         out.push({ player: p.id, type: 'pass', to: r.id });
         break;
       }
@@ -309,7 +309,7 @@ export function normalizeOrders(s: MatchState, input: Order[]): Order[] {
         if (o.drop) {
           if (isCarrier || !isReceiver(input, p.id)) throw new RuleError('Drop Kick im Stand gibt es nur für den Passempfänger. Der Ballträger wählt Drop-Goal.');
           if (inContact || f.pen || f.fk) throw new RuleError('Hier ist kein Drop Kick möglich.');
-          if (dist(p, POSTS) > dropKickRange(p) + 2) throw new RuleError(`Zu weit für einen Drop Kick: Nr. ${p.n} schafft höchstens ${dropKickRange(p)} m.`);
+          if (dist(p, POSTS) > dropKickRange(p) + 2) throw new RuleError(`Zu weit für einen Drop Kick: Nr. ${p.shirt ?? p.n} schafft höchstens ${dropKickRange(p)} m.`);
           out.push({ player: p.id, type: 'kick', x: POSTS.x, y: POSTS.y, drop: true });
           break;
         }

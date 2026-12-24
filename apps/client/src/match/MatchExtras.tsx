@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RatingBadge } from './LiveTicker.tsx';
 import { ampelStyle } from '../ui/ampel';
 import {
   OFFICIAL_MINUTES, bestPlayers, fmtRating, ratingBand,
@@ -123,7 +124,7 @@ export function StatsBoard({ s, onContinue, simulated }: { s: MatchState; onCont
               <h3>Beste Noten</h3>
               <div className="st-best">
                 {(['h', 'g'] as const).map(t => <ol key={t} className={t}>
-                  {bestPlayers(s, 3, t).map(({ p, r }) => <li key={p.id}><span>{p.n} {p.name}</span><span className={`rt-badge ${ratingBand(r)}`}>{fmtRating(r)}</span></li>)}
+                  {bestPlayers(s, 3, t).map(({ p, r }) => <li key={p.id}><span>{p.shirt ?? p.n} {p.name}</span><span className={`rt-badge ${ratingBand(r)}`}>{fmtRating(r)}</span></li>)}
                 </ol>)}
               </div>
             </>}
@@ -179,17 +180,19 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
           </div>
           <div className="subs">
             <h3>Auswechslungen <span className="muted">({done.length + pend.length} von {MAX_SUBS})</span></h3>
-            <p className="muted">{slot ? 'Jetzt den Bankspieler wählen, der hereinkommt.' : 'Wähle den Spieler, der heraus soll.'}</p>
+            <p className="muted">{slot ? 'Jetzt den Bankspieler wählen, der hereinkommt, oder einen zweiten Spieler auf dem Feld für einen Positionstausch.' : 'Wähle den Spieler, der heraus soll oder die Position tauschen soll.'} Frische und bisherige Note helfen bei der Wahl: Je frischer ein Spieler, desto besser seine Leistung.</p>
             <div className="sub-cols">
               <ul className="sub-list">
                 {field.map(p => {
                   const pl = pend.find(x => x.slot === p.id);
                   return (
                     <li key={p.id}>
-                      <button className={`sub-row${slot === p.id ? ' on' : ''}`} disabled={!!p.off || (!pl && left <= 0)} onClick={() => setSlot(slot === p.id ? null : p.id)}>
-                        <span className="sub-name"><b>{p.n}</b> {p.name} <span className="muted">{p.pos}</span>{p.off ? ' · Karte' : ''}<small className="lu-mini">{mini(p)}</small></span>
-                        <FreshChip fr={p.fr} />
+                      <button className={`sub-row${slot === p.id ? ' on' : ''}`} disabled={!!p.off || (!pl && left <= 0 && !slot)} onClick={() => { if (slot && slot !== p.id) { send({ type: 'swap', a: slot, b: p.id }); setSlot(null); } else setSlot(slot === p.id ? null : p.id); }}>
+                        <span className="sub-name"><b>{p.shirt ?? p.n}</b> {p.name} <span className="muted">{p.pos}</span>{p.off ? ' · Karte' : ''}<small className="lu-mini">{mini(p)}</small></span>
+                        <span className="sub-stat"><small>Frische</small><FreshChip fr={p.fr} /></span>
+                        <span className="sub-stat"><small>Note</small><RatingBadge ps={s.stats?.players?.[p.id]} n={p.shirt ?? p.n} /></span>
                       </button>
+                      {(s.pendingSwaps ?? []).filter(x => x.a === p.id).map(x => <span key={x.b} className="pend">⇄ {field.find(q => q.id === x.b)?.name} <button className="x" onClick={() => send({ type: 'swap', a: p.id, b: x.b, cancel: true })}>×</button></span>)}
                       {pl && <span className="pend">→ {bench.find(b => b.id === pl.bench)?.name} <button className="x" onClick={() => send({ type: 'sub', slot: p.id, bench: pl.bench, cancel: true })}>×</button></span>}
                     </li>
                   );
@@ -199,8 +202,8 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
                 {bench.map(b => (
                   <li key={b.id}>
                     <button className="sub-row" disabled={!slot || b.used || b.out || pend.some(x => x.bench === b.id)} onMouseEnter={() => setPeek(b.id)} onFocus={() => setPeek(b.id)} onMouseLeave={() => setPeek(null)} onClick={() => { if (slot) { send({ type: 'sub', slot, bench: b.id }); setSlot(null); } }}>
-                      <span className="sub-name"><b>{b.n}</b> {b.name} <span className="muted">{b.pos}{b.used ? ' · eingewechselt' : b.out ? ' · ausgewechselt' : ''}</span><small className="lu-mini">{mini(b)}</small></span>
-                      <FreshChip fr={b.fr} />
+                      <span className="sub-name"><b>{b.shirt ?? b.n}</b> {b.name} <span className="muted">{b.pos}{b.used ? ' · eingewechselt' : b.out ? ' · ausgewechselt' : ''}</span><small className="lu-mini">{mini(b)}</small></span>
+                      <span className="sub-stat"><small>Frische</small><FreshChip fr={b.fr} /></span>
                     </button>
                   </li>
                 ))}

@@ -187,7 +187,7 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
   const has = (list: PlayerState[], id?: string) => !!id && list.some(p => p.id === id);
   if ((sp.play === 'loop' || sp.play === 'cross' || sp.play === 'crosskick') && !hasPlaySpace(s, s.carrier)) {
     const t = nearestThreat(s, s.carrier)!;
-    throw new RuleError(`Kein Platz für den Spielzug: Weiß Nr. ${t.p.n} steht nur ${String(Math.round(t.d * 10) / 10).replace('.', ',')} m entfernt. Spielzüge brauchen mindestens ${PLAY_SPACE} m Abstand zum nächsten Gegner.`);
+    throw new RuleError(`Kein Platz für den Spielzug: Weiß Nr. ${t.p.shirt ?? t.p.n} steht nur ${String(Math.round(t.d * 10) / 10).replace('.', ',')} m entfernt. Spielzüge brauchen mindestens ${PLAY_SPACE} m Abstand zum nächsten Gegner.`);
   }
   switch (sp.play) {
     case 'loop':
@@ -234,7 +234,7 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   // Passempfänger ausgewählt: Pass vom Ballträger, dann startet er den Spielzug
   if (ids.length === 1 && ids[0] !== s.carrier && viaReceivers(s).some(p => p.id === ids[0])) {
     const sv = playState(s, ids[0]), c = findPlayer(s, s.carrier), v = findPlayer(s, ids[0]);
-    const pre = `Pass Nr. ${c.n} → Nr. ${v.n}, dann`;
+    const pre = `Pass Nr. ${c.shirt ?? c.n} → Nr. ${v.shirt ?? v.n}, dann`;
     const out: MenuAction[] = [];
     if (!hasPlaySpace(sv, ids[0])) return out;
     if (loopPartners(sv).length) out.push({ id: 'vplay_loop', label: `${pre} Loop` });
@@ -244,7 +244,7 @@ export function setPlayActions(s: MatchState, ids: string[]): MenuAction[] {
   }
   if (ids.length !== 1 || ids[0] !== s.carrier || !canStartPlay(s)) return [];
   const out: MenuAction[] = [];
-  { const pg = pickGoPartners(s)[0]; if (pg) out.push({ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n}, hinten am Ruck)` }); }
+  { const pg = pickGoPartners(s)[0]; if (pg) out.push({ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.shirt ?? pg.n}, hinten am Ruck)` }); }
   const pods = activePods(s);
   if (pods.length && !pods.some(g => g.includes(s.carrier))) pods.forEach((g, i) => out.push({ id: `pod_${i}`, label: `Pod ${g.map(id => id.slice(1)).join('-')}` }));
   // Loop, Crosslauf und Cross-Kick brauchen Platz (kein freier Gegner in 5 m)

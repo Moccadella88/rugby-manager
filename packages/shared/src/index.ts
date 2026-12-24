@@ -12,6 +12,7 @@ export * from './match/runlines.ts';
 export * from './match/rules.ts';
 export * from './match/plays.ts';
 export * from './match/kickgame.ts';
+export * from './match/teamtalk.ts';
 export * from './match/lineout.ts';
 export * from './match/engine.ts';
 export * from './match/create.ts';

@@ -1147,3 +1147,12 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Kick-Minispiel (selbst gespielt): Bei Penalty aufs Tor und Conversion schwenkt ein Pfeil von links nach rechts und zurück. Antippen oder Leertaste stoppt ihn. Je besser die Kicktechnik, desto langsamer schwenkt er (etwa 0,55 s bis 1,45 s je Schwenk). Je weiter weg, desto stärker wirkt eine Abweichung. Seitenwind versetzt den Ball seitlich, Gegenwind kostet Reichweite. Ein kleiner Rest Streuung bleibt, je weniger Kicktechnik, desto mehr. Im Zuschauen und im Ticker würfelt die Engine wie bisher.
 - Loop: Die übrigen Angreifer laufen während des Spielzugs weiter an, die Abwehr rückt auf und geht in Laufrichtung mit. B zieht nach innen. Fällt die Abwehr darauf herein, gehen ihre Verteidiger mit nach innen, außen davon öffnet sich die Lücke für A. Rückt ein Verteidiger von außen ein, um sie zu schließen, steht ganz außen ein Angreifer frei (Überzahl).
 - Law 15: Liegt der letzte Fuß von Ruck oder Maul auf oder hinter der Mallinie, ist die Mallinie die Abseitslinie. Die Verteidiger weichen deshalb nie ins eigene Malfeld zurück, auch nicht beim Mitlaufen, als Deckung oder wenn ein Maul oder Scrum sie zurückschiebt.
+
+## Nachtrag: Wechsel, Rückennummern, Kabine, Blitz lesen, Wiederholung
+
+- Wechselbildschirm: Neben jedem Spieler stehen seine Frische und seine bisherige Note. Unter 70 % Frische werden alle Werte schwächer.
+- Positionstausch: Zwei eigene Spieler auf dem Feld können die Positionen tauschen. Das zählt nicht als Wechsel und gilt beim nächsten toten Ball.
+- Rückennummern: Ein Einwechselspieler behält seine Nummer, die 19 für die 5 bleibt auf dem Feld die 19. Beim Positionstausch wandert die Nummer mit dem Spieler.
+- Kabine zur Halbzeit: Taktik, Wechsel und Positionstausch sind möglich, dazu die Halbzeitansprache (Ruhig analysieren, Loben, Mehr fordern, Anstacheln, Wutrede). Passt sie zum Spielstand, gibt es +0,5 Moral auf alle Proben der zweiten Halbzeit, sonst −0,5 oder keine Wirkung.
+- Blitz ist eine Taktik und wird nicht mehr als Ereignis eingeblendet. Blitzt Heim oft (ab dem dritten Mal im Spiel), liest der Gegner das und kickt öfter mit Chip oder Grubber in den Raum hinter der vorschießenden Linie, seine Jäger laufen hinterher.
+- 3D-Wiederholung: Sie kommt nach dem Try und vor der Conversion und schließt sich am Ende von selbst.
