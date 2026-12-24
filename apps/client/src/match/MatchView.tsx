@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   LINEOUT_DEF_BONUS, lineoutLabel, OFFICIAL_MINUTES, officialMs, engineMs, BIP_FACTOR, playRate, RuleError, TARGET_LABEL, activePods, blitzBallOption, availableActions, commitHelpers, commitOptions, lineoutGroups, lineoutTargets, stealChance, throwOdds, syncChance, teamBonus, canOffload, canPass, catchPoint, crossPartners, crossKickTargets, grubRange, dummyPassTargets, findPlayer, isReceiver, passChain, kickRange, freeKickRange, POSTS, RED_OFF, simulateToEnd,
   Rng, autoStep, commentate, SCRUM_PUSH_MAX, type TickerLine,
-  colorText, dropKickRange, pickGoPartners, eightBreakPartner, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
+  colorText, dropKickRange, pickGoPartners, eightBreakPartner, maulBreakers, playState, loopPartners, normalizeOrders, passRange, podSystem, podTargets, setPlayActions, validateSetPlay, windText, screenFlip, moraleBonus, type TossChoice,
   type Command, type KickoffStyle, type LineoutTarget, type MatchState, type Order, type PlayerState, type SetPlay, type Vec,
 } from '@rugby/shared';
 import type { MatchClient, MatchUpdate } from '../net/matchClient.ts';
@@ -822,11 +822,21 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     const mo = state?.flags.maulOpt;
     if (!state || !mo) return null;
     const j = findPlayer(state, mo.jumper);
+    const bp = maulBreakers(state, mo);
+    const bc = bp && findPlayer(state, bp.carrier), bm = bp && findPlayer(state, bp.partner);
+    // Links/rechts in Laufrichtung (wie beim Ausbruch der 8 am Scrum)
+    const brk = (left: boolean, option: 'pass' | 'dummy') => send({ type: 'maul', push: false, brk: { option, dir: (left !== flipped) ? -1 : 1 } });
     return <>
       <b>{mo.drives ? `Maul (${mo.drives}. Schub geschafft): weiter?` : `Lineout gewonnen, Nr. ${j.n} hat den Ball`}</b>
       <button className="play" onClick={() => send({ type: 'maul', push: true })}>{mo.drives ? 'Weiter schieben' : 'Maul bilden'}</button>
       <button className="play" onClick={() => send({ type: 'maul', push: false })}>{mo.drives ? 'Ball raus zur Nr. 9' : 'Schnell zur Nr. 9'}</button>
-      <span className="mt">{mo.drives ? 'Höchstens 3 Schübe. Spieler im Maul fehlen in der nächsten Phase.' : 'Im Maul schiebt die Packung; schnell zur 9 bringt Tempo, solange der Gegner noch in der Gasse steht.'}</span>
+      {bc && bm && <>
+        <button className="play" onClick={() => brk(true, 'pass')} title={`Nr. ${bc.n} bricht hinten links aus und spielt auf Nr. ${bm.n}`}>Ausbruch links, Pass</button>
+        <button className="play" onClick={() => brk(false, 'pass')} title={`Nr. ${bc.n} bricht hinten rechts aus und spielt auf Nr. ${bm.n}`}>Ausbruch rechts, Pass</button>
+        <button className="play" onClick={() => brk(true, 'dummy')} title={`Nr. ${bc.n} bricht links aus, täuscht den Pass auf Nr. ${bm.n} an und läuft selbst`}>Ausbruch links, Dummy</button>
+        <button className="play" onClick={() => brk(false, 'dummy')} title={`Nr. ${bc.n} bricht rechts aus, täuscht den Pass auf Nr. ${bm.n} an und läuft selbst`}>Ausbruch rechts, Dummy</button>
+      </>}
+      <span className="mt">{bc && bm ? `Ausbruch: Der Ball geht nach hinten zu Nr. ${bc.n}, Nr. ${bm.n} löst sich mit ihm als Partner. ` : ''}{mo.drives ? 'Höchstens 3 Schübe. Spieler im Maul fehlen in der nächsten Phase.' : 'Im Maul schiebt die Packung; schnell zur 9 bringt Tempo, solange der Gegner noch in der Gasse steht.'}</span>
     </>;
   };
 

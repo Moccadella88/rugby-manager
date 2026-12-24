@@ -5,7 +5,7 @@ import { dist } from '../geometry.ts';
 import { moraleBonus } from '../fans.ts';
 import { kickRange, passRange, type PlayerState, type TeamId } from '../players.ts';
 import { RuleError, canPass, findPlayer, interceptChance, type MenuAction } from './rules.ts';
-import type { MatchState, SetPlay } from './types.ts';
+import type { MatchState, MaulState, SetPlay } from './types.ts';
 
 /** Loop: Partner höchstens so weit weg (kurzer Pass, damit das Herumlaufen klappt). */
 export const LOOP_MAX = 12;
@@ -116,6 +116,16 @@ export const eightBreakPartner = (s: MatchState): PlayerState | undefined => {
   const e8 = s.players.find(p => p.team === 'h' && p.n === 8 && !p.off);
   return e8 && (s.flags.bound ?? []).includes(e8.id) ? e8 : undefined;
 };
+
+/**
+ * Ausbruch aus dem eigenen Maul (Law 16): erst wenn der Maul steht (mindestens ein Schub). Der Ball geht zum letzten
+ * gebundenen Spieler, der wie die 8 im Scrum links oder rechts ausbricht; der zweitletzte löst sich mit als Partner.
+ */
+export function maulBreakers(s: MatchState, mo: MaulState): { carrier: string; partner: string } | null {
+  if (!mo.drives) return null;
+  const back = mo.pack.map(id => findPlayer(s, id)).filter(p => p && !p.off).sort((a, b) => a.x - b.x);
+  return back.length >= 2 ? { carrier: back[0].id, partner: back[1].id } : null;
+}
 
 /** Empfänger eines Passes, die danach einen Spielzug starten können */
 export function viaReceivers(s: MatchState): PlayerState[] {

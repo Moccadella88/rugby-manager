@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ratingsAt, OFF_MALUS, PASS_RUN_MAX, hasPlaySpace, traitBonus, fatigueFactor, leaderMorale, LEADER_BONUS, scrumLaw, engineMs, BIP_FACTOR, restartHang, kickFlight,
-  kickBlockChance, pickGoPartners, eightBreakPartner, maulOutChance, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
+  kickBlockChance, pickGoPartners, eightBreakPartner, maulBreakers, maulOutChance, playState, TRY, breakChance, powerBonus, STOP, blitzBallOption, interceptChance, defaultCrowd, fanFactor, moraleBonus, screenFlip, driftWind, goalWind, H, MatchEngine, Rng, RuleError, W, applyCommand, availableActions, canOffload, canPass, createMatch, dist, findPlayer,
   normalizeOrders, passRange, windDrift, dropKickRange, BENCH, SAMPLE_SQUADS, SAMPLE_TEAMS, STARTERS, defaultLineup, lineupToTeam, outOfPosition,
   swapInLineup, validateLineup, POD_GROUPS, activePods, crossPartners, dummyPassTargets, loopPartners, podSystem, podTargets, setPlayActions,
   teamSkill, validateSetPlay, throwResult, throwOdds, groupSync, syncChance, bounceForward, crossKickTargets, grubRange, MAX_CHAIN, passChain, passChance, passDifficulty, shortPassBonus, podRuckFormation, breakPower, autoStep, commentate, type TickerLine, RATING_KEYS, skillOf, speedOf, kmhOf, lineoutTargets, lineoutGroups, lineoutContest, stealChance, kickRange, ruckFormation, OFFSIDE_GAP, commitOptions, formPods, canSupport, guestRuckers, RUCK_COMMIT_MAX, forwardPassRisk, simulateToEnd, statRows, KICK_MAX, freeKickRange, POSTS, RED_OFF, kickoffFormation, commitHelpers, jumpBonus, packWeight, weightEdge, type Command, type MatchState, type Order,
@@ -763,6 +763,36 @@ test('Eigener Maul: schieben bringt Meter oder wird gestoppt, Ball raus bindet d
     assert.ok(!out.flags.bound);
     return;
   }
+});
+
+test('Maul: Der letzte Spieler bricht hinten mit einem gebundenen Partner aus (Pass oder Dummy, links oder rechts)', () => {
+  let done = 0;
+  for (let seed = 1; seed <= 40 && done < 6; seed++) {
+    let st = applyCommand(lineoutState(seed, 'h', 70), { type: 'lineout', count: 7 }).state;
+    st = applyCommand(st, { type: 'lineout', target: 'front' }).state;
+    const mo = st.flags.maulOpt;
+    if (!mo) continue;
+    // Erst wenn der Maul steht und geschoben hat
+    assert.equal(maulBreakers(st, mo), null);
+    assert.throws(() => applyCommand(st, { type: 'maul', push: false, brk: { option: 'pass' } }), RuleError);
+    const r = applyCommand(st, { type: 'maul', push: true }).state;
+    const m2 = r.flags.maulOpt;
+    if (!m2) continue;
+    const bp = maulBreakers(r, m2)!;
+    assert.ok(bp && bp.carrier !== bp.partner && m2.pack.includes(bp.carrier) && m2.pack.includes(bp.partner));
+    // Die beiden sind die hintersten im Maul
+    const back = m2.pack.map(id => findPlayer(r, id)).sort((a, b) => a.x - b.x).slice(0, 2).map(p => p.id);
+    assert.deepEqual(back, [bp.carrier, bp.partner]);
+    const option = done % 2 ? 'dummy' : 'pass', dir = done % 2 ? 1 : -1;
+    const q = applyCommand(r, { type: 'maul', push: false, brk: { option, dir } });
+    const l = logs(q.events);
+    assert.ok(l.some(t => /bricht aus/.test(t)), l.join(' / '));
+    assert.ok(!q.state.flags.maulOpt);
+    // Alle übrigen im Maul fehlen in der Phase, die beiden Ausbrecher nicht
+    if (q.state.flags.bound) assert.ok(!q.state.flags.bound.includes(bp.partner));
+    done++;
+  }
+  assert.ok(done >= 3, `${done}`);
 });
 
 test('Scrum: der Ball kommt hinten bei der Nr. 8 heraus, die 9 nimmt dort auf', () => {

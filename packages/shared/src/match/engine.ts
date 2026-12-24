@@ -21,7 +21,7 @@ import {
 } from './formations.ts';
 import {
   POD_GROUPS, MAUL_COMMIT_MAX, RUCK_COMMIT_MAX, canSupport, commitHelpers, commitOptions, guestRuckers, maulDefenseBonus, podSystem, ruckDefenseBonus, validateSetPlay,
-  blitzBallOption, breakPower,
+  blitzBallOption, breakPower, maulBreakers,
 } from './plays.ts';
 import { kickBlockChance, CRASH_BONUS, TACKLE_LOSS, TACKLE_LOSS_BIG, forwardPassRisk, INTERCEPT_NEED, interceptChance, MAX_CHAIN, RuleError, STAND_BONUS, PASS_BASE, passDifficulty, shortPassBonus, powerBonus, canOffload, catchPoint, findPlayer, normalizeOrders } from './rules.ts';
 import { LINEOUT_COUNTS, LINEOUT_DEF_BONUS, lineoutLabel, TARGET_LABEL, THROW_NEED, throwResult, SYNC_NEED, groupSync, lineoutContest, lineoutFormation, lineoutGroups, lineoutTargets, type LineoutTarget } from './lineout.ts';
@@ -389,6 +389,13 @@ export class MatchEngine {
       case 'maul': {
         const mo = f.maulOpt;
         if (!mo) throw new RuleError('Gerade gibt es keinen Maul.');
+        if (cmd.brk) {
+          if (!mo.drives) throw new RuleError('Ausbrechen geht erst, wenn der Maul steht und geschoben hat.');
+          const bp = maulBreakers(this.s, mo);
+          if (!bp) throw new RuleError('Hinten am Maul sind keine zwei Spieler gebunden.');
+          this.act(() => this.maulBreak(mo, bp, cmd.brk!.option, cmd.brk!.dir));
+          return;
+        }
         this.act(() => (cmd.push ? this.homeMaul(mo) : this.maulOut(mo)));
         return;
       }
@@ -2054,6 +2061,26 @@ export class MatchEngine {
     this.log('Weiter schieben oder Ball raus zur Nr. 9?');
   }
 
+  /**
+   * Ausbruch aus dem Maul (Law 16): Der Ball wird nach hinten durchgereicht, der letzte Spieler bricht wie die 8 im Scrum
+   * links oder rechts aus, ein zweiter hinten gebundener Spieler löst sich mit ihm. Alle übrigen im Maul fehlen in der Phase.
+   */
+  maulBreak(mo: MaulState, bp: { carrier: string; partner: string }, option: 'pass' | 'dummy', dir?: -1 | 1): void {
+    const j = this.P(mo.jumper), c = this.P(bp.carrier), m = this.P(bp.partner);
+    this.addTime(4);
+    const spot = inField({ x: j.x - 2.2, y: j.y });
+    // Ball durch die Hände nach hinten zum letzten Mann
+    this.anim(450, [[c, spot], [m, inField({ x: spot.x + 0.2, y: spot.y + (j.y < 35 ? 1 : -1) * 0.9 })]], { to: spot, h: 0.6 });
+    this.hold(c.id);
+    this.s.carrier = c.id;
+    this.s.flags.maulOpt = null;
+    this.s.flags.bound = [j.id, ...mo.pack, ...mo.def].filter(id => id !== c.id && id !== m.id);
+    this.bound = new Set(this.s.flags.bound);
+    this.setLanes();
+    this.log(`Der Ball wandert im Maul nach hinten zu Nr. ${c.n} ${c.name}.`);
+    return this.eightBreakPlay(m, c, option, dir, true);
+  }
+
   /** Ball aus Gasse oder Maul zur 9. Im Maul gebundene Spieler fehlen in der nächsten Phase. */
   maulOut(mo: MaulState): void {
     const j = this.P(mo.jumper), n9 = this.halfback('h', j, new Set([j.id, ...mo.pack]));
@@ -2671,41 +2698,46 @@ export class MatchEngine {
    * ballnächsten Verteidiger (meist den Flanker): Er muss sich entscheiden. Pass: Die 8 bindet ihn und spielt auf die 9.
    * Dummy: Die 8 täuscht den Pass an und geht selbst, wenn der Verteidiger auf die 9 geht.
    */
-  eightBreakPlay(nine: PlayerState, eight: PlayerState, option: 'pass' | 'dummy', dir?: -1 | 1): void {
+  /**
+   * Ausbruch vom Fuß eines Scrums oder hinten aus dem Maul: Der Ballträger (eight) bricht links oder rechts aus,
+   * der Partner (nine) läuft außen als Anspielstation mit. Pass oder Dummy, der Verteidiger muss raten.
+   */
+  eightBreakPlay(nine: PlayerState, eight: PlayerState, option: 'pass' | 'dummy', dir?: -1 | 1, maul = false): void {
     const spot = { x: this.s.ball.x, y: this.s.ball.y };
     const free = this.team('g').filter(g => !g.off && !this.bound.has(g.id));
     const near = (sg: number) => free.filter(g => (g.y - spot.y) * sg > 0 && Math.abs(g.y - spot.y) < 15 && Math.abs(g.x - spot.x) < 10).length;
     // Seite mit weniger Verteidigern; bei Gleichstand zur Feldmitte (mehr Platz)
     let sg: number = dir ?? (near(1) < near(-1) ? 1 : near(-1) < near(1) ? -1 : (spot.y < 35 ? 1 : -1));
     if ((spot.y < 6 && sg < 0) || (spot.y > 64 && sg > 0)) sg = -sg;
-    this.banner('8 BRICHT AUS');
-    const scrum = this.scrumRest.has(eight.id) || this.breakaway.size > 0;
-    this.log(`Nr. 8 ${eight.name} nimmt den Ball ${scrum ? 'am Fuß des Scrums' : 'hinten am Ruck'} auf und bricht aus, Nr. 9 ${nine.name} rückt außen als Anspielstation heraus.`, 'ok');
+    const A = `Nr. ${eight.n}`, B = `Nr. ${nine.n}`;
+    this.banner(maul ? 'AUSBRUCH AUS DEM MAUL' : '8 BRICHT AUS');
+    if (maul) this.log(`${A} ${eight.name} hat den Ball hinten am Maul und bricht aus, ${B} ${nine.name} löst sich mit ihm als Anspielstation.`, 'ok');
+    else this.log(`${A} ${eight.name} nimmt den Ball am Fuß des Scrums auf und bricht aus, ${B} ${nine.name} rückt außen als Anspielstation heraus.`, 'ok');
     this.anim(Math.max(300, (dist(eight, spot) / eight.spd) * 800), [[eight, inField({ x: spot.x - 0.3, y: spot.y })]], { to: spot, h: 0 });
     this.hold(eight.id);
     this.s.carrier = eight.id;
-    this.bound.delete(eight.id); this.scrumRest.delete(eight.id);
+    this.bound.delete(eight.id); this.bound.delete(nine.id); this.scrumRest.delete(eight.id);
     const P8 = inField({ x: spot.x + 1.5, y: spot.y + sg * 3 }), N9 = inField({ x: spot.x - 0.3, y: spot.y + sg * 6.5 });
     const df = free.sort((a, b) => dist(a, P8) - dist(b, P8))[0];
     this.anim(550, [[eight, P8], [nine, N9], ...(df ? [[df, inField(stepToward(df, { x: P8.x + 1, y: P8.y + sg * 1.5 }, Math.min(df.spd * 0.5, Math.max(0, dist(df, P8) - 2))))] as [PlayerState, Vec]] : [])], undefined, 'lin');
-    if (df) this.log(`${df.team === 'g' ? 'Gast ' : ''}Nr. ${df.n} ${df.name} steht allein gegen 8 und 9 und muss sich entscheiden.`);
+    if (df) this.log(`${df.team === 'g' ? 'Gast ' : ''}Nr. ${df.n} ${df.name} steht allein gegen ${A} und ${B} und muss sich entscheiden.`);
     const drill = this.drillBonus('h', 'set');
     if (option === 'pass') {
       // Die 8 läuft auf den Verteidiger zu, bindet ihn und spielt im letzten Moment auf die 9
-      const won = this.readDuel('8 bricht aus: Pass auf die 9', `Nr. 8 bindet, Pass auf Nr. 9`, eight.pas + 1 + drill, P8);
+      const won = this.readDuel(maul ? `Maul-Ausbruch: Pass auf ${B}` : '8 bricht aus: Pass auf die 9', `${A} bindet, Pass auf ${B}`, eight.pas + 1 + drill, P8);
       const bit = won && df ? new Set([df.id]) : new Set<string>();
       if (won) this.hole = N9.y;
       const cp = inField({ x: Math.min(N9.x + 1.5, P8.x - 0.3), y: N9.y });
       const bite: [PlayerState, Vec][] = df && won ? [[df, inField(stepToward(df, P8, Math.max(0, Math.min(df.spd * 0.6, dist(df, P8) - 1.2))))]] : [];
-      if (!this.quickPass(eight, nine, cp, bite, '8 auf 9')) return;
-      if (won) this.log(`Nr. ${df!.n} geht auf die 8, Nr. 9 ${nine.name} hat freie Bahn!`, 'ok');
+      if (!this.quickPass(eight, nine, cp, bite, `${eight.n} auf ${nine.n}`)) return;
+      if (won) this.log(`${df!.team === 'g' ? 'Gast ' : ''}Nr. ${df!.n} geht auf ${A}, ${B} ${nine.name} hat freie Bahn!`, 'ok');
       return this.carryRun(nine, inField({ x: cp.x + nine.spd, y: cp.y + sg * 1.5 }), bit, [[eight, inField({ x: P8.x + 1.5, y: P8.y })]]);
     }
     // Dummy: Die 8 täuscht den Pass auf die 9 an und zieht selbst nach innen durch
-    this.log(`Nr. 8 täuscht den Pass auf Nr. 9 an …`);
-    const won = this.readDuel('8 bricht aus: Dummy', `Nr. 8 Dummy auf Nr. 9`, eight.sst + 1 + drill, P8);
+    this.log(`${A} täuscht den Pass auf ${B} an …`);
+    const won = this.readDuel(`${maul ? 'Maul-Ausbruch' : '8 bricht aus'}: Dummy`, `${A} Dummy auf ${B}`, eight.sst + 1 + drill, P8);
     const bit = won && df ? new Set([df.id]) : new Set<string>();
-    if (won && df) { this.hole = P8.y; this.anim(350, [[df, inField(stepToward(df, N9, Math.max(0, Math.min(df.spd * 0.6, dist(df, N9) - 1.5))))], [nine, inField({ x: N9.x + 1.5, y: N9.y + sg })]]); this.log(`Nr. ${df.n} geht auf die 9, die 8 bricht durch die Lücke!`, 'ok'); }
+    if (won && df) { this.hole = P8.y; this.anim(350, [[df, inField(stepToward(df, N9, Math.max(0, Math.min(df.spd * 0.6, dist(df, N9) - 1.5))))], [nine, inField({ x: N9.x + 1.5, y: N9.y + sg })]]); this.log(`${df.team === 'g' ? 'Gast ' : ''}Nr. ${df.n} geht auf ${B}, ${A} bricht durch die Lücke!`, 'ok'); }
     return this.carryRun(eight, inField({ x: P8.x + eight.spd, y: P8.y - sg * 0.5 }), bit, [[nine, inField({ x: N9.x + 3, y: N9.y + sg })]]);
   }
 

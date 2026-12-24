@@ -4,7 +4,7 @@ import { kickRange } from '../players.ts';
 import { Rng } from '../rng.ts';
 import { applyCommand } from './engine.ts';
 import { lineoutTargets } from './lineout.ts';
-import { commitOptions } from './plays.ts';
+import { commitOptions, maulBreakers } from './plays.ts';
 import { RuleError, canOffload, canPass, findPlayer } from './rules.ts';
 import { BACK_STEP, FWD_STEP, isBack, runLine, runStyle } from './runlines.ts';
 import type { Command, MatchState, Order } from './types.ts';
@@ -34,7 +34,11 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   if (f.deadChoice) return { type: 'deadball', pick: 'scrum' };
   if (f.shortKo) return { type: 'shortko', pick: f.shortKo.catcher ? 'play' : 'scrum' };
   if (f.restart) { const k = findPlayer(s, f.restart.kicker); return { type: 'restart', x: k.x + 25, y: 35 + (r.next() - 0.5) * 30 }; }
-  if (f.maulOpt) return { type: 'maul', push: r.next() < 0.5 };
+  if (f.maulOpt) {
+    // Steht der Maul, bricht hinten manchmal der letzte Spieler mit einem Partner aus (Law 16)
+    if (maulBreakers(s, f.maulOpt) && r.next() < 0.2) return { type: 'maul', push: false, brk: { option: r.next() < 0.5 ? 'pass' : 'dummy', dir: r.next() < 0.5 ? -1 : 1 } };
+    return { type: 'maul', push: r.next() < 0.5 };
+  }
   // Stabiles eigenes Scrum nahe der gegnerischen Mallinie: einmal weiter schieben (Chance auf Pushover Try)
   if (f.scrumOpen && s.ball.held === 'h9' && !f.scrumPushes && findPlayer(s, 'h9').x >= OPP_22 && r.next() < 0.6) return { type: 'scrumPush' };
   const c = findPlayer(s, s.carrier);

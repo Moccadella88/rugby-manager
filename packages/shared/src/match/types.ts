@@ -310,7 +310,8 @@ export type Command =
   /** Lineout: eigene Spielerzahl (count) oder Einwurfziel (target); beim Einwurf des Gasts: wo Heim hebt (target oder none) */
   | { type: 'lineout'; count?: number; target?: 'front' | 'middle' | 'back' | 'none' }
   /** Maul nach gewonnener Gasse: schieben (push) oder Ball zur 9 */
-  | { type: 'maul'; push: boolean }
+  /** brk: Ausbruch des letzten Spielers hinten am Maul (wie die 8 im Scrum), links (-1) oder rechts (1) */
+  | { type: 'maul'; push: boolean; brk?: { option: 'pass' | 'dummy'; dir?: -1 | 1 } }
   /** Eigenes Scrum steht stabil: weiter nach vorn schieben, bevor die 9 den Ball spielt */
   | { type: 'scrumPush' }
   /** Auswechslung (Law 3): Spieler auf Platz slot (z. B. h12) gegen den Bankspieler bench (z. B. hb3); wird beim nächsten toten Ball ausgeführt. cancel nimmt einen geplanten Wechsel zurück. */

@@ -1134,3 +1134,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 
 - Law 19: Die einwerfende Mannschaft gibt mit ihrer 9 das Timing vor, wirft gerade ein und hat den Tunnel auf der eigenen Seite. Ihr Bonus im Scrum-Duell steigt von +1 auf +3. Bei gleich starken Packungen gewinnt sie jetzt rund 85 bis 95 % ihrer Scrums (vorher etwa 70 %).
 - Einbrechen (Strafe) und Schieben richten sich weiter nur nach der Überlegenheit der Packungen, ohne den Einwurf-Bonus.
+
+## Nachtrag: Ausbruch aus dem Maul
+
+- Law 16: Steht der eigene Maul (nach mindestens einem Schub), kann der Ball nach hinten durchgereicht werden. Der letzte gebundene Spieler bricht wie die Nr. 8 im Scrum links oder rechts aus.
+- Der zweitletzte, ebenfalls hinten gebundene Spieler löst sich mit ihm als Anspielstation. Wie bei der 8 gibt es Pass oder Dummy, der Verteidiger muss raten.
+- Alle übrigen Spieler im Maul, auch die bindenden Gegner, fehlen in dieser Phase.
+- Der Autopilot nutzt den Ausbruch gelegentlich (etwa jedes fünfte Mal bei stehendem Maul).
