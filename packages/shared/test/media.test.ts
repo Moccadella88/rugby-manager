@@ -43,7 +43,7 @@ test('Interviews: Manager beantwortet Fragen mit Wirkung, Spieler sprechen unges
 test('Einzelgespräche: Aufbauen hilft bei schlechter Stimmung, Anspornen weckt Kämpfer, setzt Niedergeschlagene unter Druck', () => {
   const { season, squad } = startGame({ mode: 'takeover', country: 'de', tier: 1, team: 'de1-03' }, 6);
   const c = createClub(squad, 6), id = c.squad.players[3].id;
-  const at = (m: number) => ({ ...c, squad: { ...c.squad, players: c.squad.players.map(p => (p.id === id ? { ...p, form: 60 } : p)) }, dev: { ...c.dev, [id]: { ...c.dev[id], morale: m, talk: undefined, injury: undefined } } });
+  const at = (m: number) => ({ ...c, squad: { ...c.squad, players: c.squad.players.map(p => (p.id === id ? { ...p, form: 60 } : p)) }, dev: { ...c.dev, [id]: { ...c.dev[id], morale: m, talk: undefined, injury: null } } });
   const mo = (x: typeof c) => x.dev[id].morale ?? 60;
   assert.ok(mo(talkTo(at(30), season, id, 'encourage').club) - 30 >= 8);
   assert.ok(mo(talkTo(at(80), season, id, 'encourage').club) - 80 <= 1);

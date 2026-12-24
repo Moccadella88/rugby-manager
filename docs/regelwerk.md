@@ -1168,3 +1168,11 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Getrenntes Training: Sind Cheftrainer und Co-Trainer eingestellt, kann jede Trainingseinheit für Sturm (Nr. 1 bis 8) und Hintermannschaft (Nr. 9 bis 15) einen eigenen Schwerpunkt bekommen. Ein Sturmtrainer gibt den getrennten Einheiten des Sturms +5 % bis +16 % (je nach Kompetenz), ein Hintermannschaftstrainer ebenso der Hintermannschaft.
 - Feierbilder: Meisterschaft, Pokalsieg und Aufstieg zeigen ein Bild mit jubelnden Fans, Pokal, Konfetti und Feuerwerk. Beim Abstieg stehen weinende Fans im Regen.
 - Einzelgespräche: neu sind Aufbauen (hilft bei Formtief, Verletzung oder schlechter Stimmung), Anspornen (Kämpfer und Musterprofis legen in der Form zu, wer schon am Boden ist, fühlt sich unter Druck gesetzt), Vertrauen aussprechen (bestärkt Stammspieler) und Sorgen anhören (sehr wirksam bei schlechter Stimmung oder Wechselgedanken).
+
+## Nachtrag: Spielerereignisse mit Logik
+
+- Jedes Ereignis kann Bedingungen haben (Stärke auf der Position, Form, Alter, Spielklasse, Stammplatz, Herkunft, Disziplin). Es werden nur Ereignisse gewürfelt, die zum Spieler passen.
+- Nominierung für die Nationalmannschaft: Form ab 55, Alter 19 bis 34 und Stärke ab 72 (1. Liga), 78 (2. Liga), 84 (3. Liga), 88 (darunter). U20-Nominierung: bis 20 Jahre, 18 Punkte unter dieser Schwelle.
+- Lob in der Presse nur für Stammspieler mit Form ab 58, Kritik nur bei Form bis 45. Werbevertrag und Talkshow nur für starke Stammspieler. Hochzeit und Nachwuchs ab 22 Jahren.
+- Positive Ereignisse wirken länger: Lob 14 bis 21 Tage, Nominierung 21 bis 30, Werbevertrag 21 bis 28.
+- Neue Ereignisse: Spieler des Monats, eigener Fanclub, Talkshow-Auftritt, Ärger in den sozialen Netzwerken, nachts erwischt (nur bei schwacher Disziplin), Heimweh und Besuch aus der Heimat (nur ausländische Spieler), Mentor (erfahrener Spieler ab 29 mit einem jungen bis 22), neues Auto, Benefizaktion, Kampfansage (Ergänzungsspieler).

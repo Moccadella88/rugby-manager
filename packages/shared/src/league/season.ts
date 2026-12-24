@@ -15,14 +15,14 @@ import { dayPlanText, endWeek, sanitizeRoster, trainDay, type Club } from '../cl
 import { RuleError } from '../match/rules.ts';
 import { kitFor, matchKits, type Kit } from '../colors.ts';
 import { LEAGUE_TEAMS, USER_TEAM, isTeam, registerTeam, type LeagueTeam, autoLineup, leagueSquad, moveVersion, leagueTeamInfo, squadStrength, teamById, type Strength } from './teams.ts';
-import { effectText, rollPlayerEvent } from './events.ts';
+import { effectText, rollPlayerEvent, type EventCtx, type PlayerEventDef } from './events.ts';
 import { watchText, type WatchInfo } from './watch.ts';
 import { countryById, type CountryId, type LeagueFormat } from './world.ts';
 import { clubStrength, marketDay, syncMoves } from './transfers.ts';
 import { youthWeek } from './youth.ts';
 import { specialWeek } from './special.ts';
 import { scoutWeek, playerEstimate, estText } from './scout.ts';
-import { moraleWeek } from './morale.ts';
+import { moraleWeek, roleOf } from './morale.ts';
 import { planDay, planWeek, popularityOf, type Planned } from './planner.ts';
 import { mediaOf, pressReview } from './media.ts';
 import { stadiumDay } from './stadium.ts';
@@ -558,8 +558,17 @@ function playerEvent(s: Season, club0: Club, r: Rng): Club {
   const fit = club.squad.players.filter(p => !club.dev[p.id]?.injury);
   if (!fit.length) return club0;
   const p = fit[Math.floor(r.next() * fit.length)];
-  const ev = rollPlayerEvent(r);
-  const other = ev.def.pair ? fit.filter(x => x !== p)[Math.floor(r.next() * (fit.length - 1))] : undefined;
+  // Logik: Das Ereignis muss zum Spieler passen (Stärke, Form, Alter, Spielklasse, Herkunft, Rolle)
+  const tier = s.league?.tier ?? 1, country = s.league?.country ?? 'fr';
+  const ctx = (q: typeof p): EventCtx => ({
+    ovr: overall({ ...q, rt: club.rt[q.id] ?? q.rt }), form: q.form, age: club.dev[q.id]?.age ?? 25, tier,
+    starter: roleOf(club, q) === 'starter', foreign: !!q.nat && q.nat !== country, dis: club.rt[q.id]?.dis ?? 50, morale: club.dev[q.id]?.morale ?? 60,
+  });
+  const me = ctx(p);
+  const partners = (e: PlayerEventDef) => fit.filter(x => x !== p && (!e.other || e.other(ctx(x))));
+  const ev = rollPlayerEvent(r, e => (!e.who || e.who(me)) && (!e.pair || partners(e).length > 0));
+  const pool = ev.def.pair ? partners(ev.def) : [];
+  const other = ev.def.pair ? pool[Math.floor(r.next() * pool.length)] : undefined;
   const who = [p, ...(other ? [other] : [])];
   for (const q of who) {
     const d = club.dev[q.id];
