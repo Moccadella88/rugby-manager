@@ -4,6 +4,7 @@ import { TraitChips, TraitList } from '../ui/TraitChips';
 import {
   altOf, FIT_LABEL, marketValue, overallAt, POS_SHORT, seasonEnd, slotFit, yearsLeft, type Season,
   BENCH, LEADER_CROWD, moraleLabel, RATING_KEYS, STARTERS, STAT_LABELS, ratingOf, formLabel, overall, handText, footText, handOf, footOf, jumpBonus, kickRange, naturalPos, outOfPosition, packWeight, passRange, slotLabel, swapInLineup,
+  talentOf, templatesOf, TEMPLATE_IDEAS, MAX_TEMPLATES,
   type Club, type Lineup, type PlayerStats, type RatingKey, type Squad, type SquadPlayer,
 } from '@rugby/shared';
 
@@ -54,6 +55,10 @@ interface Props {
   club?: Club;
   error?: string | null;
   onTraining?: () => void;
+  /** Aufstellungsvorlagen: aktuelle Aufstellung unter einem Namen speichern, laden, löschen */
+  onSaveTemplate?: (name: string) => void;
+  onLoadTemplate?: (name: string) => void;
+  onDeleteTemplate?: (name: string) => void;
   /** Spielerdetails öffnen (Reiter: Übersicht oder Vertrag) */
   onPlayer?: (id: string, tab?: 'overview' | 'contract') => void;
   /** Finanzbereich öffnen */
@@ -85,6 +90,13 @@ function FitChip({ club, id }: { club?: Club; id: string }) {
   return <span className={`fit${f < 70 ? ' low' : ''}`} title={f < 70 ? 'Unter 70 % Frische: schwächer und höheres Verletzungsrisiko' : 'Frische'}>{f} %</span>;
 }
 
+/** Talent (Maximalstärke) als kleiner Hinweis in der Zeile */
+function TalentChip({ club, id }: { club?: Club; id: string }) {
+  if (!club?.dev[id]) return null;
+  const t = talentOf(club, id);
+  return <span className={`tl t${t.tier} lu-tal`} title={`Talent: ${t.label}, Maximalstärke ${t.max}, jetzt ${t.now}${t.hint ? `. ${t.hint} (+${t.room})` : ''}`}>Talent {t.max}</span>;
+}
+
 /** Wirkung eines besonderen Ereignisses (Moral, Konzentration) */
 function ModChip({ m }: { m?: { morale: number; focus: number } }) {
   if (!m || (!m.morale && !m.focus)) return null;
@@ -93,7 +105,8 @@ function ModChip({ m }: { m?: { morale: number; focus: number } }) {
 }
 
 /** Spielmenü vor dem Anstoß: Aufstellung festlegen, zwei Spieler vergleichen und tauschen. */
-export function LineupView({ squad, season, mods, lineup, onChange, onReset, club, error, onTraining, onPlayer, onFinance }: Props) {
+export function LineupView({ squad, season, mods, lineup, onChange, onReset, club, error, onTraining, onPlayer, onFinance, onSaveTemplate, onLoadTemplate, onDeleteTemplate }: Props) {
+  const [tplName, setTplName] = useState('');
   const [sel, setSel] = useState<string[]>([]);
   const [open, setOpen] = useState<Record<SectionId, boolean>>({ start: true, bench: true, res: false, all: false });
   const [sortBy, setSortBy] = useState<SortBy>('pos');
@@ -164,6 +177,7 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
             <TraitChips traits={p.traits} small />
           </span>
           <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')} · <span title={`${handText(p)}, ${footText(p)}`}>✋{handOf(p) === 'B' ? 'R+L' : handOf(p)} 🦶{footOf(p) === 'B' ? 'R+L' : footOf(p)}</span></span>
+          <TalentChip club={club} id={id} />
           <ModChip m={mods?.[id]} />
           <FitChip club={club} id={id} />
           <MoodChip club={club} id={id} />
@@ -275,6 +289,34 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
           })()}
         </section>
         <aside>
+          {onSaveTemplate && (() => {
+            const list = club ? templatesOf(club) : [];
+            const save = (n: string) => { onSaveTemplate(n); setTplName(''); };
+            return (
+              <div className="panel lu-tpl">
+                <h2>Vorlagen</h2>
+                <p className="muted">Die aktuelle Aufstellung unter einem Namen speichern. Beim Laden bleibt jeder auf seinem Platz, der noch im Kader und fit ist. Fehlende Spieler ersetzt der beste freie für die Position.</p>
+                <form className="lu-tpl-new" onSubmit={e => { e.preventDefault(); if (tplName.trim()) save(tplName); }}>
+                  <input value={tplName} maxLength={40} placeholder="Name, z. B. Stammformation" aria-label="Name der Vorlage" onChange={e => setTplName(e.target.value)} />
+                  <button className="go sm" type="submit" disabled={!tplName.trim()}>Speichern</button>
+                </form>
+                <div className="lu-tpl-ideas">{TEMPLATE_IDEAS.filter(n => !list.some(t => t.name === n)).map(n => <button key={n} className="ghost sm" onClick={() => save(n)} title={`Aktuelle Aufstellung als „${n}“ speichern`}>+ {n}</button>)}</div>
+                {list.length ? <ul className="lu-tpl-list">{list.map(t => {
+                  const same = t.ids.length === lineup.length && t.ids.every((id, i) => id === lineup[i]);
+                  return (
+                    <li key={t.name}>
+                      <b>{t.name}</b>{same && <small className="tag-m">aktiv</small>}
+                      <span className="btns">
+                        <button className="ghost sm" onClick={() => onLoadTemplate?.(t.name)} disabled={same}>Laden</button>
+                        <button className="ghost sm" onClick={() => save(t.name)} title="Mit der aktuellen Aufstellung überschreiben">Überschreiben</button>
+                        <button className="ghost sm" onClick={() => onDeleteTemplate?.(t.name)} aria-label={`Vorlage ${t.name} löschen`}>✕</button>
+                      </span>
+                    </li>
+                  );
+                })}</ul> : <p className="muted">Noch keine Vorlagen (höchstens {MAX_TEMPLATES}).</p>}
+              </div>
+            );
+          })()}
           {chosen.length === 2
             ? <Compare a={chosen[0]} b={chosen[1]} slotA={slotOf(chosen[0].id)} slotB={slotOf(chosen[1].id)} onSwap={swap} onClear={() => setSel([])} />
             : <div className="panel"><h2>Vergleich</h2><p className="muted">{chosen.length === 1 ? `Die Werte von ${chosen[0].name} stehen direkt unter dem Namen. Wähle einen zweiten Spieler für den Vergleich.` : 'Klicke einen Spieler an, um seine Werte direkt unter dem Namen aufzuklappen. Mit einem zweiten Spieler erscheint hier der Vergleich.'}</p></div>}

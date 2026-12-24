@@ -401,8 +401,30 @@ function makeBaseSquad(id: string, side: TeamId): Squad {
  * out: nicht verfügbare Spieler (verletzt).
  */
 export function autoLineup(squad: Squad, out: ReadonlySet<string> = new Set(), score: (p: SquadPlayer) => number = overall): Lineup {
+  return fillLineup(squad, [], out, score);
+}
+
+/** Positionen der Bankplätze (Spieltagskader 16 bis 23) */
+const BENCH_POS = [1, 2, 3, 4, 7, 9, 10, 13];
+
+/**
+ * Aufstellung reparieren statt neu bauen: Wer noch im Kader und einsatzfähig ist, bleibt auf seinem Platz.
+ * Nur Lücken (abgegebene, verletzte, gesperrte Spieler) füllt der beste freie Spieler für diese Position.
+ */
+export function repairLineup(squad: Squad, lineup: readonly unknown[] | null | undefined, out: ReadonlySet<string> = new Set(), score: (p: SquadPlayer) => number = overall): Lineup {
+  return fillLineup(squad, Array.isArray(lineup) ? lineup : [], out, score);
+}
+
+function fillLineup(squad: Squad, keep: readonly unknown[], out: ReadonlySet<string>, score: (p: SquadPlayer) => number): Lineup {
+  const ids = new Set(squad.players.map(p => p.id));
   const free = squad.players.filter(p => !out.has(p.id));
   const taken = new Set<string>();
+  const all: (string | null)[] = Array.from({ length: SQUAD_SIZE }, (_, i) => {
+    const id = keep[i];
+    if (typeof id !== 'string' || !ids.has(id) || out.has(id) || taken.has(id)) return null;
+    taken.add(id);
+    return id;
+  });
   const near: Record<number, number[]> = { 1: [3], 3: [1], 2: [1, 3], 4: [5, 6], 5: [4, 6], 6: [7, 8, 4], 7: [6, 8], 8: [6, 7], 9: [10], 10: [12, 15, 9], 11: [14, 15], 12: [13, 10], 13: [12, 11, 14], 14: [11, 15], 15: [14, 11, 10] };
   const pick = (pos: number): string | null => {
     const best = (xs: SquadPlayer[]) => xs.sort((a, b) => score(b) - score(a))[0];
@@ -416,9 +438,7 @@ export function autoLineup(squad: Squad, out: ReadonlySet<string> = new Set(), s
     taken.add(p.id);
     return p.id;
   };
-  const xv = Array.from({ length: STARTERS }, (_, i) => pick(i + 1));
-  const bench = [1, 2, 3, 4, 7, 9, 10, 13].map(pick);
-  const all = [...xv, ...bench];
+  for (let i = 0; i < SQUAD_SIZE; i++) if (!all[i]) all[i] = pick(i < STARTERS ? i + 1 : BENCH_POS[i - STARTERS]);
   // Fehlt jemand (zu wenige Gesunde), bleibt die Lücke mit einem beliebigen Spieler gefüllt
   for (let i = 0; i < all.length; i++) if (!all[i]) { const p = squad.players.find(x => !taken.has(x.id)); if (p) { taken.add(p.id); all[i] = p.id; } }
   return all as Lineup;

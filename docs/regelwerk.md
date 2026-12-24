@@ -1116,3 +1116,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 
 - Mit der Option Spielertrainer bist du automatisch auch Cheftrainer im Mitarbeiterstab. Ein bisheriger Cheftrainer geht. Die Stelle kostet kein zusätzliches Gehalt, sie lässt sich weder neu besetzen noch kündigen.
 - Kompetenz als Cheftrainer: (2 × Trainingslehre + Taktik + Führung) / 4 aus deinem Managerprofil. Sie wächst mit deinen Kompetenzen mit.
+
+## Nachtrag: Aufstellung, Vorlagen, Talent, Stab bei Neugründung
+
+- Die eigene Aufstellung bleibt erhalten. Ändert sich der Kader (Verkauf, Leihe, Spielertrainer), werden nur die Lücken gefüllt. Vor dem Spiel ersetzt „Verletzte ersetzen“ nur die verletzten Starter.
+- Vorlagen: Aufstellungen lassen sich unter einem Namen speichern (bis zu 12, z. B. Stammformation, Nachwuchs, Potenzial). Beim Laden bleibt jeder auf seinem Platz, der noch im Kader und fit ist.
+- Die Schnellansicht der Aufstellung zeigt das Talent (Maximalstärke).
+- Neu gegründeter Verein: Der Mitarbeiterstab ist anfangs leer, alle Stellen müssen erst besetzt werden. Ein Spielertrainer ist trotzdem Cheftrainer.

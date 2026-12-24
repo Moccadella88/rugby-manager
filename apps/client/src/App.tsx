@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
-  MATCH_MINUTES, RATING_KEYS, RuleError, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
+  MATCH_MINUTES, RATING_KEYS, RuleError, repairLineup, saveTemplate, deleteTemplate, applyTemplate, SQUAD_SIZE, STARTERS, activeMods, advanceDay, afterMatch, autoLineup, checkFit, clubMatchData, clubTeam, createClub, createMatch,
   createSeason, venueOf, popularityOf, dueFixture, fixtureResult, injuredOf, leagueCrowd, leagueKits, matchScorers, opponentSquad, opponentTeam, recordUserResult, simulateToEnd, syncSquad, validateLineup, weekday,
   isTeam, userSquad, mgrOf, takeJob, setDrill as applyDrill, teamById, kitFor, WEEKDAYS, shortDate, addDays, type Area, createFinances, syncFinances, pcHead, startNextSeason, youthOf, mergeMods, moraleMods, syncMoves, type Finances, type Club, type Lineup, type Season, type SeasonEvent, type Squad, type SquadPlayer,
 } from '@rugby/shared';
@@ -151,7 +151,8 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   useEffect(() => { if (club.fin !== fin || !club.youth || !club.mgr) setClub({ ...club, fin, youth: youthOf(club, season), mgr: mgrOf(club, season) }); }); // eslint-disable-line react-hooks/exhaustive-deps
   // Kader geändert (Verkauf, Leihe, Vertragsende): Aufstellung reparieren
   useEffect(() => {
-    try { validateLineup(club.squad, lineup); } catch { save(autoLineup(club.squad, injuredOf(club), clubRating(club))); }
+    // Nur Lücken füllen (abgegebene Spieler, neue Kaderliste): die eigene Aufstellung bleibt sonst erhalten
+    try { validateLineup(club.squad, lineup); } catch { save(repairLineup(club.squad, lineup, injuredOf(club), clubRating(club))); }
   }, [club.squad]); // eslint-disable-line react-hooks/exhaustive-deps
   // Wechsel des Spielstands in allen Kadern (Gegner, Tabelle, Transfermarkt)
   syncMoves(fin);
@@ -243,6 +244,9 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
       : by === 'morale' ? (p: SquadPlayer) => (club.dev[p.id]?.morale ?? 60) + r(p) / 10 : r;
     save(autoLineup(squad, injuredOf(club), score));
   };
+  /** Nur verletzte Starter ersetzen, der Rest der Aufstellung bleibt */
+  const fixHurt = () => save(repairLineup(squad, lineup.map((id, i) => (i < STARTERS && club.dev[id]?.injury ? null : id)), injuredOf(club), clubRating(club)));
+  const tplRun = (fn: () => void) => { try { fn(); } catch (e) { if (e instanceof RuleError) setError(e.message); else throw e; } };
   let body: JSX.Element;
   if (page === 'training') {
     body = <TrainingView club={club} matchDays={matchDaysOf(season)} onPlayer={(id, t) => openPlayer(id, t)} onChange={setClub} onLineup={() => setPage('lineup')} onReset={() => setClub(createClub(base, Math.floor(Math.random() * 2 ** 31)))} />;
@@ -266,7 +270,7 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
   else if (page === 'preview') {
     let issue: string | null = null;
     try { checkFit(club, lineup); } catch (e) { issue = e instanceof RuleError ? e.message : 'Aufstellung nicht möglich.'; }
-    body = <PreviewView season={season} club={club} busy={busy} error={error} lineupIssue={issue} onFix={() => best()} onLineup={() => setPage('lineup')} onStart={() => start(false)} onTicker={() => start(true)} onWatch={() => start(true, true)} onSimulate={simulate} minutes={minutes} onMinutes={pickMinutes} />;
+    body = <PreviewView season={season} club={club} busy={busy} error={error} lineupIssue={issue} onFix={fixHurt} onLineup={() => setPage('lineup')} onStart={() => start(false)} onTicker={() => start(true)} onWatch={() => start(true, true)} onSimulate={simulate} minutes={minutes} onMinutes={pickMinutes} />;
   } else if (page === 'lineup') {
     body = (
       <LineupView
@@ -278,6 +282,9 @@ export function App({ onMenu, settings, onSwitch }: { onMenu?: () => void; setti
         error={error}
         onChange={save}
         onReset={best}
+        onSaveTemplate={name => tplRun(() => setClub(saveTemplate(club, name, lineup, season.date)))}
+        onLoadTemplate={name => tplRun(() => save(applyTemplate(club, name, injuredOf(club), clubRating(club)).lineup))}
+        onDeleteTemplate={name => setClub(deleteTemplate(club, name))}
         onTraining={() => setPage('training')}
         onPlayer={openPlayer}
         onFinance={() => openFinance('overview')}

@@ -458,7 +458,7 @@ export function PreviewView({ season, club, busy, error, onLineup, onStart, onTi
         </div>
       </header>
       <main className="game single pv">
-        {lineupIssue && <div className="panel due"><p>{lineupIssue}</p><div className="btns"><button className="go" onClick={onFix}>Beste Aufstellung übernehmen</button><button className="ghost" onClick={onLineup}>Selbst ändern</button></div></div>}
+        {lineupIssue && <div className="panel due"><p>{lineupIssue}</p><div className="btns"><button className="go" onClick={onFix}>Verletzte ersetzen</button><button className="ghost" onClick={onLineup}>Selbst ändern</button></div></div>}
         {error && !lineupIssue && <p className="tr-err" role="alert">{error}</p>}
         {busy && <p className="muted" role="status">{busy}</p>}
         <div className="panel pv-head">

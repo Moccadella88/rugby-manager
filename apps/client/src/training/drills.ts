@@ -474,7 +474,7 @@ export class SeqDrill extends Base {
     this.nums = kind === 'setplay' ? [9, 10, 12, 13, 15, 11, 14] : [1, 2, 3, 4, 5, 6, 7, 8];
     this.options = [...this.nums];
     this.pos = Object.fromEntries(this.nums.map((n, k) => [n, kind === 'setplay'
-      ? { x: 60 - 2 - k * 1.6, y: 30 + k * 5 }
+      ? { x: 60 - 2 - k * 1.6, y: 35 + k * 3.4 }
       : { x: 58 - (k % 3) * 1.4, y: 22 + Math.floor(k / 3) * 9 + (k % 3) * 1.6 }]));
     this.next();
   }
@@ -506,7 +506,8 @@ export class SeqDrill extends Base {
     return {
       figs: this.nums.map(n => ({ id: 'n' + n, n, x: this.pos[n].x, y: this.pos[n].y, arms: n === active ? 1 : 0, face: { x: 70, y: this.pos[n].y } })),
       ball: { x: bp.x + 0.3, y: bp.y + 0.3, z: n2z(active) },
-      cam: this.kind === 'setplay' ? { pos: { x: 40, y: 45, h: 14 }, look: { x: 58, y: 45, h: 0 } } : { pos: { x: 42, y: 33, h: 14 }, look: { x: 58, y: 33, h: 0 } },
+      // Alle Spieler im Bild, auch im Hochformat: Kamera weit genug hinten und hoch über der Reihe
+      cam: this.kind === 'setplay' ? { pos: { x: 25, y: 45.2, h: 24 }, look: { x: 54.5, y: 45.2, h: 0 } } : { pos: { x: 26, y: 32, h: 24 }, look: { x: 57, y: 32, h: 0 } },
     };
   }
 }

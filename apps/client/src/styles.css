@@ -976,3 +976,12 @@ td.bad{color:#ff8a8a}
 .mg-pc .seg{display:flex;flex-wrap:wrap}
 .pc-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--acc);color:#1a1400;font-size:11px;font-weight:800;vertical-align:middle;letter-spacing:.02em}
 h1 .pc-tag{font-size:13px;font-family:inherit}
+
+/* Aufstellungsvorlagen und Talent in der Zeile */
+.lu-tpl-new{display:flex;gap:8px;margin:8px 0}
+.lu-tpl-new input{flex:1;min-width:0}
+.lu-tpl-ideas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.lu-tpl-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.lu-tpl-list li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--ln,#2a332e);border-radius:8px}
+.lu-tpl-list li .btns{margin-left:auto;display:flex;gap:4px}
+.lu-tal{font-size:12px;white-space:nowrap}

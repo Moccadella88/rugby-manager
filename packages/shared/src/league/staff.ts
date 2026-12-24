@@ -48,7 +48,11 @@ const scaleOf = (f: Pick<Finances, 'contracts'> | undefined, s: Pick<Season, 'us
   return clamp(cs.reduce((a, c) => a + c.salary, 0) / cs.length / 60, 0.3, 8);
 };
 
-export function initialStaff(s: Pick<Season, 'user' | 'league' | 'date' | 'seed'>, f?: Pick<Finances, 'contracts'>): Staff {
+/** Neu gegründeter Verein: Es gibt noch keinen Stab, alle Stellen müssen erst besetzt werden */
+export const foundedClub = (s: Pick<Season, 'user'> & Partial<Pick<Season, 'custom'>>): boolean => !!s.custom && s.custom.id === s.user;
+
+export function initialStaff(s: Pick<Season, 'user' | 'league' | 'date' | 'seed'> & Partial<Pick<Season, 'custom'>>, f?: Pick<Finances, 'contracts'>): Staff {
+  if (foundedClub(s)) return { members: [], nextId: 1 };
   const r = new Rng(hash(`${s.seed}:${s.user}:staff`)), sc = scaleOf(f, s), end = seasonEndOf(s.date);
   const tier = s.league?.tier ?? 1, base = 58 - (tier - 1) * 8;
   const have: StaffRole[] = ['head', 'assistant', 'sc', 'doctor', 'physio', ...(tier === 1 ? ['forwards' as StaffRole] : [])];
@@ -58,7 +62,7 @@ export function initialStaff(s: Pick<Season, 'user' | 'league' | 'date' | 'seed'
   });
   return { members, nextId: members.length + 1 };
 }
-export const staffOf = (f: Finances | undefined, s: Pick<Season, 'user' | 'league' | 'date' | 'seed'>): Staff => f?.staff ?? initialStaff(s, f);
+export const staffOf = (f: Finances | undefined, s: Pick<Season, 'user' | 'league' | 'date' | 'seed'> & Partial<Pick<Season, 'custom'>>): Staff => f?.staff ?? initialStaff(s, f);
 
 export const staffPayroll = (st: Staff): number => st.members.reduce((a, m) => a + m.salary, 0);
 export const memberOf = (st: Staff | undefined, role: StaffRole): StaffMember | undefined => st?.members.find(m => m.role === role);

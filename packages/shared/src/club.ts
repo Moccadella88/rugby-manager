@@ -176,6 +176,8 @@ export interface Club {
   fin?: Finances;
   /** Jugendmannschaft (fehlt in alten Ständen: wird beim Laden angelegt) */
   youth?: Youth;
+  /** Gespeicherte Aufstellungen als Vorlage (Stammformation, Nachwuchs, …) */
+  lineups?: import('./lineups.ts').LineupTemplate[];
   /** Selbst geleitete Einheiten (Minispiel) des nächsten Trainingstags: Schlüssel drillKey(Wochentag, Einheit), Wert = Faktor */
   drills?: Record<string, number>;
   /** Mannschaftsgefühl 1–100 (50 neutral): Trainingslager und Vereinsabende stärken es, ohne Pflege sinkt es langsam zurück */
