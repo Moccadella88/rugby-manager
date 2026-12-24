@@ -27,10 +27,13 @@ function pick<T>(list: readonly T[], key: number): T {
 }
 
 
-/** Name aus einem Logtext wie "Nr. 7 Brandt" */
-const who = (t: string): string | null => {
-  const m = /Nr\. (\d+) ([A-ZÄÖÜÉ][^\s.,!:]+)/.exec(t);
-  return m ? `${m[2]} (${m[1]})` : null;
+/** Name aus einem Logtext wie "Nr. 7 Jonas Brandt": der erste Spieler, dessen Nummer und voller Name im Text stehen */
+const whoIn = (t: string, players: readonly PlayerState[]): string | null => {
+  for (const m of t.matchAll(/Nr\. (\d+) /g)) {
+    const p = players.find(q => q.n === Number(m[1]) && t.startsWith(q.name, m.index + m[0].length));
+    if (p) return `${p.name} (${p.n})`;
+  }
+  return null;
 };
 
 /**
@@ -58,7 +61,7 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
   let i = 0, holder: string | null = before?.ball.held ?? null;
   // Name zu "Nr. 13": im Team des letzten Ballträgers, sonst irgendein Spieler mit der Nummer
   const name = (t: string, fallback: string): string => {
-    const full = who(t);
+    const full = whoIn(t, after.players);
     if (full) return full;
     const m = /Nr\. (\d+)/.exec(t);
     if (!m) return fallback;
@@ -118,7 +121,7 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
           `Turnover! ${team ? N[team] : 'Die Abwehr'} erobert den Ball am Boden.`,
           `Da ist der Ball weg. ${team ? N[team] : 'Der Gegner'} schaltet sofort um.`,
         ], k), team);
-      } else if (b === 'INTERCEPT') add('big', `Abgefangen! ${(find(/fängt den Pass/) && who(find(/fängt den Pass/)!)) ?? 'Ein Verteidiger'} liest den Pass und ist durch!`, 'h');
+      } else if (b === 'INTERCEPT') add('big', `Abgefangen! ${(find(/fängt den Pass/) && whoIn(find(/fängt den Pass/)!, after.players)) ?? 'Ein Verteidiger'} liest den Pass und ist durch!`, 'h');
       else if (b === '50:22') add('big', `50:22! Ein Traumkick, der Ball springt in der gegnerischen 22 ins Aus, und das kickende Team wirft ein.`);
       else if (b === 'SCRUM') {
         const t = find(/Scrum (an |im |\d)/);

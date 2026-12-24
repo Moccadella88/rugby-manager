@@ -2147,11 +2147,11 @@ export class MatchEngine {
       else if (chasers.includes(g)) { const d = dist(g, stop); t = d > 2.5 ? stepToward(g, stop, Math.min(g.spd * E, d - 2.5)) : { x: g.x, y: g.y }; }
       else if (g === guard) t = stepToward(g, { x: clamp(stop.x + 2.5 * dir, 4, 116), y: clamp(stop.y + (35 - stop.y > 0 ? 1.5 : -1.5), 3, 67) }, (g.spd + 1) * E);
       else if (g.n === 15) {
-        // Schlussmann: Ist die Linie durchbrochen (kein Mitspieler mehr zwischen Ball und Mallinie) oder kommt der Läufer
-        // auf 25 m heran, rückt er auf den Ballträger auf und versucht zu tackeln, statt im Malfeld zu warten
+        // Schlussmann: Er bleibt als letzter Mann im Rückraum (Durchbrüche, Kicks). Ist die Linie durchbrochen (kein Mitspieler
+        // mehr zwischen Ball und Mallinie) oder kommt der Läufer auf 12 m heran, rückt er auf und tackelt, statt im Malfeld zu warten
         const ahead = this.team(dt).some(o => o !== g && !this.bound.has(o.id) && !koff(o) && (o.x - e.x) * dir > 1);
         const depth = (g.x - e.x) * dir;
-        if (!ahead || depth < 25) t = stepToward(g, e, g.spd * E);
+        if (!ahead || depth < 12) t = stepToward(g, e, g.spd * E);
         else t = stepToward(g, { x: clamp(e.x + 20 * dir, OWN_TRY + 2, TRY - 2), y: (35 + e.y) / 2 }, g.spd * E);
       }
       else if (g === cover) t = stepToward(g, { x: clamp(e.x + COVER_DEPTH * dir, 4, 116), y: clamp(g.y * 0.7 + e.y * 0.3, 6, 64) }, g.spd * E);
@@ -2658,7 +2658,7 @@ export class MatchEngine {
   }
 
   /**
-   * Ausbruch der Nr. 8 am Ruck: Die 8 nimmt den Ball auf und läuft schräg zur Seite mit weniger Verteidigern,
+   * Ausbruch der Nr. 8 aus dem Scrum: Die 8 nimmt den Ball auf und läuft schräg zur Seite mit weniger Verteidigern,
    * die 9 löst sich vom Ruck und rückt außen als Anspielstation heraus. So entsteht ein 2 gegen 1 gegen den
    * ballnächsten Verteidiger (meist den Flanker): Er muss sich entscheiden. Pass: Die 8 bindet ihn und spielt auf die 9.
    * Dummy: Die 8 täuscht den Pass an und geht selbst, wenn der Verteidiger auf die 9 geht.
@@ -3516,6 +3516,18 @@ export class MatchEngine {
     // Abseits beim Kick (Law 10): Mitspieler vor dem Kicker dürfen den Ball nicht spielen
     const offs = new Set(this.team(kt).filter(p => p !== k && !p.off && (p.x - kx) * dir > 0.5).map(p => p.id));
     const active = this.s.players.filter(p => !p.off && p !== k);
+    // Box-Kick (Law 10.7, 15): Der Ruck ist mit dem Kick vorbei und löst sich auf. Die 9 läuft ihrem Kick hinterher und
+    // stellt die Spieler aus dem Ruck, an denen sie vorbeiläuft, wieder onside; sie rücken mit der Jagdlinie auf.
+    let nineTo: Vec | null = null;
+    if (o.box && !out) {
+      const run = Math.max(0, T - REACT) * k.spd * 0.8;
+      nineTo = inField({ x: kx + dir * run, y: k.y + clamp(L.y - k.y, -3, 3) });
+      const freed = [...offs].map(id => this.P(id)).filter(p => (p.x - kx) * dir <= run - 0.5);
+      for (const p of freed) offs.delete(p.id);
+      const own = [...this.bound].filter(id => this.P(id).team === kt).length;
+      this.bound = new Set(); this.s.flags.bound = null;
+      this.log(`Der Ruck löst sich auf: ${own ? `Die ${own} Spieler aus dem Ruck` : 'Die Stürmer'} rücken mit der Jagdlinie auf${freed.length ? `, Nr. ${k.n} läuft hinterher und stellt ${freed.length === 1 ? `Nr. ${freed[0].n}` : `${freed.length} Spieler`} wieder onside` : ''}.`, kt === 'h' ? 'ok' : 'bad');
+    }
     // Ein Kick des Gegners hebt ein bestehendes Abseits auf (Law 10.7); neu im Abseits sind die Spieler vor diesem Kicker
     this.s.flags.kickOff = !o.restart && offs.size ? { team: kt, ids: [...offs] } : null;
     if (this.s.flags.kickOff) {
@@ -3561,10 +3573,21 @@ export class MatchEngine {
     const helpers = near(recTeam, 3, () => false), chasers = near(kt, 3, p => offs.has(p.id));
     // Jeder Kick wird gejagt (Law 10): Die zwei schnellsten Spieler, die nicht im Abseits stehen, laufen dem Ball hinterher,
     // der erste bis unter den Ball. Beim Box-Kick geht er in den Luftkampf
-    const boxChase = !out && !o.grub && !o.restart ? active.filter(p => p.team === kt && !offs.has(p.id) && p.n !== 15).sort((a, b) => need(a, L) - need(b, L)).slice(0, 2) : [];
+    // Box-Kick: Erster Jäger ist ein Flügel (der onside Flügel, der am schnellsten unter dem Ball ist), der zweite der nächstschnellste.
+    // Fullback und der andere Flügel bleiben tief und decken den Raum gegen den Konter.
+    const onside = (p: PlayerState) => p.team === kt && !offs.has(p.id);
+    const byNeed = (a: PlayerState, b: PlayerState) => need(a, L) - need(b, L);
+    const wingChase = o.box && !out ? active.filter(p => onside(p) && (p.n === 11 || p.n === 14)).sort(byNeed)[0] : undefined;
+    const backWing = wingChase ? active.find(p => p.team === kt && (p.n === 11 || p.n === 14) && p !== wingChase) : undefined;
+    const boxChase = !out && !o.grub && !o.restart
+      ? (wingChase ? [wingChase, ...active.filter(p => onside(p) && p !== wingChase && p !== backWing && p.n !== 15).sort(byNeed).slice(0, 1)]
+        : active.filter(p => onside(p) && p.n !== 15).sort(byNeed).slice(0, 2))
+      : [];
+    const boxCover = new Set(o.box ? [backWing, active.find(p => p.team === kt && p.n === 15)].filter((p): p is PlayerState => !!p && !boxChase.includes(p)).map(p => p.id) : []);
     if (boxChase.length) {
       for (const p of boxChase) chasers.delete(p.id);
-      if (o.box) this.log(`${boxChase.map(p => `Nr. ${p.n} ${p.name}`).join(' und ')} ${boxChase.length > 1 ? 'jagen' : 'jagt'} dem Box-Kick hinterher.`, kt === 'h' ? 'ok' : 'bad');
+      for (const id of boxCover) chasers.delete(id);
+      if (o.box) this.log(`${boxChase.map(p => `Nr. ${p.n} ${p.name}`).join(' und ')} ${boxChase.length > 1 ? 'jagen' : 'jagt'} dem Box-Kick hinterher${boxCover.size ? `, ${[...boxCover].map(id => `Nr. ${this.P(id).n}`).join(' und ')} ${boxCover.size > 1 ? 'decken' : 'deckt'} den Raum dahinter` : ''}.`, kt === 'h' ? 'ok' : 'bad');
     }
     // Offenes Spiel (Überkick): Die zwei nächsten Mitspieler des Fängers laufen sich schon im Flug auf seiner Höhe anspielbar frei,
     // links und rechts etwas hinter ihm (der Pass muss nach hinten gehen). Andere Spieler übernehmen ihre bisherigen Positionen
@@ -3614,6 +3637,7 @@ export class MatchEngine {
         return [p, inField(stepToward(p, { x: L.x - dir * (1.5 + (i % 3)), y: L.y + side * (1 + (i % 2) * 2) }, p.spd * Math.max(0, T - REACT)))] as [PlayerState, Vec];
       }
       else if (o.restart && p.team === kt && (p.n === 11 || p.n === 14)) toward = { x: L.x - dir * 18, y: clamp(p.y, 6, H - 6) };
+      else if (boxCover.has(p.id)) toward = p.n === 15 ? { x: L.x - dir * 30, y: (35 + L.y) / 2 } : { x: L.x - dir * 20, y: clamp(p.y, 8, H - 8) };
       else if (chasers.has(p.id)) toward = { x: L.x - dir * 4, y: L.y + side * 3 };
       else if (p.team === recTeam) {
         // Fangendes Team: breit aufgestellt, Stürmer näher, Backs diagonal tiefer, Fullback ganz hinten
@@ -3634,6 +3658,7 @@ export class MatchEngine {
       }
       return [p, inField(stepToward(p, toward, p.spd * T * 0.95))] as [PlayerState, Vec];
     });
+    if (nineTo) moves.push([k, nineTo]);
     const shown = out ? { x: L.x, y: clamp(L.y, -FAR_TOUCH - 2, H + FAR_TOUCH + 2) } : L;
     this.anim(Math.max(700, 500 + T * 700), moves, { to: shown, h: fl ? clamp(fl.apex / 6, 0.5, 2.6) : 0.15 });
     if (out) return this.directTouch(k, from, L, o);

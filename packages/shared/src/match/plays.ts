@@ -107,23 +107,14 @@ export const pickGoPartners = (s: MatchState): PlayerState[] => {
 };
 
 /**
- * Ausbruch der Nr. 8 am Ruck: Die 8 steht hinten am Ruck (gebunden als Letzte oder frei bis 5 m vom Ball),
- * die 9 hat den Ball und rückt als Anspielstation heraus. Liefert die 8 oder nichts.
+ * Ausbruch der Nr. 8 aus dem Scrum (Law 19): Der Ball liegt am Fuß der gebundenen Nr. 8, die 9 steht dahinter
+ * und rückt als Anspielstation heraus. Nur am Scrum; am Ruck gibt es Pick & Go des letzten Spielers oder die 9 spielt.
+ * Liefert die 8 oder nichts.
  */
 export const eightBreakPartner = (s: MatchState): PlayerState | undefined => {
-  // Scrum (Law 19): Der Ball liegt am Fuß der Nr. 8, die 9 steht dahinter; die 8 darf ihn aufnehmen
-  if (s.flags.scrumOpen && s.ball.held === 'h9' && s.carrier === 'h9') {
-    const e8 = s.players.find(p => p.team === 'h' && p.n === 8 && !p.off);
-    return e8 && (s.flags.bound ?? []).includes(e8.id) ? e8 : undefined;
-  }
-  if (!atRuck(s)) return undefined;
-  const nine = s.players.find(p => p.id === s.carrier);
-  if (!nine || nine.n !== 9) return undefined;
-  const e = s.players.find(p => p.team === 'h' && p.n === 8 && !p.off);
-  if (!e) return undefined;
-  const bound = s.flags.bound ?? [];
-  const lastBound = pickGoPartners(s)[0]?.id === e.id;
-  return lastBound || (!bound.includes(e.id) && dist(e, s.ball) <= 5) ? e : undefined;
+  if (!s.flags.scrumOpen || s.ball.held !== 'h9' || s.carrier !== 'h9') return undefined;
+  const e8 = s.players.find(p => p.team === 'h' && p.n === 8 && !p.off);
+  return e8 && (s.flags.bound ?? []).includes(e8.id) ? e8 : undefined;
 };
 
 /** Empfänger eines Passes, die danach einen Spielzug starten können */
@@ -205,7 +196,7 @@ export function validateSetPlay(s: MatchState, sp: SetPlay): SetPlay {
       return { play: 'pickgo', partner: sp.partner };
     case 'eight': {
       const e = eightBreakPartner(s);
-      if (!e || e.id !== sp.partner) throw new RuleError('Ausbruch der 8: Nur direkt am Ruck, die 9 hat den Ball und die Nr. 8 steht hinten am Ruck.');
+      if (!e || e.id !== sp.partner) throw new RuleError('Ausbruch der 8: Nur am Scrum, die 9 hat den Ball und die Nr. 8 ist noch gebunden.');
       if (sp.option !== 'pass' && sp.option !== 'dummy') throw new RuleError('Unbekannte Option.');
       if (sp.dir !== undefined && sp.dir !== -1 && sp.dir !== 1) throw new RuleError('Ausbruch der 8: Seite links oder rechts wählen.');
       return { play: 'eight', partner: e.id, option: sp.option, ...(sp.dir ? { dir: sp.dir } : {}) };

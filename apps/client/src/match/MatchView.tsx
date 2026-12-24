@@ -144,7 +144,8 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
   // Eigener Kick-off oder Drop-out: direkt in den Zielmodus mit Reichweitenkreis
   useEffect(() => { if (restartPending && !busy && !ticker) setMode('restart'); }, [restartPending, busy, ticker]);
   const [draft, setDraft] = useState<Draft>({});
-  const [blitzSel, setBlitzSel] = useState<null | 'space' | 'ball'>(null);
+  /** Eigene Wahl der Abwehrlinie am Ruck; null = Grundeinstellung aus der Taktik (vorausgewählt, gilt erst mit der Ruck-Wahl) */
+  const [blitzSel, setBlitzSel] = useState<null | 'none' | 'space' | 'ball'>(null);
   /** Mehrere Spieler übereinander: Auswahl, wer gemeint ist */
   const [pick, setPick] = useState<{ ids: string[]; x: number; y: number; shift: boolean } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -582,21 +583,18 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
 
   /* ---------- Aktionsleiste ---------- */
 
-  // Verkettung am Scrum und Ruck: Schritt 1 entscheidet, wer den Ball spielt (8 bricht aus oder die 9).
+  // Verkettung am Scrum: Schritt 1 entscheidet, wer den Ball spielt (8 bricht aus oder die 9).
   // Erst mit „9 spielt den Ball“ erscheinen die gewohnten Aktionen der 9 (Pass, Box-Kick, Spielzüge …).
   const [nineFor, setNineFor] = useState<MatchState | null>(null);
   const menu = useMemo(() => {
     if (!state || busy || mode !== 'idle' || !sel.length) return null;
     const e8 = eightBreakPartner(state);
     if (e8 && sel.length === 1 && sel[0] === state.carrier && nineFor !== state) {
-      const where = state.flags.scrumOpen ? 'Scrum' : 'Ruck';
-      const pg = !state.flags.scrumOpen ? pickGoPartners(state)[0] : undefined;
       const plays = [
         { id: 'eight_l_pass', label: '8 bricht links aus, Pass auf die 9' }, { id: 'eight_r_pass', label: '8 bricht rechts aus, Pass auf die 9' },
         { id: 'eight_l_dummy', label: '8 bricht links aus, Dummy und selbst' }, { id: 'eight_r_dummy', label: '8 bricht rechts aus, Dummy und selbst' },
-        ...(pg ? [{ id: 'play_pickgo', label: `Pick & Go (Nr. ${pg.n})` }] : []),
       ];
-      return { title: `Am ${where}: Wer spielt den Ball?`, actions: [{ id: 'nine_go', label: '9 spielt den Ball ▸' }], plays,
+      return { title: 'Am Scrum: Wer spielt den Ball?', actions: [{ id: 'nine_go', label: '9 spielt den Ball ▸' }], plays,
         note: `Schritt 1: Die Nr. 8 nimmt auf und bricht aus (links oder rechts in Laufrichtung, die 9 rückt als Anspielstation heraus), oder die 9 spielt. Danach kommen die Aktionen der 9.` };
     }
     const m = availableActions(state, orders, sel);
@@ -758,22 +756,27 @@ export function MatchView({ client, onExit, ticker: tickerStart = false, watch: 
     if (!state || !rd) return null;
     const c = findPlayer(state, rd.carrier);
     const blitzBall = rd.kind === 'ruck' ? blitzBallOption(state) : null;
+    // Vorauswahl nach der Taktik; Blitz (Ball) nur, wenn gerade ein Verteidiger den ersten Pass erreichen kann
+    const tb = state.tactics?.blitz ?? 'none';
+    const blitzDef: 'none' | 'space' | 'ball' = tb === 'ball' && !blitzBall ? 'none' : tb;
+    const blitzNow = blitzSel === 'ball' && !blitzBall ? blitzDef : blitzSel ?? blitzDef;
+    const fromTactic = (v: string) => (blitzSel === null && tb !== 'none' && v === blitzDef ? ' (Taktik)' : '');
     return <>
       <b>{rd.kind === 'ruck' ? `Ruck bei Weiß Nr. ${c.n}: Wie viele Spieler gehen rein?` : `Maul um Weiß Nr. ${c.n}: Wie viele Stürmer binden?`}</b>
       {commitOptions(state).map(o => (
         <button key={o.n} className="play" onMouseEnter={() => setCommitHover(o.n)} onMouseLeave={() => setCommitHover(null)} onFocus={() => setCommitHover(o.n)} onBlur={() => setCommitHover(null)}
-          onClick={() => { setCommitHover(null); const b = rd.kind === 'ruck' ? blitzSel ?? undefined : undefined; setBlitzSel(null); send({ type: 'commit', n: o.n, blitz: b }); }}>
+          onClick={() => { setCommitHover(null); const b = rd.kind === 'ruck' ? blitzNow : undefined; setBlitzSel(null); send({ type: 'commit', n: o.n, blitz: b }); }}>
           {o.label} · {Math.round(o.chance * 100)} %
         </button>
       ))}
       {rd.kind === 'ruck' && <>
         <b>Abwehrlinie:</b>
-        <button className={blitzSel === null ? 'play on' : 'play'} onClick={() => setBlitzSel(null)}>Ohne Blitz</button>
-        <button className={blitzSel === 'space' ? 'play on' : 'play'} onClick={() => setBlitzSel('space')}>Blitz (Raum)</button>
-        {blitzBall && <button className={blitzSel === 'ball' ? 'play on' : 'play'} onClick={() => setBlitzSel('ball')}>
-          Blitz (Ball) · Nr. {findPlayer(state, blitzBall.id).n} · {Math.round(blitzBall.chance * 100)} %
+        <button className={blitzNow === 'none' ? 'play on' : 'play'} aria-pressed={blitzNow === 'none'} onClick={() => setBlitzSel('none')}>Ohne Blitz{fromTactic('none')}</button>
+        <button className={blitzNow === 'space' ? 'play on' : 'play'} aria-pressed={blitzNow === 'space'} onClick={() => setBlitzSel('space')}>Blitz (Raum){fromTactic('space')}</button>
+        {blitzBall && <button className={blitzNow === 'ball' ? 'play on' : 'play'} aria-pressed={blitzNow === 'ball'} onClick={() => setBlitzSel('ball')}>
+          Blitz (Ball){fromTactic('ball')} · Nr. {findPlayer(state, blitzBall.id).n} · {Math.round(blitzBall.chance * 100)} %
         </button>}
-        <span className="mt">Blitz kostet Kondition, alle müssen danach wieder hinter die Abseitslinie. Raum: Linie rückt 4 m auf, Bonus im ersten Tackle. Ball: Chance, den ersten Pass rauszufangen (Entfernung, Tempo, Ballsicherheit). Misslingt es, klafft dort eine Lücke. Gegen einen Kick läuft der Blitz ins Leere.</span>
+        <span className="mt">Vorausgewählt ist die Einstellung aus der Taktik. Sie gilt erst, wenn du oben wählst, wie viele Spieler in den Ruck gehen. Blitz kostet Kondition, alle müssen danach wieder hinter die Abseitslinie. Raum: Linie rückt 4 m auf, Bonus im ersten Tackle. Ball: Chance, den ersten Pass rauszufangen (Entfernung, Tempo, Ballsicherheit). Misslingt es, klafft dort eine Lücke. Gegen einen Kick läuft der Blitz ins Leere.</span>
       </>}
       <span className="mt">{rd.kind === 'ruck' ? 'Prozent: Chance auf Ballgewinn. Nur wer den Ruck in 3 Sekunden erreicht, steht zur Verfügung. Weiß schickt dann ebenfalls Unterstützer nach. Wer reingeht, fehlt in der nächsten Abwehrlinie.' : 'Prozent: Chance, den Maul zu stoppen (Scrum für Rot). Gebundene Stürmer fehlen danach in der Abwehr.'}</span>
     </>;

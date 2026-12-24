@@ -79,9 +79,13 @@ export function autoCommand(s: MatchState, r: Rng): Command {
     }
   }
   // Kurze, sichere Pässe wie im echten Spiel (die meisten Pässe gehen über 3 bis 10 m)
-  const recs = s.players.filter(p => canPass(c, p) && dist(c, p) >= 2).sort((a, b) => dist(c, a) - dist(c, b));
   const defs = s.players.filter(p => p.team !== 'h' && !p.off && !(f.bound ?? []).includes(p.id));
-  if (recs.length && u < 0.72) {
+  // Durchbruch: Höchstens zwei Verteidiger stehen noch vor dem Ballträger, der Rest ist überlaufen und muss erst zurück
+  // hinter den Ball (Law 10). Dann kein langer Rückpass: weiterlaufen und im Zweifel den Tackle nehmen, die nächste Phase
+  // kommt schnell gegen eine ungeordnete Abwehr. Gepasst wird nur auf einen Mitspieler etwa auf gleicher Höhe.
+  const broken = defs.filter(d => d.x > c.x + 1).length <= 2;
+  const recs = s.players.filter(p => canPass(c, p) && dist(c, p) >= 2 && (!broken || c.x - p.x <= BREAK_BACK)).sort((a, b) => dist(c, a) - dist(c, b));
+  if (recs.length && u < (broken ? 0.35 : 0.72)) {
     // Spielübersicht: Wer das Feld liest, findet den Mitspieler mit dem meisten Raum (Abstand zum nächsten Verteidiger)
     const room = (p: { x: number; y: number }) => Math.min(99, ...defs.map(d => dist(d, p)));
     const free = recs.reduce((a, p) => (room(p) > room(a) ? p : a));
@@ -91,6 +95,9 @@ export function autoCommand(s: MatchState, r: Rng): Command {
   const e = runLine(c, 1, c.spd, defs, runStyle(c), c.y + (r.next() - 0.5) * 4, visionOf(c), () => r.next());
   return { type: 'turn', orders: [{ player: c.id, type: 'run', x: e.x, y: e.y }] };
 }
+
+/** Nach einem Durchbruch: Pass höchstens so weit nach hinten (m) */
+export const BREAK_BACK = 3;
 
 /** Spielt den Rest des Spiels mit dem Autopiloten durch (bis zum Abpfiff) und liefert den Endstand. */
 export function simulateToEnd(state: MatchState, maxSteps = 4000): MatchState {

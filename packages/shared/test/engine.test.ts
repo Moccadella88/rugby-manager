@@ -1909,8 +1909,8 @@ test('Pod hinterlaufen: Back bekommt den Ball im Lauf hinter dem Pod und führt 
   assert.ok(tried > 5 && ok > 3, `${tried}/${ok}`);
 });
 
-test('Box-Kick: so hoch wie möglich, zwei Jäger; jeder Kick wird gejagt, Abseitsspieler bleiben stehen (Law 10)', () => {
-  let box = 0, two = 0;
+test('Box-Kick: so hoch wie möglich, Flügel jagt, Ruck löst sich auf; jeder Kick wird gejagt, Abseitsspieler bleiben stehen (Law 10)', () => {
+  let box = 0, two = 0, wing = 0, dissolved = 0, deep = 0;
   for (let seed = 1; seed <= 20; seed++) {
     const e = new MatchEngine(structuredClone(started(seed)));
     e.act(() => e.reform(50, 30, ['h1', 'h3', 'g2', 'g6']));
@@ -1925,9 +1925,24 @@ test('Box-Kick: so hoch wie möglich, zwei Jäger; jeder Kick wird gejagt, Absei
     const d = r.events.find(x => x.type === 'duel' && x.title === 'Box-Kick');
     if (!d) continue;
     box++;
-    if (r.events.some(x => x.type === 'log' && /jagen dem Box-Kick hinterher/.test(x.text))) two++;
+    const l = logs(r.events);
+    const jl = l.find(t => /jagen dem Box-Kick hinterher/.test(t));
+    if (jl) two++;
+    if (jl && /^Nr\. 1[14] /.test(jl)) wing++;
+    if (l.some(t => /Der Ruck löst sich auf/.test(t))) dissolved++;
+    // Fullback und der andere Flügel decken tief den Raum
+    const fly = r.events.find(x => x.type === 'anim' && x.moves.some(m => m.id === 'h15'));
+    if (fly && fly.type === 'anim') {
+      const fb = fly.moves.find(m => m.id === 'h15')!;
+      const chasers = [...(jl ?? '').matchAll(/Nr\. (\d+)/g)].map(m => +m[1]);
+      const cover = fly.moves.find(m => (m.id === 'h11' || m.id === 'h14') && !chasers.includes(+m.id.slice(1)));
+      if (fb.x < nine.x + 10 && (!cover || cover.x < nine.x + 15)) deep++;
+    }
   }
   assert.ok(box >= 15 && two >= 10, `${box}/${two}`);
+  assert.ok(wing >= box * 0.8, `Flügel jagt: ${wing}/${box}`);
+  assert.equal(dissolved, box, 'Ruck löst sich nach dem Box-Kick auf');
+  assert.ok(deep >= box * 0.8, `Raum gedeckt: ${deep}/${box}`);
   // Normaler Kick aus dem offenen Spiel: kein Box-Kick, Abseitsspieler außerhalb von 10 m bleiben stehen
   const s = tenAt(3, 50, 35);
   const fwd = findPlayer(s, 'h4'); fwd.x = 70; fwd.y = 10;
@@ -2058,28 +2073,34 @@ test('Pick & Go: nur der letzte hinten am Ruck gebundene Spieler nimmt auf und g
   assert.ok(contact > 5, `${contact}`);
 });
 
-test('8 bricht aus: 9 rückt als Anspielstation heraus, Pass auf die 9 oder Dummy und selbst', () => {
-  const ruck = (seed: number) => { const t = afterRuck(seed); t.flags.bound = ['h6', 'h4', 'h8', 'g7']; return t; };
-  const s = ruck(3);
-  assert.ok(s.carrier === 'h9', s.carrier);
-  assert.equal(eightBreakPartner(s)?.id, 'h8');
-  // Die Ausbruch-Optionen stehen in Schritt 1 der Aktionsleiste (Client), nicht unter den Spielzügen der 9
-  assert.ok(!setPlayActions(s, [s.carrier]).some(a => a.id.startsWith('play_eight')));
+test('8 bricht aus nur am Scrum: am Ruck bleiben Pick & Go des Letzten oder die 9', () => {
+  const t = afterRuck(3); t.flags.bound = ['h6', 'h4', 'h8', 'g7'];
+  assert.ok(t.carrier === 'h9', t.carrier);
+  assert.equal(eightBreakPartner(t), undefined);
+  assert.throws(() => validateSetPlay(t, { play: 'eight', partner: 'h8', option: 'pass' }), RuleError);
+  assert.ok(setPlayActions(t, [t.carrier]).some(a => a.id === 'play_pickgo' && /Nr\. 8/.test(a.label)));
   assert.equal(eightBreakPartner(tenHasBall(3)), undefined);
-  let nineCarries = 0, eightCarries = 0, readWon = 0;
-  for (let seed = 1; seed <= 20; seed++) {
-    const p = applyCommand(ruck(seed), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'pass' } });
-    assert.ok(p.events.some(e => e.type === 'banner' && e.text === '8 BRICHT AUS'));
-    assert.ok(p.events.some(e => e.type === 'hold' && e.id === 'h8'));
-    if (p.events.some(e => e.type === 'hold' && e.id === 'h9')) nineCarries++;
-    if (p.events.some(e => e.type === 'duel' && e.title === '8 bricht aus: Pass auf die 9' && e.win)) readWon++;
-    const d = applyCommand(ruck(seed), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'dummy' } });
-    if (!d.events.some(e => e.type === 'hold' && e.id === 'h9')) eightCarries++;
+  // Am Scrum: Pass auf die 9 oder Dummy und selbst
+  let nineCarries = 0, eightCarries = 0, readWon = 0, n = 0;
+  for (let seed = 1; seed <= 80 && n < 20; seed++) {
+    const e = new MatchEngine(createMatch({ id: 't', seed }));
+    e.act(() => e.scrumGo(60, 35, 'h'));
+    if (!e.s.flags.scrumOpen) continue;
+    n++;
+    assert.ok(!setPlayActions(e.s, [e.s.carrier]).some(a => a.id.startsWith('play_eight')));
+    const p = applyCommand(structuredClone(e.s), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'pass' } });
+    assert.ok(p.events.some(ev => ev.type === 'banner' && ev.text === '8 BRICHT AUS'));
+    assert.ok(p.events.some(ev => ev.type === 'hold' && ev.id === 'h8'));
+    if (p.events.some(ev => ev.type === 'hold' && ev.id === 'h9')) nineCarries++;
+    if (p.events.some(ev => ev.type === 'duel' && ev.title === '8 bricht aus: Pass auf die 9' && ev.win)) readWon++;
+    const d = applyCommand(structuredClone(e.s), { type: 'play', setPlay: { play: 'eight', partner: 'h8', option: 'dummy' } });
+    if (!d.events.some(ev => ev.type === 'hold' && ev.id === 'h9')) eightCarries++;
+    assert.throws(() => validateSetPlay(e.s, { play: 'eight', partner: 'h7', option: 'pass' }), RuleError);
   }
-  assert.ok(nineCarries >= 14, `Pass kommt bei der 9 an: ${nineCarries}/20`);
-  assert.ok(eightCarries >= 18, `Dummy: die 8 trägt selbst: ${eightCarries}/20`);
-  assert.ok(readWon > 0 && readWon < 20, `Täuschung gelingt manchmal: ${readWon}`);
-  assert.throws(() => validateSetPlay(s, { play: 'eight', partner: 'h7', option: 'pass' }), RuleError);
+  assert.ok(n >= 10, `${n}`);
+  assert.ok(nineCarries >= n * 0.7, `Pass kommt bei der 9 an: ${nineCarries}/${n}`);
+  assert.ok(eightCarries >= n * 0.9, `Dummy: die 8 trägt selbst: ${eightCarries}/${n}`);
+  assert.ok(readWon > 0 && readWon < n, `Täuschung gelingt manchmal: ${readWon}`);
 });
 
 test('8 bricht aus dem Scrum aus: Seite links oder rechts frei wählbar, das Scrum öffnet sich', () => {
@@ -2251,4 +2272,33 @@ test('Durchbruch des Gasts: Hintermannschaft läuft mit; Ruck ohne Unterstützun
   const c2 = e2.P('h11'); c2.x = 60; c2.y = 10; const sp = e2.P('h13'); sp.x = 58.5; sp.y = 11;
   const g2 = e2.P('g14'); g2.x = 61.5; g2.y = 10.5;
   assert.ok(!e2.supportRace(c2, g2).lost);
+});
+
+test('Durchbruch: kein langer Rückpass, der Ballträger läuft weiter oder nimmt den Tackle; die Abwehr hält den Rückraum', () => {
+  let passes = 0, long = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = tenAt(seed, 80, 35);
+    // Alle Verteidiger außer dem Schlussmann sind überlaufen und stehen hinter dem Ball
+    for (const p of s.players) if (p.team === 'g' && p.n !== 15) { p.x = 70 - (p.n % 4); p.y = 8 + p.n * 3.5; }
+    for (const p of s.players) if (p.team === 'h' && p.n !== 10) { p.x = 68 + (p.n % 5); p.y = 10 + p.n * 3; }
+    findPlayer(s, 'h12').x = 79; findPlayer(s, 'h12').y = 40;
+    const c = findPlayer(s, 'h10');
+    const cmd = autoStep(s, new Rng(seed));
+    if (cmd.type !== 'turn') continue;
+    const o = cmd.orders.find(x => x.player === 'h10');
+    if (o?.type === 'pass') { passes++; if (c.x - findPlayer(s, o.to).x > 3) long++; }
+  }
+  assert.equal(long, 0, 'kein Rückpass über mehr als 3 m nach einem Durchbruch');
+  assert.ok(passes < 20, `meist weiterlaufen: ${passes}/30 Pässe`);
+  // Rückraum: Bei einer normalen Phase rückt der Schlussmann nicht in die Linie auf
+  let deep = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = tenAt(seed, 50, 35);
+    const fb = findPlayer(s, 'g15');
+    const res = applyCommand(s, { type: 'turn', orders: [{ player: 'h10', type: 'run', x: 54, y: 35 }] });
+    const mv = res.events.find(e => e.type === 'anim' && e.moves.some(m => m.id === 'g15'));
+    const to = mv && mv.type === 'anim' ? mv.moves.find(m => m.id === 'g15')! : fb;
+    if (to.x - 54 >= 14) deep++;
+  }
+  assert.ok(deep >= 8, `Schlussmann bleibt tief: ${deep}/10`);
 });

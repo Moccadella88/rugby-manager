@@ -204,7 +204,11 @@ function namesOf(n: NatId): { first: string[]; last: string[] } {
 }
 
 /** Name und Nationalität eines Spielers. Frankreich, Deutschland, England: wie bisher (Spielstände bleiben gleich). */
-function playerName(t: LeagueTeam, i: number, used: Set<string>): { name: string; nat: NatId } {
+/**
+ * Name und Nationalität eines Spielers. name = voll ausgeschriebener Vorname und Nachname (Anzeige),
+ * key = alte Kurzform „V. Nachname“: Alle Werte, Alter und Eigenschaften hängen weiter an key, damit Spielstände gleich bleiben.
+ */
+function playerName(t: LeagueTeam, i: number, used: Set<string>): { name: string; key: string; nat: NatId } {
   for (let k = 0; k < 50; k++) {
     const h = hashOf(`${t.id}:${i}:${k}`);
     if (OLD_POOLS.has(t.names)) {
@@ -215,8 +219,8 @@ function playerName(t: LeagueTeam, i: number, used: Set<string>): { name: string
       const first = FIRST[pool][(h >>> 5) % FIRST[pool].length];
       const li = (h >>> 9) % (island ? ISLANDS.length : LAST[pool].length);
       const last = island ? ISLANDS[li] : LAST[pool][li];
-      const name = `${first[0]}. ${last}`;
-      if (!used.has(name)) { used.add(name); return { name, nat: island ? ISLAND_NAT[li] : pool }; }
+      const key = `${first[0]}. ${last}`;
+      if (!used.has(key)) { used.add(key); return { name: `${first} ${last}`, key, nat: island ? ISLAND_NAT[li] : pool }; }
       continue;
     }
     // Neue Nationen: vier von fünf Spielern aus dem Land, die übrigen Legionäre (oft Pazifikinseln, Südafrika, Argentinien)
@@ -226,10 +230,11 @@ function playerName(t: LeagueTeam, i: number, used: Set<string>): { name: string
       for (const [n, x] of FOREIGN) { if (w < x) { nat = n; break; } w -= x; }
     }
     const pool = namesOf(nat);
-    const name = `${pool.first[(h >>> 5) % pool.first.length][0]}. ${pool.last[(h >>> 11) % pool.last.length]}`;
-    if (!used.has(name)) { used.add(name); return { name, nat }; }
+    const first = pool.first[(h >>> 5) % pool.first.length], last = pool.last[(h >>> 11) % pool.last.length];
+    const key = `${first[0]}. ${last}`;
+    if (!used.has(key)) { used.add(key); return { name: `${first} ${last}`, key, nat }; }
   }
-  return { name: `Spieler ${i + 1}`, nat: (OLD_POOLS.has(t.names) ? 'de' : t.names) as NatId };
+  return { name: `Spieler ${i + 1}`, key: `Spieler ${i + 1}`, nat: (OLD_POOLS.has(t.names) ? 'de' : t.names) as NatId };
 }
 
 const POSITIVE: TraitId[] = (Object.keys(TRAITS) as TraitId[]).filter(t => !TRAITS[t].weak && t !== 'leader');
@@ -256,8 +261,8 @@ export const softTop = (v: number): number => (v <= 76 ? v : 76 + 23 * (1 - Math
 
 const BASE_MID = 58, BASE_SPREAD = 0.75;
 
-export function makePlayer(o: { id: string; team: TeamId; name: string; nat: string; natural: number; shift: number; age: number; leader?: boolean; salt?: string }): SquadPlayer {
-  const { name, natural } = o;
+export function makePlayer(o: { id: string; team: TeamId; name: string; nat: string; natural: number; shift: number; age: number; leader?: boolean; salt?: string; /** Grundlage für Werte und Zufall (fehlt: name) */ seed?: string }): SquadPlayer {
+  const { natural } = o, name = o.seed ?? o.name;
   const [spd, str, tck, pas, kck, sst, bsi, fng] = POSITION_BASE[natural];
   const ph = physique(natural, name);
   const raw = ratingsFrom(name, { spd, str, tck, pas, kck, sst, bsi, fng, tec: ph.tec, ...mentalBase(natural) });
@@ -281,7 +286,7 @@ export function makePlayer(o: { id: string; team: TeamId; name: string; nat: str
   // Manche haben eine Stärke und eine Schwäche (nie widersprüchlich)
   if (h % 4 === 0 && (h >>> 12) % 4 === 0) traits.push(neg[(h >>> 14) % neg.length]);
   return {
-    id: o.id, team: o.team, name, natural, form: Math.max(1, Math.min(100, 50 + jitter(name, 'form', 25))),
+    id: o.id, team: o.team, name: o.name, natural, form: Math.max(1, Math.min(100, 50 + jitter(name, 'form', 25))),
     ht: ph.ht, wt: ph.wt, ...fromRatings(rt), traits: fitTraits(traits, who), age: o.age, nat: o.nat,
   };
 }
@@ -321,9 +326,9 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
   const used = new Set(players.map(p => p.name));
   for (let i = players.length; i < 30; i++) {
     const [natural, q] = PLAN[i];
-    const { name, nat } = playerName(t, i, used);
-    const age = 20 + (hashOf(name) % 10);
-    const p = makePlayer({ id: `${side}-${i + 1}`, team: side, name, nat, natural, shift: lv + q, age, salt: t.id });
+    const { name, key, nat } = playerName(t, i, used);
+    const age = 20 + (hashOf(key) % 10);
+    const p = makePlayer({ id: `${side}-${i + 1}`, team: side, name, seed: key, nat, natural, shift: lv + q, age, salt: t.id });
     players.push({ ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) });
   }
   return { team: side, name: t.name, players };
@@ -332,7 +337,7 @@ function importedSquad(id: string, side: TeamId, im: ImportedClub): Squad {
 /** Zufälliger Name einer Nation (für vereinslose Spieler und Jugendliche) */
 export function nationName(nat: NatId, seed: string): string {
   const h = hashOf(seed), pool = namesOf(nat);
-  return `${pool.first[(h >>> 5) % pool.first.length][0]}. ${pool.last[(h >>> 11) % pool.last.length]}`;
+  return `${pool.first[(h >>> 5) % pool.first.length]} ${pool.last[(h >>> 11) % pool.last.length]}`;
 }
 
 /** Wechsel zwischen Vereinen: je Verein abgegebene Kaderplätze (Index im Grundkader) und Neuzugänge */
@@ -379,12 +384,12 @@ function makeBaseSquad(id: string, side: TeamId): Squad {
   const t = teamById(id), used = new Set<string>();
   let leaders = 0;
   const players: SquadPlayer[] = PLAN.slice(0, BASE_SQUAD).map(([natural, q], i) => {
-    const { name, nat } = playerName(t, i, used);
-    const h = hashOf(name + t.id);
+    const { name, key, nat } = playerName(t, i, used);
+    const h = hashOf(key + t.id);
     const leader = (natural === 8 || natural === 10 || natural === 2 || natural === 12) && i < STARTERS && leaders < 2 && h % 3 === 0;
     if (leader) leaders++;
     const age = q < -2 ? 19 + (h % 6) : 22 + (h % 13);
-    const p = makePlayer({ id: `${side}-${i + 1}`, team: side, name, nat, natural, shift: Math.round(t.level * LEVEL_SCALE) + q, age, leader, salt: t.id });
+    const p = makePlayer({ id: `${side}-${i + 1}`, team: side, name, seed: key, nat, natural, shift: Math.round(t.level * LEVEL_SCALE) + q, age, leader, salt: t.id });
     return { ...p, salary: salaryOf(p, age, i < SQUAD_SIZE) };
   });
   return { team: side, name: t.name, players };
