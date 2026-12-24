@@ -211,7 +211,8 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
             <small>Tribüne und ganzer Kader sortiert nach</small>
             {SORTS.map(([k, l]) => <button key={k} className={`ghost sm${sortBy === k ? ' on' : ''}`} aria-pressed={sortBy === k} onClick={() => { setSortBy(k); setOpen(o => ({ ...o, all: true })); }}>{l}</button>)}
           </div>
-          {SECTIONS.map(sec => {
+          {(() => {
+            const secView = (sec: (typeof SECTIONS)[number]) => {
             if (sec.id === 'all') {
               const on = open.all, all = sorted(squad.players);
               return (
@@ -261,7 +262,17 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
                   : <ul className="lu-list">{ids.map((id, k) => row(id, sec.id === 'res' ? -1 : sec.from + k))}</ul>)}
               </div>
             );
-          })}
+            };
+            const by = (id: SectionId) => secView(SECTIONS.find(x => x.id === id)!);
+            // Bank und Tribüne rechts neben der Startaufstellung (auf schmalen Bildschirmen darunter), der ganze Kader darunter
+            return <>
+              <div className="lu-cols">
+                <div className="lu-col">{by('start')}</div>
+                <div className="lu-col">{by('bench')}{by('res')}</div>
+              </div>
+              {by('all')}
+            </>;
+          })()}
         </section>
         <aside>
           {chosen.length === 2

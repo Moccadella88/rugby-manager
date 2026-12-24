@@ -188,6 +188,10 @@ aside{display:grid;gap:14px;align-content:start}
 /* Trainingsseite */
 .tr-err{background:#3d1a1a;border:1px solid #6a2a2a;color:#ffb0b0;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:14px}
 .game.lu section > .panel + .panel{margin-top:14px}
+.lu-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.lu-col{display:grid;gap:14px;min-width:0}
+.lu-cols + .panel{margin-top:14px}
+@media(min-width:1180px){.lu-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.game.lu{grid-template-columns:minmax(0,1fr) 320px}.lu-cols .lu-mini{display:none}.lu-cols .lu-row{flex-wrap:wrap;gap:6px 10px}}
 .game.lu aside > .panel + .panel{margin-top:14px}
 .tr-plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .tr-plan{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;height:auto;text-align:left;background:#131a16}
