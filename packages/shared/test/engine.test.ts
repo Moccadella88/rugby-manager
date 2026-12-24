@@ -2302,3 +2302,20 @@ test('Durchbruch: kein langer Rückpass, der Ballträger läuft weiter oder nimm
   }
   assert.ok(deep >= 8, `Schlussmann bleibt tief: ${deep}/10`);
 });
+
+test('Scrum: Die einwerfende Mannschaft gewinnt den Großteil ihrer Scrums (Timing, gerader Einwurf, Law 19)', () => {
+  for (const feed of ['h', 'g'] as const) {
+    let own = 0, n = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const e = new MatchEngine(createMatch({ id: 't', seed }));
+      // Gleich starke Packungen
+      for (const p of e.s.players) if (p.n <= 8) { const q = findPlayer(e.s, (p.team === 'h' ? 'g' : 'h') + p.n); if (p.team === 'g') { p.str = q.str; p.wt = q.wt; p.traits = q.traits; } }
+      e.act(() => e.scrumGo(60, 35, feed));
+      const d = e.finish().find(x => x.type === 'duel' && x.title === 'Scrum');
+      if (!d || d.type !== 'duel') continue;
+      n++;
+      if (d.win === (feed === 'h')) own++;
+    }
+    assert.ok(own / n >= 0.8 && own / n <= 0.98, `${feed}: ${own}/${n}`);
+  }
+});

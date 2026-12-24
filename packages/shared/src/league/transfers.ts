@@ -18,6 +18,7 @@ import { staffSeason } from './staff.ts';
 import { mgrEffects } from './manager.ts';
 import { careerSeasonEnd } from './career.ts';
 import { bonusWorth, cleanBonus, type PlayerBonus, costForecast, incomeForecast, interestOf, loyaltyOf, marketValue, payroll, salaryDemand, seasonEnd, yearsLeft, type Finances, type Loan, type Offer, type WorldMove } from './finance.ts';
+import { ensureCaptain } from './captain.ts';
 import { addEvent, createSeason, table, weekStart, type Season, type SeasonEvent } from './season.ts';
 import { baseSquad, leagueSquad, makePlayer, setSquadMoves, type SquadMoves, nationName, squadStrength, teamById, tierTeamIds } from './teams.ts';
 import { COUNTRIES } from './world.ts';
@@ -604,6 +605,13 @@ export function startNextSeason(season: Season, club0: Club, seed: number): { se
   c = y.club; ev.push(...y.events);
   const filled = ensureSquad(c, s);
   c = filled.club; ev.push(...filled.events);
+  // Vor jeder Saison wählt die Mannschaft ihren Kapitän neu (Wiederwahl möglich)
+  const prevCap = c.captain?.id;
+  c = ensureCaptain(c, true);
+  if (c.captain) {
+    const name = c.squad.players.find(p => p.id === c.captain!.id)?.name ?? '';
+    ev.push({ date: s.date, kind: 'player', title: 'Kapitänswahl', pause: true, text: c.captain.id === prevCap ? `Die Mannschaft hat ${name} als Kapitän wiedergewählt.` : `Die Mannschaft hat ${name} zum neuen Kapitän gewählt. Unter Kader kannst du einen anderen bestimmen, gegen den Willen der Mannschaft kostet das aber Moral.` });
+  }
   for (const e of ev) addEvent(s, { ...e, date: s.date });
   return { season: s, club: c, events: s.events.filter(e => e.id >= first) };
 }

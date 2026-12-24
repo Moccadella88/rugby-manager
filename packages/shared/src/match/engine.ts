@@ -226,6 +226,8 @@ const POD_BEHIND_DEPTH = 2.5, POD_SHIELD = 3;
 const SCRUM_EARLY_BREAK = 0.02;
 /** Ab diesem Vorsprung im Scrum-Duell bricht die unterlegene Packung ein (Penalty-Vorteil, Law 19) */
 const SCRUM_DOMINANCE = 5;
+/** Einwurf im Scrum: Timing der eigenen 9 und gerader Einwurf auf die eigene Seite (Law 19) */
+export const SCRUM_FEED_BONUS = 3;
 /** Für einen Kick lässt sich die 10 so tief hinter die 9 fallen (m) */
 const POCKET_DEPTH = 9;
 /** Weiter schieben im stabilen Scrum: höchstens so oft, dann ruft der Schiedsrichter „Use it“ */
@@ -1511,7 +1513,8 @@ export class MatchEngine {
     }
     const dir = r.win ? 1 : -1;
     this.anim(450, this.s.players.filter(p => p.n <= 8 && !p.off).map(p => [p, { x: p.x + dir * 1.2, y: p.y }] as [PlayerState, Vec]));
-    const m = r.ta - r.tb;
+    // Überlegenheit der Packungen ohne den Einwurf-Vorteil (der entscheidet über den Ball, nicht über Einbrechen und Schieben)
+    const m = r.ta - r.tb - (feed === 'h' ? SCRUM_FEED_BONUS : -SCRUM_FEED_BONUS);
     // Dominante Packung: Der Gegner bricht ein (Law 19). Der Ball ist trotzdem spielbar: Vorteil
     if (m >= SCRUM_DOMINANCE) this.advHome({ x, y }, FOUL.scrum('Gast'));
     if (m <= -SCRUM_DOMINANCE) this.advGuest({ x, y }, FOUL.scrum('Heim'));
@@ -1628,11 +1631,16 @@ export class MatchEngine {
       .map(p => [p, inField(stepToward(p, { x: to.x + back * 3, y: to.y + (p.n % 2 ? -3 : 3) }, p.spd * E * SCRUM_REST_SPEED))] as [PlayerState, Vec]);
   }
 
+  /**
+   * Scrum (Law 19): Die einwerfende Mannschaft hat einen großen Vorteil. Ihre 9 gibt das Timing vor und wirft den Ball
+   * gerade in den Tunnel, der Hakler steht mit der Schulter am Tunnel auf der eigenen Seite. Real gewinnt das
+   * einwerfende Team rund 90 % seiner Scrums; nur eine klar stärkere Packung erobert den Ball.
+   */
   scrumDuel(feed: TeamId, pack: (t: TeamId) => number): DuelResult {
     return this.duel({
       title: 'Scrum',
-      a: { who: 'Heim-Packung', stat: (feed === 'h' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht') + (scrumTraitBonus(this.s.players, 'h') ? '+Gedrängespezialist' : ''), bonus: pack('h') + (feed === 'h' ? 1 : 0) + scrumTraitBonus(this.s.players, 'h') },
-      b: { team: 'g', who: 'Gast-Packung', stat: (feed === 'g' ? 'Kraft+Gewicht+Timing (Einwurf)' : 'Kraft+Gewicht') + (scrumTraitBonus(this.s.players, 'g') ? '+Gedrängespezialist' : ''), bonus: pack('g') + (feed === 'g' ? 1 : 0) + scrumTraitBonus(this.s.players, 'g') },
+      a: { who: 'Heim-Packung', stat: (feed === 'h' ? 'Kraft+Gewicht+Einwurf (Timing, eigene Seite)' : 'Kraft+Gewicht') + (scrumTraitBonus(this.s.players, 'h') ? '+Gedrängespezialist' : ''), bonus: pack('h') + (feed === 'h' ? SCRUM_FEED_BONUS : 0) + scrumTraitBonus(this.s.players, 'h') },
+      b: { team: 'g', who: 'Gast-Packung', stat: (feed === 'g' ? 'Kraft+Gewicht+Einwurf (Timing, eigene Seite)' : 'Kraft+Gewicht') + (scrumTraitBonus(this.s.players, 'g') ? '+Gedrängespezialist' : ''), bonus: pack('g') + (feed === 'g' ? SCRUM_FEED_BONUS : 0) + scrumTraitBonus(this.s.players, 'g') },
       tie: feed === 'h' ? 'a' : 'b', win: 'Heim gewinnt das Scrum!', lose: 'Gast gewinnt das Scrum!',
     });
   }

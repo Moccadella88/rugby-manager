@@ -28,3 +28,15 @@ test('Kapitän: Mannschaft wählt, eigene Wahl gegen die Mannschaft kostet Moral
   const n = ensureCaptain(gone);
   assert.ok(captainOf(n) && captainOf(n)!.id !== cap.id && !captainOf(n)!.imposed);
 });
+
+test('Kapitän: vor jeder Saison neu gewählt, Wiederwahl möglich, eingesetzter Kapitän verliert das Amt an die Wahl', () => {
+  const { squad } = startGame({ mode: 'takeover', country: 'de', tier: 1, team: 'de1-03' }, 6);
+  const c = ensureCaptain(createClub(squad, 6));
+  const again = ensureCaptain(c, true);
+  assert.equal(captainOf(again)!.id, captainOf(c)!.id, 'Wiederwahl');
+  assert.notEqual(again, c, 'neuer Wahlgang');
+  const imposed = setCaptain(c, captainVote(c)[3]).club;
+  const vote = ensureCaptain(imposed, true);
+  assert.equal(captainOf(vote)!.id, captainVote(imposed)[0]);
+  assert.ok(!captainOf(vote)!.imposed);
+});

@@ -1128,3 +1128,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 
 - Erfahrung: Jede gespielte Minute zählt. Stufen: Neuling (0), Etabliert (ab 1.600 Minuten, etwa 20 volle Spiele, +1), Erfahren (4.000, +2), Routinier (8.000, +3), Veteran (12.000, +4). Der Bonus gilt für alle Werte außer Tempo und Kraft, in Anzeige, Aufstellung und Spiel. Trainiert wird weiter der Grundwert. Zu Spielbeginn ist die Erfahrung aus dem Alter geschätzt.
 - Kapitän: Die Mannschaft wählt ihn nach Führungsstärke, Erfahrung, Disziplin, Übersicht und Alter. Setzt der Trainer einen anderen ein, sinkt die Moral (alle −8, der Gewählte −15, nur beim ersten Bruch mit der Wahl). Zurück zur Wahl der Mannschaft: +3 für alle. Verlässt der Kapitän den Verein, wählt die Mannschaft neu.
+- Kapitänswahl vor jeder Saison: Die Mannschaft wählt neu, Wiederwahl ist möglich. Ein vom Trainer eingesetzter Kapitän verliert das Amt an die Wahl der Mannschaft.
+
+## Nachtrag: Einwurf-Vorteil im Scrum
+
+- Law 19: Die einwerfende Mannschaft gibt mit ihrer 9 das Timing vor, wirft gerade ein und hat den Tunnel auf der eigenen Seite. Ihr Bonus im Scrum-Duell steigt von +1 auf +3. Bei gleich starken Packungen gewinnt sie jetzt rund 85 bis 95 % ihrer Scrums (vorher etwa 70 %).
+- Einbrechen (Strafe) und Schieben richten sich weiter nur nach der Überlegenheit der Packungen, ohne den Einwurf-Bonus.
