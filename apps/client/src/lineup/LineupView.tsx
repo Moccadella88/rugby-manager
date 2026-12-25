@@ -182,13 +182,15 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
             <TraitChips traits={p.traits} small />
           </span>
           <span className="lu-mini" aria-hidden="true">{p.ht} cm · {p.wt} kg · Tempo {ratingOf(p, 'spd')} · Kraft {ratingOf(p, 'str')} · Tackle {ratingOf(p, 'tck')} · Pass {ratingOf(p, 'pas')} · <span title={`${handText(p)}, ${footText(p)}`}>✋{handOf(p) === 'B' ? 'R+L' : handOf(p)} 🦶{footOf(p) === 'B' ? 'R+L' : footOf(p)}</span></span>
-          <TalentChip club={club} id={id} />
-          <ModChip m={mods?.[id]} />
-          <FitChip club={club} id={id} />
-          <MoodChip club={club} id={id} />
-          <span className="lu-rate">
-            <OvrChip v={strengthAt(p, i)} />
-            <FormChip form={p.form} />
+          <span className="lu-chips">
+            <span className="lu-c lu-c-tal"><TalentChip club={club} id={id} /></span>
+            <span className="lu-c lu-c-mod"><ModChip m={mods?.[id]} /></span>
+            <span className="lu-c lu-c-fit"><FitChip club={club} id={id} /></span>
+            <span className="lu-c lu-c-mood"><MoodChip club={club} id={id} /></span>
+            <span className="lu-rate">
+              <OvrChip v={strengthAt(p, i)} />
+              <FormChip form={p.form} />
+            </span>
           </span>
         </button>
         {on && sel.length === 1 && !swapFrom && <button className="lu-swap" onClick={() => setSwapFrom(id)}>{res ? 'Einwechseln' : 'Tauschen'}</button>}

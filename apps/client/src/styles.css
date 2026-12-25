@@ -112,7 +112,6 @@ aside{display:grid;gap:14px;align-content:start}
 .lu-name small{color:var(--mu);font-size:13px}
 .warn{color:#ffb347;font-style:normal}
 .lu-mini{color:var(--mu);font-size:13px;white-space:nowrap}
-@media(max-width:600px){.lu-mini{display:none}.lu-row{flex-wrap:wrap;gap:6px 10px}.lu-rate{margin-left:46px}}
 .lu-name{flex:1;min-width:0}
 .lu-rate{display:inline-flex;gap:6px;align-items:center}
 .ovr{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--ln)}
@@ -191,7 +190,8 @@ aside{display:grid;gap:14px;align-content:start}
 .lu-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 .lu-col{display:grid;gap:14px;min-width:0}
 .lu-cols + .panel{margin-top:14px}
-@media(min-width:1180px){.lu-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.game.lu{grid-template-columns:minmax(0,1fr) 320px}.lu-cols .lu-mini{display:none}.lu-cols .lu-row{flex-wrap:wrap;gap:6px 10px}}
+@media(min-width:1180px){.game.lu{grid-template-columns:minmax(0,1fr) 320px}}
+@media(min-width:1400px){.lu-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .game.lu aside > .panel + .panel{margin-top:14px}
 .tr-plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .tr-plan{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;height:auto;text-align:left;background:#131a16}
@@ -1051,3 +1051,15 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 .speech-opt small.chip{font-size:11px}
 .chip{display:inline-block;padding:1px 7px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--ln);font-size:12px}
 .speech .pos{color:#7be38b}.speech .neg{color:#ff8a7a}
+
+/* Kaderkacheln: feste Spalten, damit alle Zeilen gleich aussehen (richtet sich nach der Breite der Kachel) */
+.lu-li{container-type:inline-size}
+.lu-row{display:grid;grid-template-columns:36px minmax(0,1fr);grid-template-areas:'n a' 'n c';gap:6px 10px;align-items:center}
+.lu-row .num{grid-area:n}.lu-name{grid-area:a}.lu-chips{grid-area:c}.lu-row .lu-mini{grid-area:m;display:none}
+.lu-chips{display:grid;grid-template-columns:74px 72px 54px 22px auto;align-items:center;gap:5px;justify-items:start}
+.lu-c{display:inline-flex;min-width:0}
+.lu-rate{justify-self:end}
+/* Breite Kachel: Name und Werte links, Werte rechts in einer festen Spalte */
+@container (min-width:720px){.lu-row{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:'n a c' 'n m c';gap:2px 14px}.lu-row .lu-mini{display:block;white-space:normal}.lu-chips{grid-template-columns:74px 72px 54px 22px 176px}}
+/* Sehr schmale Kachel (Handy): Stärke und Form in eigener Zeile */
+@container (max-width:439px){.lu-chips{grid-template-columns:70px 68px 50px 22px}.lu-rate{grid-column:1 / -1;justify-self:start}}
