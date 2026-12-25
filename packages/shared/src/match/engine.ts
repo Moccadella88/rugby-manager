@@ -178,6 +178,12 @@ export const BOX_SKILL = 1.5, BOX_MISS = 7;
 export const restartHang = (dd: number, rmax = 55): number => kickFlight(dd, rmax, 'restart').T;
 
 /** Art des Kicks für die Flugkurve: Grundwinkel beim kürzesten Kick */
+/** Zusatzzeit der Jagdlinie (s): Sie läuft weiter, während der Fänger den Ball sichert */
+export const CHASE_EXTRA = 0.5;
+/** Weiteste Strecke (m), die ein aufspringender Ball zurückspringt */
+export const BOUNCE_BACK_MAX = 2;
+/** Bonus des ersten Tacklers gegen den Fänger eines Kicks (Jäger mit Anlauf gegen fast stehenden Fänger) */
+export const CHASE_TACKLE = 1.5;
 export type KickArc = 'restart' | 'box' | 'cross' | 'punt' | 'touch';
 const ARC_ANGLE: Record<KickArc, number> = { restart: 76, box: 78, cross: 68, punt: 58, touch: 45 };
 /** Abflugwinkel beim weitesten Kick (Grad, nahe der Kickweite des Kickers) */
@@ -250,6 +256,21 @@ export const fmtNums = (t: string): string => t.replace(/\d+\.\d+/g, m => String
 const KICKOFF_TEXT: Record<KickoffStyle, string> = {
   splitTop: 'aufgeteilt (Stürmer oben)', splitBottom: 'aufgeteilt (Stürmer unten)', even: 'gleichmäßig verteilt',
 };
+
+/**
+ * Aufsprung nach physikalischen Regeln: base = Rollweite nach vorn aus der waagerechten Geschwindigkeit beim Aufkommen.
+ * Meist springt er nach vorn weiter (fwdP), sonst bleibt er fast liegen, verspringt zur Seite oder höchstens 2 m zurück.
+ */
+export function bounceRoll(fwdP: number, base: number, rnd: () => number): { ang: number; roll: number; how: string } {
+  const u = rnd();
+  if (u < fwdP) return { ang: (rnd() - 0.5) * 0.7, roll: base * (0.8 + rnd() * 0.6), how: base > 5 ? 'springt flach weiter nach vorn' : 'tickt kurz nach vorn' };
+  const v = (u - fwdP) / (1 - fwdP);
+  if (v < 0.4) return { ang: (rnd() - 0.5) * 1.2, roll: 0.5 + rnd() * 1.5, how: 'stellt sich auf und bleibt fast liegen' };
+  if (v < 0.88) return { ang: (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.7), roll: base * (0.35 + rnd() * 0.4), how: 'verspringt zur Seite' };
+  return { ang: Math.PI + (rnd() - 0.5) * 0.8, roll: 0.5 + rnd() * BOUNCE_BACK_MAX, how: 'springt ein Stück zurück' };
+}
+/** Rollweite nach vorn (m) aus Kickweite und Flugzeit: flache Kicks rollen weit, hohe bleiben fast liegen */
+export const bounceBase = (d0: number, T: number, grub = false): number => clamp((d0 / Math.max(0.6, T)) * (grub ? 0.9 : 0.55), 1.5, grub ? 22 : 16);
 
 export class MatchEngine {
   s: MatchState;
@@ -1517,7 +1538,7 @@ export class MatchEngine {
       this.s.ball = { x: lx, y: oy, held: null };
       this.ev.push({ type: 'hold', id: null, x: lx, y: oy });
     }
-    return this.lineout(lx, side, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein.', true);
+    return this.lineout(lx, side, 'g', 'Kick to Touch nach dem Penalty (Law 20): Weiß kickt den Penalty ins Aus und wirft selbst ein. Die Lineout wird gebildet, ein schneller Einwurf ist nach dem Penalty nicht möglich.');
   }
 
   /** Straftritt aufs Tor oder Drop-Goal: Mindestwert nach Entfernung, Winkel und Wind. */
@@ -1562,7 +1583,7 @@ export class MatchEngine {
     const side = r.off < 0 ? 'links' : 'rechts';
     const text = r.short ? `zu kurz (${Math.round(a.dist)} m, Reichweite ${Math.round(a.reach)} m)`
       : r.ok ? `${Math.abs(r.off) < 0.6 ? 'genau mittig' : `${Math.abs(r.off).toFixed(1)} m ${side} der Mitte`} zwischen die Stangen`
-      : `${(Math.abs(r.off) - POST_HALF).toFixed(1)} m ${side} vorbei`;
+      : `${(Math.abs(r.off) - a.half).toFixed(1)} m ${side} vorbei`;
     this.log(`Kick-Minispiel: Pfeil ${aim < -0.05 ? 'links' : aim > 0.05 ? 'rechts' : 'mittig'} gestoppt, Wind versetzt ${Math.abs(a.drift) < 0.2 ? 'kaum' : `${Math.abs(a.drift).toFixed(1)} m nach ${a.drift < 0 ? 'links' : 'rechts'}`}: ${text}.`, r.ok ? 'ok' : 'bad');
     // Blick zum Tor (+x): links = kleineres y
     const y = clamp(POSTS.y + r.off, POSTS.y - 12, POSTS.y + 12);
@@ -3283,7 +3304,9 @@ export class MatchEngine {
       // Durchbrechen wie beim Heimteam: Kraft + Tempo + Gewicht gegen Kraft + Tackletechnik + Technikbonus + Gewicht
       const d = tk.def, pb = powerBonus(run, d), step = prefersStep(run, run.sst - d.tck, pb.a - pb.b);
       const ra = this.d6(), rb = this.d6();
-      const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g') + this.trait(run, 'carry').bonus) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h') + this.blitzPress + this.trait(d, 'tackle').bonus) * 10) / 10;
+      // Konter nach einem Kick: Der Fänger steht nach dem Fangen fast, die Jäger kommen mit vollem Tempo (Bonus für den ersten Tackler)
+      const chaseHit = kind === 'Konter' && leg === 0 ? CHASE_TACKLE : 0;
+      const ta = Math.round((ra + (step ? run.sst : pb.a) + this.morale('g') + this.trait(run, 'carry').bonus) * 10) / 10, tb = Math.round((rb + (step ? d.tck : pb.b) + this.morale('h') + this.blitzPress + this.trait(d, 'tackle').bonus + chaseHit) * 10) / 10;
       this.blitzPress = 0;
       const tackled = tb >= ta;
       this.stat('g', 'carries'); this.stat('h', tackled ? 'tackles' : 'missedTackles');
@@ -3801,6 +3824,20 @@ export class MatchEngine {
       }
       if (sup.length) this.log(`${recTeam === 'h' ? 'Rot' : 'Weiß'}: ${sup.map(q => `Nr. ${q.shirt ?? q.n}`).join(' und ')} ${sup.length === 1 ? 'bietet sich' : 'bieten sich'} neben Nr. ${catcher.shirt ?? catcher.n} an${cover.size ? `, ${[...cover.keys()].map(id => `Nr. ${this.P(id).shirt ?? this.P(id).n}`).join(' und ')} ${cover.size === 1 ? 'deckt' : 'decken'} den Raum dahinter ab` : ''}.`);
     }
+    // Jagdlinie des kickenden Teams (Kick aus dem Spiel): Die übrigen Spieler fächern sich quer über das Feld auf, rund um den
+    // Landepunkt und bis zur nahen Seitenlinie, damit der Fänger nicht außen durchläuft. Reihenfolge nach Breite (keine Kreuzungen).
+    const fan = new Map<string, number>();
+    if (!out && !o.restart && !o.grub) {
+      const line = active.filter(p => p.team === kt && p.n !== 15 && p !== k && !offs.has(p.id) && !boxChase.includes(p) && !boxCover.has(p.id) && !chasers.has(p.id) && p !== best)
+        .sort((a, b) => a.y - b.y);
+      if (line.length) {
+        const half = Math.max(16, line.length * 3.2);
+        let lo = clamp(L.y - half, 4, H - 4), hi = clamp(L.y + half, 4, H - 4);
+        if (L.y < 22) lo = 4; if (L.y > H - 22) hi = H - 4;
+        // Außen nicht offen lassen: Die nahe Seitenlinie bekommt immer einen Mann
+        line.forEach((p, i) => fan.set(p.id, line.length === 1 ? L.y : lo + ((hi - lo) * i) / (line.length - 1)));
+      }
+    }
     const moves: [PlayerState, Vec][] = active.map(p => {
       // Fänger und (beim Luftkampf) der Jäger laufen unter den Ball
       const contest = high && !!rec && p === chase;
@@ -3830,7 +3867,9 @@ export class MatchEngine {
         toward = { x: L.x + dir * depth, y: clamp(L.y + (p.y - L.y) * 1.15, 3, 67) };
       } else {
         // Kickendes Team: Jagdlinie quer über das Feld, der Fullback bleibt tief
-        toward = p.n === 15 ? { x: L.x - dir * 30, y: (35 + L.y) / 2 } : { x: L.x - dir * 10, y: clamp(p.y, 3, 67) };
+        toward = p.n === 15 ? { x: L.x - dir * 30, y: (35 + L.y) / 2 } : { x: L.x - dir * (3 + Math.min(6, Math.abs((fan.get(p.id) ?? p.y) - L.y) * 0.12)), y: fan.get(p.id) ?? clamp(p.y, 3, 67) };
+        // Die Jagdlinie läuft weiter, während der Fänger den Ball sichert (etwa eine halbe Sekunde)
+        if (fan.has(p.id)) return [p, inField(stepToward(p, toward, p.spd * (T + CHASE_EXTRA) * 0.95))] as [PlayerState, Vec];
       }
       if (offs.has(p.id)) {
         // Abseits (Law 10.4): nicht zum Ball oder nach vorn laufen. Wer im 10-m-Kreis um den Landepunkt steht, geht sofort heraus,
@@ -3898,7 +3937,7 @@ export class MatchEngine {
     const far = L.y < -FAR_TOUCH || L.y > H + FAR_TOUCH;
     if (far && !o.pen && !o.restart) this.log('Der Ball fliegt weit über die Seitenlinie ins Publikum: kein schneller Einwurf, das Spiel beruhigt sich.');
     if (o.restart) return this.scrum(kt === 'h' ? HALFWAY + 10 : HALFWAY - 10, 35, opp, 'Der Restart-Kick geht direkt ins Aus.');
-    if (o.pen) { this.log('Penalty ins Aus: Lineout mit eigenem Einwurf.', kt === 'h' ? 'ok' : 'bad'); return this.lineout(L.x, side, kt, `Kick to Touch nach einem Penalty (Law 20): Wer einen Penalty ins Aus kickt, behält den Ball und wirft selbst ein. So kann ${kt === 'h' ? 'Rot' : 'Weiß'} Raum gewinnen, ohne den Ballbesitz abzugeben.`, true); }
+    if (o.pen) { this.log('Penalty ins Aus: Lineout mit eigenem Einwurf.', kt === 'h' ? 'ok' : 'bad'); return this.lineout(L.x, side, kt, `Kick to Touch nach einem Penalty (Law 20): Wer einen Penalty ins Aus kickt, behält den Ball und wirft selbst ein. So kann ${kt === 'h' ? 'Rot' : 'Weiß'} Raum gewinnen, ohne den Ballbesitz abzugeben. Die Lineout wird gebildet: Die Angreifer stehen hinter der Marke, die Verteidiger an der Seitenlinie, ein schneller Einwurf ist nicht möglich.`); }
     // Crossing-Punkt auf der Seitenlinie
     const cy = side, t = (cy - from.y) / ((L.y - from.y) || 1e-9), cx = clamp(from.x + (L.x - from.x) * clamp(t, 0, 1), 1, 119);
     const in22 = kt === 'h' ? from.x <= MARK_LINE : from.x >= OPP_22;
@@ -3931,20 +3970,12 @@ export class MatchEngine {
     // Jäger von Weiß (nicht im Abseits) laufen während des Flugs zum Landepunkt
     const chasers = this.team('g').filter(p => p !== k && !p.off && p.x - k.x <= 0.5).map(p => ({ p, at: stepToward(p, L, p.spd * T * 0.95) }));
     const rng = new Rng((this.s.seed * 7919 + this.s.phase * 104729 + Math.round(L.x * 13 + L.y * 17)) | 0);
-    const d0 = dist(k, L) || 1, ux = (L.x - k.x) / d0, uy = (L.y - k.y) / d0, power = clamp(d0 / 40 + k.kck * 0.1, 0.4, 1.5) * (o.grub ? 1.3 : 1);
+    const d0 = dist(k, L) || 1, ux = (L.x - k.x) / d0, uy = (L.y - k.y) / d0;
     const fwdP = bounceForward(k.kck);
     let dead = 0;
     const N = 200;
     for (let i = 0; i < N; i++) {
-      const u = rng.next();
-      let ang: number, roll: number;
-      if (u < fwdP) { ang = (rng.next() - 0.5) * 0.6; roll = (8 + rng.next() * 12) * power; }
-      else {
-        const v = (u - fwdP) / (1 - fwdP);
-        if (v < 0.3) { ang = rng.next() * Math.PI * 2; roll = 1 + rng.next() * 4; }
-        else if (v < 0.75) { ang = (rng.next() < 0.5 ? -1 : 1) * (0.6 + rng.next() * 1.2); roll = (5 + rng.next() * 8) * power; }
-        else { ang = Math.PI + (rng.next() - 0.5) * 1.2; roll = 3 + rng.next() * 6; }
-      }
+      const { ang, roll } = bounceRoll(fwdP, bounceBase(d0, T, o.grub), () => rng.next());
       const vx = ux * Math.cos(ang) - uy * Math.sin(ang), vy = ux * Math.sin(ang) + uy * Math.cos(ang), Tr = 0.25 + roll / 18;
       for (let j = 1; j <= 20; j++) {
         const f = j / 20, pt = { x: L.x + vx * roll * f, y: L.y + vy * roll * f };
@@ -4041,17 +4072,10 @@ export class MatchEngine {
   bounce(k: PlayerState, from: Vec, L: Vec, T: number, offs: Set<string>, o: { restart?: boolean; grub?: boolean; letGo?: boolean }): void {
     const kt = k.team, opp: TeamId = kt === 'h' ? 'g' : 'h';
     const d0 = dist(from, L) || 1, ux = (L.x - from.x) / d0, uy = (L.y - from.y) / d0;
-    const power = clamp(d0 / 40 + k.kck * 0.1, 0.4, 1.5) * (o.grub ? 1.3 : 1);
-    // Der ovale Ball kann in jede Richtung springen. Je besser der Kicker (Kicken), desto eher springt er nach vorn weiter
-    const fwdP = bounceForward(k.kck), u = this.rnd();
-    let ang: number, roll: number, how: string;
-    if (u < fwdP) { ang = (this.rnd() - 0.5) * 0.6; roll = (8 + this.rnd() * 12) * power; how = 'springt flach weiter nach vorn'; }
-    else {
-      const v = (u - fwdP) / (1 - fwdP);
-      if (v < 0.3) { ang = this.rnd() * Math.PI * 2; roll = 1 + this.rnd() * 4; how = 'stellt sich auf und bleibt fast liegen'; }
-      else if (v < 0.75) { ang = (this.rnd() < 0.5 ? -1 : 1) * (0.6 + this.rnd() * 1.2); roll = (5 + this.rnd() * 8) * power; how = 'springt unberechenbar zur Seite'; }
-      else { ang = Math.PI + (this.rnd() - 0.5) * 1.2; roll = 3 + this.rnd() * 6; how = 'springt zurück'; }
-    }
+    // Physik: Beim Aufkommen bleibt die waagerechte Geschwindigkeit des Balls zum Großteil erhalten, Gras und Reibung bremsen ihn.
+    // Ein flacher, langer Kick (oder Grubber) rollt weit nach vorn, ein hoher Kick (Box-Kick, Up-and-under) kommt steil herunter
+    // und bleibt fast liegen. Der ovale Ball verspringt, aber zurück geht es höchstens ein, zwei Meter.
+    const fwdP = bounceForward(k.kck), { ang, roll, how } = bounceRoll(fwdP, bounceBase(d0, T, o.grub), () => this.rnd());
     const vx = ux * Math.cos(ang) - uy * Math.sin(ang), vy = ux * Math.sin(ang) + uy * Math.cos(ang);
     this.log(`Niemand ist rechtzeitig da: Der Ball kommt auf und ${how} (nach vorn: ${Math.round(fwdP * 100)} % bei Kicken ${k.kck}).`);
     const Tr = 0.25 + roll / 18;

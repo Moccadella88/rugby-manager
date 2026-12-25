@@ -1108,3 +1108,4 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 .lu-name strong{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap}
 .lu-str{display:inline-flex;align-items:baseline;gap:3px;font-size:17px;font-weight:800;line-height:1;padding:3px 8px;border-radius:7px;border:1px solid var(--ln);font-variant-numeric:tabular-nums}
 .lu-str small{font-size:10px;font-weight:600;opacity:.75;text-transform:uppercase;letter-spacing:.3px}
+.kick-zone{fill:#7be38b;opacity:.28}

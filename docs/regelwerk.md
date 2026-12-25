@@ -1190,3 +1190,10 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Der Pressespiegel am Sonntag erscheint als Zeitungsseite der „Rugby Rundschau“ (öffnet sich direkt, später über „Zeitung aufschlagen“ in den Nachrichten).
 - Inhalt: Schlagzeile und Unterzeile, Spielbericht zu jedem eigenen Spiel der Woche (Ergebnis, Versuche, Versuchleger und bester Punktesammler, Bonuspunkte, Stimmung, Tabellenplatz), Interview-Auszüge des Trainers mit hervorgehobenem Zitat, Stimmen aus der Kabine (Spielerinterviews), Nachrichten aus dem Kader (Spielerereignisse der Woche), Liga-Rundschau mit den anderen Ergebnissen, Tabellenausschnitt, Kommentar je nach Medienklima, Kurzmeldungen und Zahl der Woche.
 - Für den Spielbericht merkt sich jedes eigene Spiel seine Punktesammler.
+
+## Nachtrag: Kick-Jagd, Penalty, Aufsprung, Zielbreite
+
+- Jagdlinie nach einem Kick aus dem Spiel: Die übrigen Spieler des kickenden Teams fächern sich quer über das Feld auf, rund um den Landepunkt und bis zur nahen Seitenlinie (Außenbahn ist immer besetzt). Sie laufen weiter, während der Fänger den Ball sichert (0,5 s). Der erste Tackler gegen den Fänger eines Kicks hat mit Anlauf +1,5.
+- Penalty: Die Angreifer stehen hinter der Marke. Die Verteidigung geht 10 m zurück, der Fullback steht tief, die Flügel decken die Seitenlinien. Nach einem Penalty ins Aus wird die Lineout gebildet, ein schneller Einwurf ist nicht möglich.
+- Aufsprung: Die Rollweite nach vorn ergibt sich aus der waagerechten Geschwindigkeit beim Aufkommen (Kickweite durch Flugzeit). Flache Kicks und Grubber rollen weit, hohe Kicks bleiben fast liegen. Zur Seite verspringt der Ball nur kurz, zurück höchstens 2,5 m.
+- Kick-Minispiel: Das Ziel zwischen den Stangen ist so breit, wie der Kicker es aus seinem Winkel sieht (5,6 m mal Kosinus des Winkels). Von der Seite wird es deutlich schmaler. Angezeigt werden Winkel und Zielbereich.

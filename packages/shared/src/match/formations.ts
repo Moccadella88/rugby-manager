@@ -215,8 +215,9 @@ export function freeKickFormation(kicker: PlayerState, home: PlayerState[]): For
   line.forEach((n, i) => { f['g' + n] = { x: Math.min(mx + 10, TRY), y: 6 + i * (58 / (line.length - 1)) }; });
   const deep = Math.min(mx + kickRange(kicker) + 12, TRY);
   f.g15 = { x: deep, y: 35 };
-  f.g11 = { x: deep - 6, y: 12 };
-  f.g14 = { x: deep - 6, y: 58 };
+  // Die Flügel decken die Seitenlinien ab (dort landet ein Kick zur Seitenlinie, der zu kurz gerät)
+  f.g11 = { x: Math.min(deep - 8, TRY), y: 5 };
+  f.g14 = { x: Math.min(deep - 8, TRY), y: 65 };
   f.g10 = { x: Math.min(mx + 26, TRY), y: 35 };
   return finish(f);
 }
