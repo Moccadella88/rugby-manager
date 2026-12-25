@@ -201,7 +201,7 @@ export function TacticsScreen({ s, send, onClose }: { s: MatchState; send: (c: C
               <ul className="sub-list">
                 {bench.map(b => (
                   <li key={b.id}>
-                    <button className="sub-row" disabled={!slot || b.used || b.out || pend.some(x => x.bench === b.id)} onMouseEnter={() => setPeek(b.id)} onFocus={() => setPeek(b.id)} onMouseLeave={() => setPeek(null)} onClick={() => { if (slot) { send({ type: 'sub', slot, bench: b.id }); setSlot(null); } }}>
+                    <button className={`sub-row${peek === b.id && !slot ? ' on' : ''}`} disabled={b.used || b.out || pend.some(x => x.bench === b.id)} title={slot ? 'Einwechseln' : 'Erst den Spieler auf dem Feld wählen, der heraus soll'} onMouseEnter={() => setPeek(b.id)} onFocus={() => setPeek(b.id)} onMouseLeave={() => { if (slot) setPeek(null); }} onClick={() => { if (slot) { send({ type: 'sub', slot, bench: b.id }); setSlot(null); setPeek(null); } else setPeek(peek === b.id ? null : b.id); }}>
                       <span className="sub-name"><b>{b.shirt ?? b.n}</b> {b.name} <span className="muted">{b.pos}{b.used ? ' · eingewechselt' : b.out ? ' · ausgewechselt' : ''}</span><small className="lu-mini">{mini(b)}</small></span>
                       <span className="sub-stat"><small>Frische</small><FreshChip fr={b.fr} /></span>
                     </button>
