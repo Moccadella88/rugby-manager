@@ -1197,3 +1197,7 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Penalty: Die Angreifer stehen hinter der Marke. Die Verteidigung geht 10 m zurück, der Fullback steht tief, die Flügel decken die Seitenlinien. Nach einem Penalty ins Aus wird die Lineout gebildet, ein schneller Einwurf ist nicht möglich.
 - Aufsprung: Die Rollweite nach vorn ergibt sich aus der waagerechten Geschwindigkeit beim Aufkommen (Kickweite durch Flugzeit). Flache Kicks und Grubber rollen weit, hohe Kicks bleiben fast liegen. Zur Seite verspringt der Ball nur kurz, zurück höchstens 2,5 m.
 - Kick-Minispiel: Das Ziel zwischen den Stangen ist so breit, wie der Kicker es aus seinem Winkel sieht (5,6 m mal Kosinus des Winkels). Von der Seite wird es deutlich schmaler. Angezeigt werden Winkel und Zielbereich.
+
+## Nachtrag: Textticker grobkörniger
+
+- Passketten erscheinen als ein Satz: wer den Ball verteilt (Hintermannschaft, Sturm, mehrere Stationen) und wo er landet (Flügel, Mitte, Verbinder, Schlussmann). Was der Empfänger danach macht, hängt als Nebensatz daran, etwa „…und landet auf dem Flügel bei X, der nach 10 m zu Fall gebracht wird“. Mehrere durchbrochene Tackles eines Spielers stehen in einem Satz.

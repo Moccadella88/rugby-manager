@@ -213,6 +213,15 @@ export function commentate(events: readonly MatchEvent[], before: MatchState | n
 
 const nm = (p: PlayerState | undefined) => (p ? `${p.name} (${p.shirt ?? p.n})` : 'ein Spieler');
 
+/** Rolle als Wort vor dem Namen */
+const role = (p: PlayerState): string => ({ 9: 'Gedrängehalb ', 10: 'Verbinder ', 11: 'Flügel ', 12: 'Innencenter ', 13: 'Außencenter ', 14: 'Flügel ', 15: 'Schlussmann ' } as Record<number, string>)[p.n] ?? '';
+
+/** Wo der Ball landet, nach Position des Empfängers */
+const landing = (p: PlayerState): string => {
+  const n = p.n, who = `${p.name} (${p.shirt ?? p.n})`;
+  return n === 11 || n === 14 ? `auf dem Flügel bei ${who}` : n === 15 ? `beim Schlussmann ${who}` : n === 12 || n === 13 ? `in der Mitte bei ${who}` : n === 10 ? `beim Verbinder ${who}` : n === 9 ? `beim Gedrängehalb ${who}` : `bei ${who}`;
+};
+
 /**
  * Beschreibt die Aktionen eines Zugs aus den Spielerstatistik-Ereignissen:
  * Pässe, Läufe in den Kontakt, Tackles, Kicks, Fänge, Fehler und Ballgewinne mit Namen.
@@ -226,12 +235,22 @@ function playByPlay(events: readonly MatchEvent[], s: MatchState, key: number): 
   const metres = new Map<string, number>();
   for (const e of events) if (e.type === 'ps' && e.k === 'metres') metres.set(e.id, (metres.get(e.id) ?? 0) + e.n);
   const ps = events.filter((e): e is Extract<MatchEvent, { type: 'ps' }> => e.type === 'ps' && e.k !== 'metres' && e.k !== 'points');
+  // Passketten grob zusammengefasst: wer den Ball verteilt (Stürmer, Hintermannschaft) und wo er landet
+  let lastTo: PlayerState | undefined;
   const flushPass = (to?: PlayerState) => {
     if (!passers.length) return;
     to = passTo ?? to; passTo = undefined;
-    const chain = passers.map(p => p.name);
-    if (to && to.team === passers[0].team && !passers.includes(to)) chain.push(to.name);
-    parts.push(chain.length > 2 ? `der Ball läuft über ${chain.slice(0, -1).join(', ')} zu ${chain[chain.length - 1]}` : chain.length === 2 ? `${chain[0]} passt auf ${chain[1]}` : `${chain[0]} spielt den Pass`);
+    const end = to && to.team === passers[0].team && !passers.includes(to) ? to : undefined;
+    const hands = [...passers, ...(end ? [end] : [])];
+    const backs = hands.every(q => q.n >= 9), fwds = passers.every(q => q.n <= 8);
+    const where = end ? landing(end) : '';
+    if (passers.length >= 2) {
+      const how = backs ? pick(['der Ball wandert durch die Hände der Hintermannschaft', 'der Ball geht schnell durch die Hintermannschaft nach außen', 'der Ball läuft durch die Reihen der Backs'], key + passers.length)
+        : fwds ? pick(['der Ball geht eng von Stürmer zu Stürmer', 'der Ball wandert in kurzen Pässen durch den Sturm'], key + passers.length)
+        : pick(['der Ball geht über mehrere Stationen', 'der Ball geht schnell durch mehrere Hände'], key + passers.length);
+      parts.push(end ? `${how} und landet ${where}` : how);
+    } else parts.push(end ? `${passers[0].name} bedient ${role(end)}${end.name} (${end.shirt ?? end.n})` : `${passers[0].name} spielt den Pass`);
+    lastTo = end;
     passers = [];
   };
   const gain = (p: PlayerState) => { const m = Math.round(metres.get(p.id) ?? 0); metres.delete(p.id); return m >= 3 ? `, ${m} m Raumgewinn` : ''; };
@@ -248,6 +267,13 @@ function playByPlay(events: readonly MatchEvent[], s: MatchState, key: number): 
       case 'carries': {
         flushPass(p);
         const d = nx && (nx.k === 'tackles' || nx.k === 'missed') ? P(nx.id) : undefined;
+        // Direkt nach der Passkette: als Nebensatz an die Kette hängen („…landet auf dem Flügel, der nach 10 m zu Fall gebracht wird“)
+        if (lastTo === p && parts.length && nx?.k === 'tackles') {
+          const m = Math.round(metres.get(p.id) ?? 0); metres.delete(p.id);
+          parts[parts.length - 1] += m >= 3 ? pick([`, der nach ${m} m zu Fall gebracht wird`, `, der ${m} m macht, bevor ${d?.name ?? 'die Abwehr'} ihn stoppt`], key + i) : pick([`, der sofort gestellt wird`, `, wo ${d?.name ?? 'die Abwehr'} schon wartet`], key + i);
+          lastTo = undefined; i++; break;
+        }
+        lastTo = undefined;
         if (nx?.k === 'tackles') { parts.push(pick([`${nm(p)} geht in den Kontakt${gain(p)}, ${d?.name ?? 'die Abwehr'} stoppt ihn`, `${d ? nm(d) : 'Die Abwehr'} bringt ${p.name} zu Boden${gain(p)}`, `${nm(p)} trägt den Ball an, sauberer Tackle von ${d?.name ?? 'der Abwehr'}`], key + i)); i++; }
         else if (nx?.k === 'beaten' || nx?.k === 'missed') {
           // Mehrere Tackles hintereinander durchbrochen: in einem Satz
@@ -282,6 +308,14 @@ function playByPlay(events: readonly MatchEvent[], s: MatchState, key: number): 
     }
   }
   flushPass();
+  // Mehrere durchbrochene Tackles desselben Spielers hintereinander: ein Satz
+  for (let j = 1; j < parts.length; j++) {
+    const a = /^(.+?) bricht durch (?:den Tackle von|die Tackles von) (.+?)(, \d+ m Raumgewinn)?$/.exec(parts[j - 1]), b = /^(.+?) bricht durch den Tackle von (.+?)(, \d+ m Raumgewinn)?$/.exec(parts[j]);
+    if (a && b && a[1] === b[1]) {
+      const names = [...a[2].replace(' und ', ', ').split(', '), b[2]];
+      parts.splice(j - 1, 2, `${a[1]} bricht durch die Tackles von ${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}${b[3] ?? a[3] ?? ''}`); j--;
+    }
+  }
   // Raumgewinn ohne Kontakt (z. B. Lauf in die Lücke)
   for (const [id, m] of metres) if (m >= 8) { const p = P(id); if (p) parts.push(`${nm(p)} macht ${Math.round(m)} m`); }
   if (!parts.length) return null;
