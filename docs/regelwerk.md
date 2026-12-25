@@ -1184,3 +1184,9 @@ Flaggen im Spiel: Twemoji von Twitter, Lizenz CC-BY 4.0 (https://github.com/twit
 - Lage: Favorit oder Außenseiter (Prognose), Heim oder Auswärts, wichtiges Spiel (Pokal, Play-offs), Serie, letztes Ergebnis, Tabellenspitze oder -ende, Stimmung im Kader, nach dem Spiel das Ergebnis.
 - Wirkung: Moral der ganzen Mannschaft von −4 bis +4, vor dem Spiel für den Spieltag, danach für eine Woche.
 - Gegen Wiederholungen: Die zehn zuletzt gehaltenen Ansprachen werden nicht vorgeschlagen. Derselbe Ton in den letzten drei Ansprachen schwächt die Wirkung (je Wiederholung −0,6 Passung).
+
+## Nachtrag: Pressespiegel als Zeitung
+
+- Der Pressespiegel am Sonntag erscheint als Zeitungsseite der „Rugby Rundschau“ (öffnet sich direkt, später über „Zeitung aufschlagen“ in den Nachrichten).
+- Inhalt: Schlagzeile und Unterzeile, Spielbericht zu jedem eigenen Spiel der Woche (Ergebnis, Versuche, Versuchleger und bester Punktesammler, Bonuspunkte, Stimmung, Tabellenplatz), Interview-Auszüge des Trainers mit hervorgehobenem Zitat, Stimmen aus der Kabine (Spielerinterviews), Nachrichten aus dem Kader (Spielerereignisse der Woche), Liga-Rundschau mit den anderen Ergebnissen, Tabellenausschnitt, Kommentar je nach Medienklima, Kurzmeldungen und Zahl der Woche.
+- Für den Spielbericht merkt sich jedes eigene Spiel seine Punktesammler.

@@ -1,3 +1,4 @@
+import { Newspaper } from '../media/Newspaper.tsx';
 import { Celebration } from './Celebration.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { PlayerLink, TeamLink, useInfo } from '../info/InfoPanels.tsx';
@@ -117,8 +118,9 @@ const resultText = (f: Fixture) => (f.result ? `${f.result.h}:${f.result.a}` : '
 const ICON: Record<SeasonEvent['kind'], string> = { match: '🏉', results: '📋', training: '🏋', player: '👤', stage: '🏆', info: 'ℹ' };
 
 /** Ein Ereignis als Karte (in der Liste und im Pausenfenster) */
-function EventCard({ e, onGo }: { e: SeasonEvent; onGo?: () => void }) {
+function EventCard({ e, onGo, autoPaper }: { e: SeasonEvent; onGo?: () => void; autoPaper?: boolean }) {
   const ctx = useInfo();
+  const [read, setRead] = useState(!!(autoPaper && e.paper));
   // Betroffene eigene Spieler: direkt zu Details und Vertrag, bei Angeboten auch zum Angebot
   const own = ctx ? (e.players ?? []).map(id => ctx.club.squad.players.find(p => p.id === id)).filter(p => !!p) : [];
   const offer = /^Angebot|Ausstiegsklausel|Vorvertrag| will /.test(e.title);
@@ -131,6 +133,8 @@ function EventCard({ e, onGo }: { e: SeasonEvent; onGo?: () => void }) {
         {e.mood && <Celebration mood={e.mood} color={ctx ? teamById(ctx.season.user).color : undefined} team={ctx ? teamById(ctx.season.user).name : undefined} />}
         <p className="ev-text">{e.text}</p>
         {e.effect && <p className="ev-eff">{e.effect}</p>}
+        {e.paper && <p className="ev-acts"><button className="ghost sm" onClick={() => setRead(true)}>📰 Zeitung aufschlagen ▸</button></p>}
+        {e.paper && read && <Newspaper paper={e.paper} onClose={() => setRead(false)} />}
         {ctx && own.length > 0 && (
           <p className="ev-acts">
             {own.slice(0, 3).map(p => (
@@ -303,7 +307,7 @@ export function SeasonView({ season, club, running, popup, error, onRun, onStop,
         <div className="ev-modal" role="dialog" aria-modal="true" aria-label="Ereignis">
           <div className="modal-box">
             <h2>{popup.some(e => e.kind === 'match') ? 'Spieltag' : 'Der Kalender hält an'}</h2>
-            {popup.map(e => <EventCard key={e.id} e={e} onGo={onClosePopup} />)}
+            {popup.map(e => <EventCard key={e.id} e={e} onGo={onClosePopup} autoPaper />)}
             <div className="btns">
               {popup.some(e => e.kind === 'match') && <button className="go" onClick={() => { onClosePopup(); onPreview(); }}>Zur Spielvorschau ▸</button>}
               <button className={popup.some(e => e.kind === 'match') ? 'ghost' : 'go'} onClick={onClosePopup}>Weiter</button>

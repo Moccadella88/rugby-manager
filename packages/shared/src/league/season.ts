@@ -66,6 +66,8 @@ export interface Fixture {
   ko?: boolean;
   /** Freundschaftsspiel (Jahresplan): zählt nicht für Tabelle und Form */
   friendly?: boolean;
+  /** Eigene Punktesammler dieses Spiels (Kader-ID: Versuche, Punkte) für den Spielbericht */
+  report?: Record<string, { tries: number; points: number }>;
 }
 
 export type EventKind = 'match' | 'results' | 'training' | 'player' | 'stage' | 'info';
@@ -84,6 +86,8 @@ export interface SeasonEvent {
   effect?: string;
   /** Besonderer Moment mit Bild: Meisterschaft, Pokalsieg, Aufstieg oder Abstieg des eigenen Vereins */
   mood?: Mood;
+  /** Pressespiegel als Zeitungsseite */
+  paper?: import('./paper.ts').Newspaper;
 }
 
 export type Mood = 'title' | 'cup' | 'promotion' | 'relegation';
@@ -529,7 +533,7 @@ export function advanceDay(season: Season, club0: Club): DayResult {
   // Pressespiegel zum Wochenende (sonntags): Spielberichte, Interviews, Stimmen aus der Mannschaft
   if (dow === 6) {
     const pr = pressReview(s, club);
-    if (pr) { club = pr.club; push(s, { date: s.date, kind: 'info', title: pr.title, text: pr.text, pause: true }); }
+    if (pr) { club = pr.club; push(s, { date: s.date, kind: 'info', title: pr.title, text: pr.paper.headline, pause: true, paper: pr.paper }); }
   }
   // Spiele des Tages: Ohne eigene Beteiligung sofort simulieren, sonst nach dem eigenen Spiel
   const today = s.fixtures.filter(f => f.date === s.date && !f.result);
@@ -604,11 +608,18 @@ export function recordUserResult(season: Season, club: Club, fixtureId: string, 
   f.result = { ...res, sim: !!res.sim };
   if (f.stage !== 'league' && (f.stage !== 'cup' || f.ko)) decideKo(f.result);
   const opp = f.home === s.user ? f.away : f.home, home = f.home === s.user;
+  const before = Object.fromEntries(Object.entries(s.scorers).filter(([k]) => k.startsWith(s.user + ':')).map(([k, v]) => [k, { ...v }]));
   if (own) {
     for (const [sid, t] of Object.entries(own.tries)) addScore(s, s.user, sid, t, 0);
     for (const [sid, p] of Object.entries(own.points)) addScore(s, s.user, sid, 0, p);
   } else creditScorers(s, r, s.user, club.squad, injuredOf(club), home ? f.result.th : f.result.ta, home ? f.result.h : f.result.a);
   creditScorers(s, r, opp, opponentSquad(opp), new Set(), home ? f.result.ta : f.result.th, home ? f.result.a : f.result.h);
+  f.report = {};
+  for (const [k, v] of Object.entries(s.scorers)) {
+    if (!k.startsWith(s.user + ':')) continue;
+    const b = before[k] ?? { tries: 0, points: 0 }, t = v.tries - b.tries, pt = v.points - b.points;
+    if (t || pt) f.report[k.slice(s.user.length + 1)] = { tries: t, points: pt };
+  }
   const w = winner(f), my = home ? f.result.h : f.result.a, their = home ? f.result.a : f.result.h;
   push(s, { date: s.date, kind: 'info', title: w === s.user ? 'Sieg!' : w === null ? 'Unentschieden' : 'Niederlage', text: `${teamById(f.home).name} ${f.result.h}:${f.result.a} ${teamById(f.away).name}${f.result.decided ? ` (${f.result.decided})` : ''}. ${f.stage === 'league' ? `Ausbeute: ${matchPoints(my, their, home ? f.result.th : f.result.ta, home ? f.result.ta : f.result.th).points} Tabellenpunkte.` : ''}`, pause: false, fixture: f.id });
   const others = s.fixtures.filter(x => x.date === s.date && !x.result);

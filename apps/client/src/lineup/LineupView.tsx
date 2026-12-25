@@ -33,6 +33,11 @@ export function OvrChip({ v }: { v: number }) {
   return <span className="ovr" style={ampelStyle(Math.max(1, Math.min(100, (v - 40) * 3.3)))} title={`Gesamtspielstärke: ${v} von 100 (Durchschnitt aller Werte mit Trainingsstand)`}><small>Stärke</small> {v}</span>;
 }
 
+/** Stärke groß als Plakette direkt hinter dem Namen in der Kaderkachel */
+export function StrengthBadge({ v }: { v: number }) {
+  return <span className="lu-str" style={ampelStyle(Math.max(1, Math.min(100, (v - 40) * 3.3)))} title={`Stärke auf dieser Position: ${v} von 100`}><small>Stärke</small>{v}</span>;
+}
+
 /** Balkenbreite in Prozent, optional mit Untergrenze (Größe, Gewicht) */
 const pct = (v: number, r: { min?: number; max: number }) => Math.max(4, Math.min(100, ((v - (r.min ?? 0)) / (r.max - (r.min ?? 0))) * 100));
 
@@ -171,7 +176,7 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
         <button className={`lu-row${on ? ' sel' : ''}${swapFrom && swapFrom !== id ? ' swap-target' : ''}`} aria-pressed={on} onClick={() => toggle(id)}>
           <span className={`num h${res || i >= STARTERS ? ' bench' : ''}${res ? ' res' : ''}`}>{res ? '–' : i + 1}</span>
           <span className="lu-name">
-            <strong>{p.name}{p.pc && <span className="pc-tag" title="Spielertrainer: du selbst">ST</span>}{cap?.id === id && <span className="pc-tag cap-tag" title={cap.imposed ? 'Kapitän (von dir eingesetzt)' : 'Kapitän (von der Mannschaft gewählt)'}>C</span>}</strong>
+            <strong><span className="lu-nm">{p.name}</span><StrengthBadge v={strengthAt(p, i)} />{p.pc && <span className="pc-tag" title="Spielertrainer: du selbst">ST</span>}{cap?.id === id && <span className="pc-tag cap-tag" title={cap.imposed ? 'Kapitän (von dir eingesetzt)' : 'Kapitän (von der Mannschaft gewählt)'}>C</span>}</strong>
             <small>
               {res ? naturalPos(p) : slotLabel(i)}
               {off && (fit === 'alt' ? <em className="muted"> · Nebenposition (Stamm {naturalPos(p)})</em> : <em className="warn"> · fremde Position (Stamm {naturalPos(p)})</em>)}
@@ -188,7 +193,6 @@ export function LineupView({ squad, season, mods, lineup, onChange, onReset, clu
             <span className="lu-c lu-c-fit"><FitChip club={club} id={id} /></span>
             <span className="lu-c lu-c-mood"><MoodChip club={club} id={id} /></span>
             <span className="lu-rate">
-              <OvrChip v={strengthAt(p, i)} />
               <FormChip form={p.form} />
             </span>
           </span>

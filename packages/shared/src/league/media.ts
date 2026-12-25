@@ -9,6 +9,7 @@ import type { Club } from '../club.ts';
 import type { Manager } from './manager.ts';
 import { addDays, table, type Fixture, type Season } from './season.ts';
 import { baseTeamName } from './teams.ts';
+import { buildPaper, type Newspaper } from './paper.ts';
 
 export type Tone = 'pos' | 'neg' | 'neu';
 
@@ -208,7 +209,7 @@ export function addPlayerInterview(club: Club, mgr: Manager | undefined, fixture
 export const interviewDone = (club: Club, fixture: string, kind: 'pre' | 'post'): boolean => mediaOf(club).done.includes(`${fixture}:${kind}`);
 
 /** Pressespiegel der Woche: Spielberichte der eigenen Spiele, Interviews, Medienklima. Leert die gesammelten Einträge. */
-export function pressReview(s: Season, club: Club): { club: Club; title: string; text: string } | null {
+export function pressReview(s: Season, club: Club): { club: Club; title: string; text: string; paper: Newspaper } | null {
   const m = mediaOf(club), from = addDays(s.date, -6);
   const games = s.fixtures.filter(f => f.result && f.date >= from && f.date <= s.date && (f.home === s.user || f.away === s.user));
   if (!games.length && !m.press.length) return null;
@@ -222,5 +223,6 @@ export function pressReview(s: Season, club: Club): { club: Club; title: string;
   });
   const quotes = m.press.map(p => `${p.who === 'player' ? '🗣' : '🎙'} ${p.title}: ${p.text}`);
   const text = [`Die Presse berichtet diese Woche ${tone} über den Verein (Medienklima ${Math.round(m.climate)}).`, ...reports, ...quotes].join('\n');
-  return { club: { ...club, media: { ...m, press: [] } }, title: 'Pressespiegel der Woche', text };
+  const paper = buildPaper(s, club, m, (s.seed ^ Date.parse(s.date) / 864e5) >>> 0);
+  return { club: { ...club, media: { ...m, press: [] } }, title: 'Pressespiegel der Woche', text, paper };
 }

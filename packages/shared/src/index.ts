@@ -14,6 +14,7 @@ export * from './match/plays.ts';
 export * from './match/kickgame.ts';
 export * from './match/teamtalk.ts';
 export * from './league/media.ts';
+export * from './league/paper.ts';
 export * from './league/speech.ts';
 export * from './match/lineout.ts';
 export * from './match/engine.ts';

@@ -1060,6 +1060,51 @@ h1 .pc-tag{font-size:13px;font-family:inherit}
 .lu-c{display:inline-flex;min-width:0}
 .lu-rate{justify-self:end}
 /* Breite Kachel: Name und Werte links, Werte rechts in einer festen Spalte */
-@container (min-width:720px){.lu-row{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:'n a c' 'n m c';gap:2px 14px}.lu-row .lu-mini{display:block;white-space:normal}.lu-chips{grid-template-columns:74px 72px 54px 22px 176px}}
+@container (min-width:720px){.lu-row{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:'n a c' 'n m c';gap:2px 14px}.lu-row .lu-mini{display:block;white-space:normal}.lu-chips{grid-template-columns:74px 72px 54px 22px 110px}}
 /* Sehr schmale Kachel (Handy): Stärke und Form in eigener Zeile */
 @container (max-width:439px){.lu-chips{grid-template-columns:70px 68px 50px 22px}.lu-rate{grid-column:1 / -1;justify-self:start}}
+/* Pressespiegel als Zeitung */
+.np-bg{position:fixed;inset:0;z-index:80;background:radial-gradient(circle at 70% 40%,#5a5a52,#22221e);overflow:auto;padding:10px 10px 30px}
+.np-bar{max-width:900px;margin:0 auto 10px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#e8b923,#f3d36b);color:#1a1a1a;font-weight:700;padding:6px 12px;border-radius:4px;font-size:14px}
+.np-x{background:none;border:0;color:#1a1a1a;font-size:18px;padding:0 4px;min-height:0}
+.np{max-width:900px;margin:0 auto;background:#f4f0e6;color:#1b1b1b;padding:22px 26px 18px;box-shadow:0 14px 40px #000c,inset 0 0 80px #d8d0bc;font-family:Georgia,'Times New Roman',serif;transform:rotate(-.4deg);background-image:repeating-linear-gradient(0deg,transparent 0 3px,#00000005 3px 4px)}
+.np-mast{display:flex;align-items:center;justify-content:center;gap:12px;border-bottom:5px solid #1b1b1b;padding-bottom:6px}
+.np-logo{width:46px;height:46px;fill:#1b1b1b}
+.np-mast h1{margin:0;font-size:clamp(30px,6vw,54px);font-style:italic;font-weight:900;letter-spacing:-.5px;font-family:'Arial Black',Impact,Georgia,serif;color:#1b1b1b}
+.np-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:1px solid #1b1b1b;padding:4px 2px;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.np-head{font-size:clamp(24px,4.4vw,40px);line-height:1.08;margin:14px 0 4px;text-align:center;font-weight:800;color:#111}
+.np-sub{text-align:center;font-style:italic;margin:0 0 10px;font-size:16px;border-bottom:2px solid #1b1b1b;padding-bottom:10px}
+.np-art{break-inside:avoid;margin:0 0 14px;font-size:14px;line-height:1.45}
+.np-art h3{margin:2px 0 6px;font-size:19px;line-height:1.15;color:#111}
+.np-art p{margin:0 0 6px;text-align:justify;hyphens:auto}
+.np-kicker{font-family:system-ui,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#7a1d12;font-weight:700}
+.np-lead{border-bottom:1px solid #1b1b1b;padding-bottom:10px}
+.np-lead h3{font-size:24px}
+.np-lead .np-fig{float:left;width:min(46%,380px);margin:4px 14px 6px 0}
+.np-cols{columns:2 220px;column-gap:18px;column-rule:1px solid #bbb2a0}
+.np-lead .np-cols{columns:auto}
+.np-lead::after{content:'';display:table;clear:both}
+.np-grid .np-fig{max-width:280px}
+.np-grid{clear:both;columns:3 230px;column-gap:20px;column-rule:1px solid #bbb2a0;margin-top:12px}
+.np-fig{margin:4px 0 8px}
+.np-fig svg{width:100%;display:block;filter:grayscale(1) contrast(1.1);border:1px solid #1b1b1b}
+.np-fig figcaption{font-size:11px;font-style:italic;color:#444;margin-top:2px}
+.np-art blockquote{margin:6px 0 8px;padding:6px 10px;border-left:4px solid #7a1d12;font-size:17px;font-style:italic;line-height:1.3}
+.np-art blockquote cite{display:block;font-size:12px;font-style:normal;margin-top:4px;text-align:right}
+.np-by{font-size:11px;font-style:italic;color:#555;text-align:right}
+.np-comment{background:#e9e3d4;padding:8px 10px;border:1px solid #c9bfa8}
+.np-comment h3{font-style:italic}
+.np-num{font-size:56px;font-weight:900;line-height:1;font-family:'Arial Black',Impact,serif;color:#7a1d12}
+.np-tbl{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:4px}
+.np-tbl td{padding:2px 4px;border-bottom:1px dotted #999}
+.np-tbl td:nth-child(3){color:#666;text-align:right}.np-tbl td:last-child{text-align:right}
+.np-tbl tr.me{background:#e2d8bd;font-weight:700}
+.np-short p,.np-league p{text-align:left}
+.np-foot{border-top:3px double #1b1b1b;margin-top:6px;padding-top:10px;text-align:center}
+.np-close{background:#1b1b1b;color:#f4f0e6;border:0;font-family:system-ui,sans-serif}
+@media(max-width:600px){.np{padding:14px;transform:none}.np-lead .np-fig{float:none;width:100%;margin:4px 0 8px}}
+
+/* Stärke groß hinter dem Namen */
+.lu-name strong{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap}
+.lu-str{display:inline-flex;align-items:baseline;gap:3px;font-size:17px;font-weight:800;line-height:1;padding:3px 8px;border-radius:7px;border:1px solid var(--ln);font-variant-numeric:tabular-nums}
+.lu-str small{font-size:10px;font-weight:600;opacity:.75;text-transform:uppercase;letter-spacing:.3px}
