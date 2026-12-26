@@ -4,6 +4,7 @@ import { AREA_LABEL, drillFactor, type Area, type Kit } from '@rugby/shared';
 import { Scene3D, outline, toon } from '../match/Scene3D.ts';
 import { BIB, makeDrill, type Drill, type View } from './drills.ts';
 
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const fmt = (v: number) => v.toFixed(2).replace('.', ',');
 
 /**
@@ -78,18 +79,76 @@ export default function Drill3D({ area, kit, seed, when, onDone, onClose: close0
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Tastatur: Pfeile links/rechts (oder A/D) zielen stufenlos, solange gedrückt (Umschalt = fein), hoch/runter (W/S) ändern die
+  // Passweite, Leertaste/Enter löst aus (Schieben: gedrückt halten), Ziffern wählen beim Spielzug-Gedächtnis
   useEffect(() => {
+    const held = new Set<string>();
+    let raf = 0, last = performance.now();
+    const tickKeys = () => {
+      const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (run.current && !d.done) {
+        const dir = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), fine = held.has('shift') ? 0.3 : 1;
+        if (dir && d.ctl !== 'side') d.input({ k: 'aim', v: clamp(d.aim + dir * 1.1 * fine * dt, -1, 1) });
+        const v2 = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
+        if (v2 && d.aim2) d.input({ k: 'aim2', v: Math.round(clamp(d.aim2.v + v2 * 6 * fine * dt, d.aim2.min, d.aim2.max) * 10) / 10 });
+      }
+      raf = requestAnimationFrame(tickKeys);
+    };
+    raf = requestAnimationFrame(tickKeys);
+    const key = (e: KeyboardEvent): string | null => ({ ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' } as Record<string, string>)[e.key] ?? null;
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
-      if (!run.current) return;
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); d.input(d.ctl === 'hold' ? { k: 'down' } : { k: 'go' }); }
-      if (e.key === 'ArrowLeft') d.ctl === 'side' ? d.input({ k: 'side', v: -1 }) : d.input({ k: 'aim', v: d.aim - 0.05 });
-      if (e.key === 'ArrowRight') d.ctl === 'side' ? d.input({ k: 'side', v: 1 }) : d.input({ k: 'aim', v: d.aim + 0.05 });
+      if (e.key === 'Shift') held.add('shift');
+      if (!run.current) { if ((e.key === 'Enter' || e.key === ' ') && !d.done) { e.preventDefault(); setStarted(true); } return; }
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; d.input(d.ctl === 'hold' ? { k: 'down' } : { k: 'go' }); return; }
+      if (d.ctl === 'seq' && /^[1-9]$/.test(e.key)) { const n = d.options[Number(e.key) - 1]; if (n !== undefined) d.input({ k: 'pick', v: n }); return; }
+      const kk = key(e);
+      if (!kk) return;
+      e.preventDefault();
+      if (d.ctl === 'side' && (kk === 'left' || kk === 'right')) { if (!e.repeat) d.input({ k: 'side', v: kk === 'left' ? -1 : 1 }); return; }
+      held.add(kk);
     };
-    const up = (e: KeyboardEvent) => { if (run.current && d.ctl === 'hold' && (e.key === ' ' || e.key === 'Enter')) d.input({ k: 'up' }); };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') held.delete('shift');
+      const kk = key(e); if (kk) held.delete(kk);
+      if (run.current && d.ctl === 'hold' && (e.key === ' ' || e.key === 'Enter')) d.input({ k: 'up' });
+    };
     window.addEventListener('keydown', k); window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', k); window.removeEventListener('keyup', up); };
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', k); window.removeEventListener('keyup', up); };
   }, [d, onClose]);
+
+  // Freie Touch- und Maussteuerung auf dem ganzen Spielfeld: waagerecht wischen = zielen, senkrecht = Passweite,
+  // kurz tippen = auslösen; Schieben: Finger halten; Seitenschritt: linke oder rechte Hälfte antippen
+  const touch = useRef<{ id: number; x: number; y: number; aim: number; aim2: number; t: number; moved: boolean } | null>(null);
+  const onStageDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!started || d.done || (e.target as HTMLElement).closest('button, input, .dr-intro')) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* Test ohne Zeiger */ }
+    touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, aim: d.aim, aim2: d.aim2?.v ?? 0, t: performance.now(), moved: false };
+    if (d.ctl === 'hold') d.input({ k: 'down' });
+    else if (d.ctl === 'side') d.input({ k: 'side', v: e.clientX < r.left + r.width / 2 ? -1 : 1 });
+    else if (d.ctl === 'tap') d.input({ k: 'go' });
+  };
+  const onStageMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const t = touch.current;
+    if (!t || t.id !== e.pointerId) return;
+    const r = e.currentTarget.getBoundingClientRect(), dx = e.clientX - t.x, dy = e.clientY - t.y;
+    if (Math.hypot(dx, dy) > 10) t.moved = true;
+    if (!t.moved) return;
+    if (d.ctl === 'kick' || d.ctl === 'pass' || d.ctl === 'throw') d.input({ k: 'aim', v: clamp(t.aim + (dx / r.width) * 2.2, -1, 1) });
+    if (d.aim2) d.input({ k: 'aim2', v: Math.round(clamp(t.aim2 - (dy / r.height) * (d.aim2.max - d.aim2.min) * 1.4, d.aim2.min, d.aim2.max) * 2) / 2 });
+  };
+  const onStageUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const t = touch.current;
+    if (!t || t.id !== e.pointerId) return;
+    touch.current = null;
+    if (d.ctl === 'hold') return d.input({ k: 'up' });
+    if ((d.ctl === 'kick' || d.ctl === 'pass' || d.ctl === 'throw') && !t.moved && performance.now() - t.t < 450) d.input({ k: 'go' });
+  };
+  const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const hint = coarse
+    ? { kick: 'Wischen zum Zielen, kurz tippen zum Kicken', pass: 'Wischen: links/rechts zielen, hoch/runter Passweite. Tippen zum Passen', throw: 'Wischen zum Zielen, tippen zum Einwurf', tap: 'Irgendwo auf das Feld tippen', hold: 'Finger auf dem Feld halten zum Schieben', side: 'Linke oder rechte Hälfte des Feldes antippen', seq: 'Zahlen unten antippen' }[d.ctl]
+    : { kick: '← → zielen (Umschalt = fein), Leertaste kicken. Oder mit der Maus ziehen und klicken', pass: '← → zielen, ↑ ↓ Passweite, Leertaste passen', throw: '← → zielen, Leertaste einwerfen', tap: 'Leertaste oder Klick aufs Feld', hold: 'Leertaste gedrückt halten', side: '← → oder A/D für den Seitenschritt', seq: 'Ziffern 1 bis 9 oder Klick' }[d.ctl];
 
   const mean = d.scores.length ? d.scores.reduce((a, b) => a + b, 0) / d.scores.length : 0;
   const goLabel = { kick: 'Kicken', pass: 'Passen', tap: area === 'cond' ? 'Wende' : 'Start', hold: 'Schieben', side: '', seq: '', throw: 'Einwurf' }[d.ctl];
@@ -102,10 +161,11 @@ export default function Drill3D({ area, kit, seed, when, onDone, onClose: close0
         <span>{when}</span>
         <button className="ghost" onClick={onClose} aria-label="Schließen" title={d.scores.length ? 'Schließen: Das bisherige Ergebnis zählt' : 'Schließen'}>✕</button>
       </div>
-      <div className="r3d-stage" ref={host}>
+      <div className="r3d-stage" ref={host} onPointerDown={onStageDown} onPointerMove={onStageMove} onPointerUp={onStageUp} onPointerCancel={onStageUp}>
         {err && <p className="r3d-err">{err}</p>}
         <div className="dr-hud">
           <div className="dr-status">{d.status}</div>
+          {started && !d.done && <div className="dr-keys">{hint}</div>}
           <div className="dr-dots">{Array.from({ length: d.tries }, (_, i) => <i key={i} className={i < d.scores.length ? (d.scores[i] >= 0.7 ? 'g' : d.scores[i] >= 0.35 ? 'm' : 'b') : ''} title={i < d.scores.length ? `${Math.round(d.scores[i] * 100)} %` : undefined} />)}</div>
           {windArrow}
         </div>
